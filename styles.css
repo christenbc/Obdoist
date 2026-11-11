@@ -672,3 +672,5 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .tdt-repeat-days { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .tdt-repeat-preview { margin: 16px 0 4px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-repeat-rule { color: var(--text-normal); font-weight: var(--font-medium); }
+.tdt-menu-person { display: inline-flex; align-items: center; gap: 8px; }
+.tdt-menu-person .tdt-avatar { cursor: inherit; }

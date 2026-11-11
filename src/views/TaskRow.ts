@@ -5,10 +5,19 @@ import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { renderInline } from "../inline";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
-import { renderAvatar } from "./Avatar";
+import { avatarCircle, renderAvatar } from "./Avatar";
 import type { NavTarget, Section, Task, ViewState } from "../model";
 import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
+
+/** Menu title with the member's avatar next to the name. */
+function personTitle(plugin: ObdoistPlugin, name: string): DocumentFragment {
+	const frag = document.createDocumentFragment();
+	const wrap = frag.createSpan({ cls: "tdt-menu-person" });
+	avatarCircle(wrap, plugin, name, { small: true });
+	wrap.createSpan({ text: name });
+	return frag;
+}
 
 export interface UICtx {
 	app: App;
@@ -58,7 +67,8 @@ export async function toggleTask(ctx: UICtx, task: Task): Promise<void> {
 
 export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y: number }): void {
 	const ed = ctx.plugin.editor;
-	const menu = new Menu();
+	// native macOS menus can't show custom DOM (avatars, coloured flags), so use Obsidian's own
+	const menu = new Menu().setUseNativeMenu(false);
 	menu.addItem((i) => i.setTitle(t("task.edit")).setIcon("pencil").onClick(() => ctx.openDetail(task)));
 	menu.addSeparator();
 	const setDue = (date: string | null) => void ed.run(() => ed.update(task, datePatch(task, date)));
@@ -86,12 +96,12 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 		for (const m of members) {
 			menu.addItem((i) =>
 				i
-					.setTitle(`   ${m.name}`)
+					.setTitle(personTitle(ctx.plugin, m.name))
 					.setChecked(m.key === current)
 					.onClick(() => void ed.run(() => ed.update(task, { assignee: m.note }))),
 			);
 		}
-		if (task.assignee) menu.addItem((i) => i.setTitle(`   ${t("assignee.none")}`).onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
+		if (task.assignee) menu.addItem((i) => i.setTitle(t("assignee.none")).setIcon("user-x").onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
 		menu.addSeparator();
 	}
 	menu.addItem((i) => i.setTitle(t("nav.inbox")).setIcon("inbox").onClick(() => void ed.run(() => ed.moveTask(task, undefined))));
