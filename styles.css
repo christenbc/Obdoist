@@ -189,6 +189,9 @@ button.tdt-subchip {
 }
 button.tdt-subchip:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .tdt-subchip-chev svg { width: 12px; height: 12px; }
+button.tdt-parentchip { background: transparent; box-shadow: none; border: 0; height: auto; padding: 1px 6px; margin-left: -6px; border-radius: 6px; color: var(--text-muted); font-size: inherit; max-width: 100%; cursor: pointer; }
+button.tdt-parentchip:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.tdt-parentchip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 
 button.tdt-check {
 	flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; padding: 0;
@@ -422,7 +425,10 @@ body.is-mobile .tdt-modal .modal-content { padding-bottom: calc(env(safe-area-in
 }
 
 /* ------------------------------------------------- calendar: week / 3 days / day */
-.tdt-cal-range { min-width: 0; margin-right: 6px; }
+.tdt-cal-head { flex-wrap: wrap; gap: 8px; }
+.tdt-cal-seg { display: inline-flex; background: var(--background-secondary); border-radius: 10px; padding: 3px; gap: 2px; }
+button.tdt-cal-seg-btn { height: auto; padding: 4px 12px; background: transparent; box-shadow: none; border: 0; border-radius: 8px; color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
+button.tdt-cal-seg-btn.is-active { background: var(--background-primary); color: var(--text-normal); box-shadow: var(--shadow-s); font-weight: 600; }
 .tdt-tg-x { overflow-x: auto; margin: 0 -2px; }
 .tdt-tg { --tdt-gutter: 52px; min-width: calc(var(--tdt-gutter) + var(--tdt-cols) * 92px); }
 .tdt-tg-row { display: grid; grid-template-columns: var(--tdt-gutter) repeat(var(--tdt-cols), minmax(0, 1fr)); }
@@ -472,7 +478,9 @@ button.tdt-tg-check.is-blocked { border-style: dashed; opacity: 0.5; cursor: not
 .tdt-tg-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--tdt-accent); z-index: 2; pointer-events: none; }
 .tdt-tg-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--tdt-accent); }
 .tdt-root.is-compact .tdt-tg { --tdt-gutter: 38px; min-width: calc(var(--tdt-gutter) + var(--tdt-cols) * 88px); }
-.tdt-root.is-compact .tdt-cal-head { flex-wrap: wrap; gap: 6px; }
+.tdt-root.is-compact .tdt-cal-head { gap: 6px; }
+.tdt-root.is-compact .tdt-cal-seg { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
+.tdt-root.is-compact button.tdt-cal-seg-btn { padding: 8px 4px; min-height: 40px; }
 .tdt-root.is-compact .tdt-tg-scroll { max-height: 60vh; }
 
 /* ------------------------------------------------------------ custom filters */

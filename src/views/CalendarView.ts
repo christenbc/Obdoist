@@ -75,14 +75,18 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 	}
 	head.createDiv({ cls: "tdt-cal-title", text: title });
 
+	// range switcher: always visible (a native <select> got squeezed out on phones)
+	const seg = head.createDiv({ cls: "tdt-cal-seg", attr: { role: "tablist", "aria-label": t("cal.range") } });
+	for (const r of RANGES) {
+		const b = seg.createEl("button", { cls: `tdt-cal-seg-btn${r === range ? " is-active" : ""}`, text: t(`cal.${r}`), type: "button", attr: { role: "tab", "aria-selected": String(r === range) } });
+		ctx.owner.registerDomEvent(b, "click", () => {
+			if (r === range) return;
+			tgScroll = undefined;
+			ctx.setView({ calRange: r });
+		});
+	}
+
 	const right = head.createDiv({ cls: "tdt-cal-nav" });
-	const sel = right.createEl("select", { cls: "dropdown tdt-cal-range", attr: { "aria-label": t("cal.range") } });
-	for (const r of RANGES) sel.createEl("option", { value: r, text: t(`cal.${r}`) });
-	sel.value = range;
-	ctx.owner.registerDomEvent(sel, "change", () => {
-		tgScroll = undefined;
-		ctx.setView({ calRange: sel.value as CalRange });
-	});
 
 	const move = (dir: 1 | -1) => {
 		focus = range === "month" ? addMonths(focus!, dir) : addDays(focus!, dir * stepFor(range));

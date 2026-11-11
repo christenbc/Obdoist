@@ -1,6 +1,6 @@
 # Obdoist
 
-Task views for Obsidian, inspired by Todoist (Inbox, Today, Upcoming, projects, labels; list, board and calendar layouts), built on plain Markdown emoji tasks. Compatible with the task syntax used by Obsidian Tasks and Abyss Tasks (due/scheduled dates, priorities, recurrence, dependencies, descriptions and comments as child lines).
+Task views for Obsidian, inspired by Todoist (Inbox, Today, Upcoming, projects, labels; list, board and calendar layouts), built on plain Markdown tasks. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It also understands the extra conventions used by Abyss Tasks: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines.
 
 Responsive: the sidebar becomes a drawer on narrow panes and phones.
 

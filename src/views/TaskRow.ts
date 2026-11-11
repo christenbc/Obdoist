@@ -146,6 +146,17 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	renderInline(title, task.title || task.titleRaw || "—", ctx.app, task.path, ctx.owner);
 
 	const meta = body.createDiv({ cls: "tdt-meta" });
+	// a sub-task shown on its own (search, Today, filters…) says whose it is
+	if (task.parent && !opts.depth) {
+		const parent = task.parent;
+		const chip = meta.createEl("button", { cls: "tdt-chip tdt-parentchip", attr: { type: "button", "aria-label": `${t("task.subtaskOf")}: ${parent.title}` } });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "corner-up-left");
+		chip.createSpan({ cls: "tdt-parentchip-text", text: parent.title });
+		ctx.owner.registerDomEvent(chip, "click", (e) => {
+			e.stopPropagation();
+			ctx.openDetail(parent);
+		});
+	}
 	const date = task.due ?? task.scheduled;
 	if (date) {
 		const chip = meta.createSpan({ cls: `tdt-chip tdt-date ${task.done ? "" : dateClass(date, ctx.todayS)}` });
