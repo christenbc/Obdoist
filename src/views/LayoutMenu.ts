@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { getIconIds, setIcon } from "obsidian";
 import { DEFAULT_VIEW } from "../settings";
 import { t } from "../i18n";
 import type { GroupBy, Priority, SortBy, ViewMode, ViewState } from "../model";
@@ -56,6 +56,7 @@ export function openLayoutMenu(opts: Opts): void {
 			["list", "list", t("layout.list")],
 			["board", "columns-3", t("layout.board")],
 			["calendar", "calendar-days", t("layout.calendar")],
+			["gantt", getIconIds().includes("lucide-chart-gantt") ? "chart-gantt" : "gantt-chart", t("layout.gantt")],
 		];
 		for (const [mode, icon, label] of defs) {
 			const b = modes.createEl("button", { cls: "tdt-seg-btn", type: "button" });

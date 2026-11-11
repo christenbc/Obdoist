@@ -80,7 +80,8 @@ export interface CustomFilter {
 	sidebar: boolean;
 }
 
-export type ViewMode = "list" | "board" | "calendar";
+export type ViewMode = "list" | "board" | "calendar" | "gantt";
+export type GanttZoom = "day" | "week" | "month";
 export type CalRange = "month" | "week" | "3days" | "day";
 export type GroupBy = "none" | "date" | "project" | "priority" | "label";
 export type SortBy = "priority" | "date" | "name";
@@ -88,6 +89,7 @@ export type SortBy = "priority" | "date" | "name";
 export interface ViewState {
 	mode: ViewMode;
 	calRange: CalRange;
+	ganttZoom: GanttZoom;
 	groupBy: GroupBy;
 	sortBy: SortBy;
 	descending: boolean;

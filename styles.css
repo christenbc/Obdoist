@@ -315,7 +315,7 @@ button.tdt-btn { padding: 4px 10px; height: auto; }
 	border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
 .tdt-pop-title { font-weight: 600; margin-bottom: 8px; }
-.tdt-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--background-secondary); padding: 4px; border-radius: 10px; }
+.tdt-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--background-secondary); padding: 4px; border-radius: 10px; }
 button.tdt-seg-btn {
 	display: flex; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 8px 4px;
 	background: transparent; box-shadow: none; border: 0; border-radius: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller);
@@ -545,3 +545,71 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 .tdt-tg-adchip.is-deadline { background: transparent; border: 1px dashed var(--text-faint); color: var(--text-muted); }
 .tdt-dot.is-deadline { background: transparent; border: 1px dashed var(--text-muted); width: 7px; height: 7px; box-sizing: border-box; }
 .tdt-agenda-sub { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 600; }
+
+/* -------------------------------------------------------------------- Gantt */
+.tdt-gantt { --tdt-gl: 240px; --tdt-gantt-line: var(--background-modifier-border); }
+.tdt-root.is-compact .tdt-gantt { --tdt-gl: 120px; }
+.tdt-gantt-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.tdt-gantt-scroll { overflow: auto; max-height: min(72vh, 760px); min-height: 240px; border: 1px solid var(--tdt-gantt-line); border-radius: 8px; background: var(--background-primary); position: relative; }
+.tdt-gantt-board { position: relative; min-width: 100%; }
+.tdt-gantt-head { display: flex; position: sticky; top: 0; z-index: 5; background: var(--background-primary); border-bottom: 1px solid var(--tdt-gantt-line); }
+.tdt-gantt-corner { position: sticky; left: 0; z-index: 6; flex: 0 0 var(--tdt-gl); width: var(--tdt-gl); background: var(--background-primary); border-right: 1px solid var(--tdt-gantt-line); }
+.tdt-gantt-hz { flex: none; }
+.tdt-gantt-months, .tdt-gantt-days { display: flex; }
+.tdt-gantt-month { flex: none; box-sizing: border-box; height: 24px; padding: 4px 6px; border-left: 1px solid var(--tdt-gantt-line); font-weight: 600; font-size: var(--font-ui-smaller); white-space: nowrap; overflow: hidden; text-transform: capitalize; }
+.tdt-gantt-day { flex: none; box-sizing: border-box; height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-left: 1px solid var(--tdt-gantt-line); font-size: 11px; color: var(--text-muted); overflow: hidden; }
+.tdt-gantt-dow { font-size: 9px; color: var(--text-faint); text-transform: uppercase; }
+.tdt-gantt-day.is-weekend { color: var(--text-faint); background: var(--background-secondary); }
+.tdt-gantt-day.is-today { background: var(--tdt-accent); color: var(--text-on-accent); }
+.tdt-gantt-day.is-today .tdt-gantt-dow { color: inherit; }
+
+.tdt-gantt-rows { position: relative; }
+.tdt-gantt-rows.has-grid { background-image: linear-gradient(to right, var(--tdt-gantt-line) 1px, transparent 1px); background-size: var(--tdt-grid-step) 100%; background-position: calc(var(--tdt-gl) + var(--tdt-grid-off)) 0; background-repeat: repeat-x; }
+.tdt-gantt-weekend { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--text-muted) 7%, transparent); z-index: 1; pointer-events: none; }
+.tdt-gantt-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--tdt-accent); opacity: 0.7; z-index: 1; pointer-events: none; }
+.tdt-gantt-row { position: relative; z-index: 2; display: flex; height: 36px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb, var(--tdt-gantt-line) 55%, transparent); }
+.tdt-gantt-label { position: sticky; left: 0; z-index: 4; flex: 0 0 var(--tdt-gl); width: var(--tdt-gl); box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding-right: 8px; overflow: hidden; background: var(--background-primary); border-right: 1px solid var(--tdt-gantt-line); }
+.tdt-gantt-row.is-group .tdt-gantt-label { padding-left: 8px; background: var(--background-secondary); font-weight: 600; font-size: var(--font-ui-small); }
+.tdt-gantt-row.is-group .tdt-gantt-lane { background: color-mix(in srgb, var(--background-secondary) 70%, transparent); }
+.tdt-gantt-label.is-clickable { cursor: pointer; }
+.tdt-gantt-group-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-gantt-label button.tdt-check { width: 16px; height: 16px; margin: 0; flex: none; }
+.tdt-gantt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-small); cursor: pointer; }
+.tdt-gantt-title.is-done { color: var(--text-faint); text-decoration: line-through; }
+.tdt-gantt-lane { position: relative; flex: none; height: 100%; }
+.tdt-gantt-lane.is-undated { cursor: copy; }
+.tdt-gantt-lane.is-undated:hover { background: var(--background-modifier-hover); }
+
+.tdt-gantt-bar {
+	position: absolute; top: 6px; height: 22px; box-sizing: border-box; display: flex; align-items: center; padding: 0 6px;
+	border-radius: 6px; font-size: 11px; color: var(--text-normal); cursor: grab; user-select: none; touch-action: pan-y;
+	background: color-mix(in srgb, var(--tdt-p4) 22%, var(--background-primary)); border: 1px solid color-mix(in srgb, var(--tdt-p4) 55%, transparent);
+}
+.tdt-gantt-bar.p1 { background: color-mix(in srgb, var(--tdt-p1) 22%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p1) 60%, transparent); }
+.tdt-gantt-bar.p2 { background: color-mix(in srgb, var(--tdt-p2) 22%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p2) 60%, transparent); }
+.tdt-gantt-bar.p3 { background: color-mix(in srgb, var(--tdt-p3) 22%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p3) 60%, transparent); }
+.tdt-gantt-bar.is-done { opacity: 0.55; }
+.tdt-gantt-bar.is-blocked { border-style: dashed; }
+.tdt-gantt-bar.is-dragging { opacity: 0.85; cursor: grabbing; z-index: 6; box-shadow: var(--shadow-s); }
+.tdt-gantt-bar:focus-visible { outline: 2px solid var(--tdt-accent); outline-offset: 1px; }
+.tdt-gantt-bar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-gantt-bar.is-short { overflow: visible; }
+.tdt-gantt-bar.is-short .tdt-gantt-bar-title { position: absolute; left: calc(100% + 6px); flex: none; max-width: 260px; overflow: hidden; color: var(--text-muted); }
+.tdt-gantt-bar.is-short .tdt-gantt-target { display: none; }
+.tdt-gantt-date { position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 2px; transform: rotate(45deg); background: var(--text-normal); opacity: 0.55; pointer-events: none; }
+.tdt-gantt-target { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--text-muted); pointer-events: none; }
+.tdt-gantt-target svg { width: 13px; height: 13px; }
+.tdt-gantt-target.is-overdue { color: var(--tdt-red); }
+.tdt-gantt-handle { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; border-radius: 6px; }
+.tdt-gantt-handle.is-left { left: -3px; }
+.tdt-gantt-handle.is-right { right: -3px; }
+.tdt-gantt-handle:hover { background: color-mix(in srgb, var(--text-normal) 14%, transparent); }
+
+.tdt-gantt-deps { position: absolute; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.tdt-gantt-dep { fill: none; stroke: var(--text-faint); stroke-width: 1.5; }
+.tdt-gantt-dep.is-done { opacity: 0.4; }
+.tdt-gantt-arrowhead { fill: var(--text-faint); }
+
+.tdt-root.is-compact .tdt-gantt-scroll { max-height: 66vh; }
+.tdt-root.is-compact .tdt-gantt-controls .tdt-cal-seg { order: 0; flex: 1 1 auto; grid-template-columns: repeat(3, 1fr); }
+@media (pointer: coarse) { .tdt-gantt-handle { width: 18px; } .tdt-gantt-handle.is-left { left: -8px; } .tdt-gantt-handle.is-right { right: -8px; } .tdt-gantt-bar { height: 26px; top: 5px; } }

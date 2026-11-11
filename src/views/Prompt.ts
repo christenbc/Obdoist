@@ -7,6 +7,12 @@ export interface SectionInput {
 	description: string;
 }
 
+export interface PromptOptions extends Partial<SectionInput> {
+	/** show the description box (default true) */
+	withDescription?: boolean;
+	placeholder?: string;
+}
+
 class SectionDialog extends Modal {
 	private done = false;
 
@@ -15,6 +21,7 @@ class SectionDialog extends Modal {
 		private title: string,
 		private initial: SectionInput,
 		private resolve: (v: SectionInput | null) => void,
+		private opts: { withDescription: boolean; placeholder: string },
 	) {
 		super(app);
 	}
@@ -26,14 +33,15 @@ class SectionDialog extends Modal {
 			type: "text",
 			cls: "tdt-prompt-input",
 			value: this.initial.name,
-			attr: { placeholder: t("section.name"), enterkeyhint: "next" },
+			attr: { placeholder: this.opts.placeholder, enterkeyhint: this.opts.withDescription ? "next" : "done" },
 		});
 		const desc = this.contentEl.createEl("textarea", {
 			cls: "tdt-prompt-desc",
 			attr: { placeholder: t("task.desc.ph"), rows: "3" },
 		});
 		desc.value = this.initial.description;
-		attachLinkSuggest(this.app, desc);
+		if (this.opts.withDescription) attachLinkSuggest(this.app, desc);
+		else desc.hide();
 
 		const footer = this.contentEl.createDiv({ cls: "tdt-modal-footer" });
 		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
@@ -72,6 +80,9 @@ class SectionDialog extends Modal {
 }
 
 /** Name + description dialog for creating or editing a section. Resolves null when cancelled. */
-export function promptSection(app: App, title: string, initial: Partial<SectionInput> = {}): Promise<SectionInput | null> {
-	return new Promise((resolve) => new SectionDialog(app, title, { name: initial.name ?? "", description: initial.description ?? "" }, resolve).open());
+export function promptSection(app: App, title: string, initial: PromptOptions = {}): Promise<SectionInput | null> {
+	const opts = { withDescription: initial.withDescription ?? true, placeholder: initial.placeholder ?? t("section.name") };
+	return new Promise((resolve) =>
+		new SectionDialog(app, title, { name: initial.name ?? "", description: initial.description ?? "" }, resolve, opts).open(),
+	);
 }

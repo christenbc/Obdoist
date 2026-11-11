@@ -440,3 +440,17 @@ describe("recurring tasks follow the ⏳ date", () => {
 		expect(lines[1]).toBe("- [ ] weekly 🔁 every week ⏳ 2026-11-16 📅 2026-11-19");
 	});
 });
+
+describe("creating projects", () => {
+	it("creates a project note with a Tasks heading, sanitizing the name", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		expect(await ctx.ed.createProject("Mi: proyecto/nuevo?")).toBe("Mi proyecto nuevo");
+		expect(ctx.vault.files.get("projects/Mi proyecto nuevo.md")).toBe("# Tasks\n");
+	});
+	it("opens an existing project instead of overwriting it, and rejects empty names", async () => {
+		const ctx = setup({ "projects/Casa.md": "# Tasks\n- [ ] keep" });
+		expect(await ctx.ed.createProject("Casa")).toBe("Casa");
+		expect(ctx.vault.files.get("projects/Casa.md")).toBe("# Tasks\n- [ ] keep");
+		expect(await ctx.ed.createProject("  ///  ")).toBeUndefined();
+	});
+});

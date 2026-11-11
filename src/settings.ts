@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
 export const DEFAULT_VIEW: ViewState = {
 	mode: "list",
 	calRange: "month",
+	ganttZoom: "week",
 	groupBy: "none",
 	sortBy: "priority",
 	descending: true,

@@ -10,7 +10,9 @@ import { genId } from "../deps";
 import { DEFAULT_VIEW } from "../settings";
 import { renderBoard } from "./BoardView";
 import { FilterDialog } from "./FilterDialog";
+import { promptSection } from "./Prompt";
 import { renderCalendar } from "./CalendarView";
+import { renderGantt } from "./GanttView";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
@@ -282,6 +284,17 @@ export class TasksView extends ItemView {
 		const head2 = sec.createDiv({ cls: "tdt-nav-section-head" });
 		head2.createSpan({ text: t("nav.projects") });
 		const actions = head2.createSpan({ cls: "tdt-nav-section-actions" });
+		const addProject = actions.createEl("button", { cls: "clickable-icon tdt-section-menu", attr: { "aria-label": t("project.add"), type: "button" } });
+		setIcon(addProject, "plus");
+		this.registerDomEvent(addProject, "click", async (e) => {
+			e.stopPropagation(); // do not fold/unfold the section
+			const r = await promptSection(this.app, t("project.add"), { withDescription: false, placeholder: t("project.name") });
+			if (!r) return;
+			const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name));
+			if (!name) return;
+			await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
+			this.go({ type: "project", name });
+		});
 		const more = actions.createEl("button", { cls: "clickable-icon tdt-section-menu", attr: { "aria-label": t("nav.archived"), type: "button" } });
 		setIcon(more, "more-horizontal");
 		this.registerDomEvent(more, "click", (e) => {
@@ -506,8 +519,9 @@ export class TasksView extends ItemView {
 		const view = this.viewState();
 		const todayS = today();
 		const calendar = view.mode === "calendar";
+		const wide = calendar || view.mode === "gantt"; // Today/Upcoming: every dated task, not just today's
 		const pool = this.poolFor(nav);
-		const tasks = selectTasks(nav, pool, todayS, this.plugin.settings, view, calendar);
+		const tasks = selectTasks(nav, pool, todayS, this.plugin.settings, view, wide);
 		const ctx = this.makeCtx(view, new Set(tasks));
 		if (nav.type === "project" && this.plugin.index.archived.has(nav.name)) this.renderArchivedBanner(el, nav.name);
 
@@ -536,6 +550,12 @@ export class TasksView extends ItemView {
 			const eff = view.groupBy !== "none" ? view.groupBy : nav.type === "today" || nav.type === "upcoming" ? "date" : "priority";
 			const groups = groupTasks(nav, tasks, todayS, { ...view, groupBy: eff });
 			renderBoard(el, groups, ctx, eff);
+			return;
+		}
+		if (view.mode === "gantt" && nav.type !== "completed") {
+			// Today/Upcoming would group by date; a Gantt reads better grouped by project
+			const gv = (nav.type === "today" || nav.type === "upcoming") && view.groupBy === "none" ? { ...view, groupBy: "project" as const } : view;
+			renderGantt(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, gv), ctx);
 			return;
 		}
 		renderList(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view), ctx);

@@ -4,6 +4,12 @@ Task views for Obsidian, inspired by Todoist (Inbox, Today, Upcoming, projects, 
 
 Responsive: the sidebar becomes a drawer on narrow panes and phones.
 
+## Layouts
+
+List, Board, Calendar (month, week, 3 days, day) and **Gantt**, from the **Layout** menu.
+
+**Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left or right edge to set `🛫` or `📅`, click it to open the task. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
+
 ## Build
 
 ```bash
@@ -37,7 +43,7 @@ Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `�
 
 ## Archiving projects
 
-A project is a note in the projects folder. Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.
+A project is a note in the projects folder (create one with the **+** next to **My Projects**, or just add a note there). Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.
 
 ## Custom filters
 

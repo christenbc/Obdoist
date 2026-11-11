@@ -458,6 +458,24 @@ export class TaskEditor {
 		}
 	}
 
+	// ---------------------------------------------------------------- projects
+
+	/** Project names become file names: drop what Obsidian forbids in them. */
+	static projectName(raw: string): string {
+		return raw.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
+	}
+
+	/** Create a project note (`# Tasks`) in the projects folder. Returns its name, or undefined if the name is unusable. */
+	async createProject(raw: string): Promise<string | undefined> {
+		const name = TaskEditor.projectName(raw);
+		if (!name) return undefined;
+		const existing = this.app.vault.getAbstractFileByPath(this.targetPath(name));
+		if (existing instanceof TFile) return name; // already there: just open it
+		const file = await this.ensureFile(this.targetPath(name));
+		await this.app.vault.process(file, (data) => data || "# Tasks\n");
+		return name;
+	}
+
 	// ---------------------------------------------------------------- sections
 
 	/** Move a task block to the end of a section (null = zone above the first section) of its own note. */
