@@ -1,5 +1,5 @@
 import { App, Component, Menu, Notice, setIcon } from "obsidian";
-import { formatDateLabel, addDays, diffDays } from "../dates";
+import { formatDateLabel, addDays, diffDays, nextWeekday } from "../dates";
 import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
@@ -74,7 +74,8 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	const setDue = (date: string | null) => void ed.run(() => ed.update(task, datePatch(task, date)));
 	menu.addItem((i) => i.setTitle(t("today")).setIcon("calendar").onClick(() => setDue(ctx.todayS)));
 	menu.addItem((i) => i.setTitle(t("tomorrow")).setIcon("sunrise").onClick(() => setDue(addDays(ctx.todayS, 1))));
-	menu.addItem((i) => i.setTitle("+7").setIcon("calendar-plus").onClick(() => setDue(addDays(ctx.todayS, 7))));
+	menu.addItem((i) => i.setTitle(t("thisWeekend")).setIcon("sofa").onClick(() => setDue(nextWeekday(ctx.todayS, 6))));
+	menu.addItem((i) => i.setTitle(t("nextWeek")).setIcon("calendar-plus").onClick(() => setDue(nextWeekday(ctx.todayS, ctx.plugin.settings.weekStart))));
 	if (taskDate(task))
 		menu.addItem((i) => i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => setDue(null)));
 	menu.addSeparator();

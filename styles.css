@@ -424,6 +424,22 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 }
 body.is-mobile .tdt-modal .modal-content { padding-bottom: calc(env(safe-area-inset-bottom) + 8px); }
 
+/* mobile: the dialog scrolls inside, and its footer stays reachable */
+body.is-mobile .tdt-modal { display: flex; flex-direction: column; overflow: hidden; max-height: min(92vh, 92dvh); }
+body.is-mobile .tdt-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+body.is-mobile .tdt-modal .tdt-modal-footer {
+	position: sticky; bottom: 0; z-index: 1; margin-top: 12px; padding: 10px 0 2px;
+	background: var(--modal-background, var(--background-primary)); border-top: 1px solid var(--background-modifier-border);
+}
+/* keyboard open: pin the dialog inside the visible area (set by keyboardAware) */
+body.is-mobile .tdt-modal.has-keyboard {
+	position: fixed; left: 0; right: 0; bottom: auto; margin: 0;
+	top: calc(var(--tdt-vvtop, 0px) + 6px);
+	width: 100vw; max-width: 100vw; height: auto; max-height: calc(var(--tdt-vvh, 100dvh) - 12px);
+	border-radius: 16px;
+}
+body.is-mobile .tdt-modal.has-keyboard .modal-content { padding-bottom: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
 	.tdt-root.is-compact .tdt-sidebar, .tdt-root.is-compact .tdt-drawer-backdrop { transition: none; }
 }
