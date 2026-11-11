@@ -659,3 +659,16 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .tdt-comment.is-pending .tdt-comment-time { font-style: italic; }
 .tdt-comment-actions.is-visible { opacity: 1; }
 .tdt-sub.is-new .tdt-check.is-new-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed var(--text-faint); box-sizing: border-box; }
+
+/* repeat picker */
+.tdt-repeat-hint { font-size: var(--font-ui-smaller); color: var(--text-muted); min-height: 16px; }
+.tdt-repeat-hint.is-error { color: var(--tdt-red); }
+.tdt-repeat-detail { color: var(--text-muted); }
+.tdt-repeat-dialog .tdt-repeat-heading { margin: 16px 0 6px; font-weight: var(--font-semibold); }
+.tdt-repeat-group { display: flex; flex-direction: column; gap: 6px; }
+.tdt-radio, .tdt-check-inline { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tdt-repeat-every { display: flex; gap: 8px; }
+.tdt-repeat-every input[type="number"] { width: 84px; }
+.tdt-repeat-days { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.tdt-repeat-preview { margin: 16px 0 4px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-repeat-rule { color: var(--text-normal); font-weight: var(--font-medium); }

@@ -12,6 +12,7 @@ import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { renderPriorityPicker } from "./PriorityPicker";
+import { attachRepeatPicker } from "./RepeatPicker";
 import { attachTagSuggest } from "./TagSuggest";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
 
@@ -384,6 +385,7 @@ export class TaskDetailModal extends Modal {
 			d.recurrence = rec.value;
 			this.updateButtons();
 		});
+		attachRepeatPicker(this.plugin, rec, () => d.date || d.deadline || undefined);
 		const labels = field(t("task.labels")).createEl("input", { type: "text", value: d.labels, attr: { placeholder: "#label" } });
 		attachTagSuggest(this.plugin, labels, false);
 		labels.addEventListener("input", () => {

@@ -6,6 +6,7 @@ import type { SectionRef } from "./editor";
 import { findMember, type Member } from "./members";
 import { attachLinkSuggest } from "./views/LinkSuggest";
 import { renderPriorityPicker, type PriorityPicker } from "./views/PriorityPicker";
+import { attachRepeatPicker } from "./views/RepeatPicker";
 import { attachTagSuggest } from "./views/TagSuggest";
 import type { Priority } from "./model";
 
@@ -68,6 +69,7 @@ export class QuickAddModal extends Modal {
 	private descEl!: HTMLTextAreaElement;
 	private chipsEl!: HTMLElement;
 	private dueEl!: HTMLInputElement;
+	private repeat?: { refresh(): void };
 	private deadlineEl!: HTMLInputElement;
 	private timeEl!: HTMLInputElement;
 	private prio!: PriorityPicker;
@@ -142,6 +144,7 @@ export class QuickAddModal extends Modal {
 		this.projEl.addEventListener("change", () => { this.manual.project = this.projEl.value; this.sync(); });
 		this.assigneeEl?.addEventListener("change", () => { this.manual.assignee = this.assigneeEl!.value; this.sync(); });
 		this.recEl.addEventListener("change", () => { this.manual.recurrence = this.recEl.value.trim(); this.sync(); });
+		this.repeat = attachRepeatPicker(this.plugin, this.recEl, () => this.dueEl.value || undefined);
 
 		const footer = contentEl.createDiv({ cls: "tdt-modal-footer" });
 		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
@@ -173,7 +176,10 @@ export class QuickAddModal extends Modal {
 		this.prio.set(e.priority ?? 4);
 		this.projEl.value = e.project ?? "";
 		if (this.assigneeEl) this.assigneeEl.value = e.assignee ? (this.plugin.index.memberByName(e.assignee)?.note ?? "") : "";
-		if (document.activeElement !== this.recEl) this.recEl.value = e.recurrence ?? "";
+		if (document.activeElement !== this.recEl) {
+			this.recEl.value = e.recurrence ?? "";
+			this.repeat?.refresh();
+		}
 
 		this.chipsEl.empty();
 		const chip = (icon: string, text: string, cls = "") => {
