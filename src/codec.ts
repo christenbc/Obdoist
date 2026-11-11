@@ -1,0 +1,335 @@
+/**
+ * Markdown emoji task codec (Obsidian Tasks / Abyss Tasks compatible).
+ *
+ * Reading builds fields from a line. Writing NEVER rebuilds a line from the
+ * model: it patches the raw string so unknown tokens (⏱️ time tracking, ➕, …)
+ * survive untouched.
+ */
+import type { ChildKind, ChildLine, Priority, Task } from "./model";
+
+const VS = "\\uFE0F?";
+const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
+const MARKER_RE = new RegExp(`(?:${MARKERS})`, "u");
+const PRIORITY_RE = new RegExp(`\\s*(?:🔺|⏫|🔼|🔽|⏬)${VS}`, "gu");
+const BLOCK_ID_RE = /\s\^[A-Za-z0-9-]+$/;
+const TASK_LINE_RE = /^(\s*)([-*+])\s+\[(.)\](?:\s+(.*))?$/;
+const BULLET_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
+const TS_RE = /^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?):\s?(.*)$/;
+
+const tok = (emoji: string, value: string) => new RegExp(`${emoji}${VS}\\s*${value}`, "u");
+const DATE = "(\\d{4}-\\d{2}-\\d{2})";
+const RE = {
+	due: tok("📅", DATE),
+	scheduled: tok("⏳", DATE),
+	start: tok("🛫", DATE),
+	done: tok("✅", DATE),
+	cancelled: tok("❌", DATE),
+	created: tok("➕", DATE),
+	time: tok("⏰", "(\\d{1,2}:\\d{2})"),
+	id: tok("🆔", "([A-Za-z0-9_-]+)"),
+	blockedBy: tok("⛔", "([A-Za-z0-9_,-]+)"),
+	recurrence: new RegExp(`🔁${VS}\\s*((?:(?!${MARKERS}).)+)`, "u"),
+};
+
+export type DateField = "due" | "scheduled" | "start" | "doneDate";
+const DATE_EMOJI: Record<DateField, string> = { due: "📅", scheduled: "⏳", start: "🛫", doneDate: "✅" };
+const DATE_RE: Record<DateField, RegExp> = { due: RE.due, scheduled: RE.scheduled, start: RE.start, doneDate: RE.done };
+
+export const PRIORITY_MARK: Record<number, string> = { 1: "🔺", 2: "⏫", 3: "🔼" };
+
+function splitBlockId(line: string): [string, string] {
+	const m = BLOCK_ID_RE.exec(line);
+	return m ? [line.slice(0, m.index), m[0]] : [line, ""];
+}
+
+export function indentWidth(s: string): number {
+	let w = 0;
+	for (const c of s) w += c === "\t" ? 4 : 1;
+	return w;
+}
+
+export interface ParsedLine {
+	indent: string;
+	status: string;
+	titleRaw: string;
+	title: string;
+	due?: string;
+	scheduled?: string;
+	start?: string;
+	doneDate?: string;
+	created?: string;
+	time?: string;
+	priority: Priority;
+	recurrence?: string;
+	id?: string;
+	blockedBy: string[];
+	labels: string[];
+}
+
+export function extractLabels(text: string): string[] {
+	const clean = text.replace(/\[\[[^\]]*\]\]/g, " ").replace(/`[^`]*`/g, " ");
+	const out: string[] = [];
+	const re = /(?:^|\s)#([^\s#.,;:!?'"()[\]{}]+)/gu;
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(clean))) if (!out.includes(m[1])) out.push(m[1]);
+	return out;
+}
+
+function stripLabels(text: string): string {
+	return text
+		.replace(/(^|\s)#[^\s#.,;:!?'"()[\]{}]+/gu, (all, pre, off, str) => {
+			// keep tags that live inside a wikilink
+			const before = str.slice(0, off);
+			const open = before.lastIndexOf("[[");
+			if (open !== -1 && before.indexOf("]]", open) === -1) return all;
+			return pre;
+		})
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+export function parseLine(line: string): ParsedLine | null {
+	const m = TASK_LINE_RE.exec(line);
+	if (!m) return null;
+	const [, indent, , status] = m;
+	const [body] = splitBlockId(m[4] ?? "");
+	const idx = body.search(MARKER_RE);
+	const titleRaw = (idx === -1 ? body : body.slice(0, idx)).trim();
+	const g = (re: RegExp) => re.exec(body)?.[1];
+	const prio = /🔺/u.test(body) ? 1 : /⏫/u.test(body) ? 2 : /🔼/u.test(body) ? 3 : 4;
+	const blocked = g(RE.blockedBy);
+	return {
+		indent,
+		status,
+		titleRaw,
+		title: stripLabels(titleRaw),
+		due: g(RE.due),
+		scheduled: g(RE.scheduled),
+		start: g(RE.start),
+		doneDate: g(RE.done),
+		created: g(RE.created),
+		time: g(RE.time),
+		priority: prio as Priority,
+		recurrence: g(RE.recurrence)?.trim(),
+		id: g(RE.id),
+		blockedBy: blocked ? blocked.split(",").filter(Boolean) : [],
+		labels: extractLabels(titleRaw),
+	};
+}
+
+export function isDoneStatus(s: string): boolean {
+	return s === "x" || s === "X" || s === "-";
+}
+
+// ---------------------------------------------------------------- patching
+
+export interface LinePatch {
+	title?: string;
+	status?: string;
+	due?: string | null;
+	scheduled?: string | null;
+	start?: string | null;
+	doneDate?: string | null;
+	time?: string | null;
+	priority?: Priority;
+	recurrence?: string | null;
+	id?: string | null;
+	blockedBy?: string[] | null;
+	created?: string | null;
+}
+
+function removeToken(body: string, re: RegExp): string {
+	const src = re.source;
+	return body.replace(new RegExp(`\\s*${src}`, "u"), "");
+}
+
+function setToken(body: string, emoji: string, re: RegExp, value: string | null): string {
+	if (value === null) return removeToken(body, re);
+	const text = `${emoji} ${value}`;
+	if (re.test(body)) return body.replace(re, text);
+	return `${body} ${text}`.replace(/^\s+/, "");
+}
+
+export function patchLine(line: string, patch: LinePatch): string {
+	const m = TASK_LINE_RE.exec(line);
+	if (!m) return line;
+	const [, indent, bullet, status] = m;
+	const [bodyWithSpace, blockId] = splitBlockId(m[4] ?? "");
+	let body = bodyWithSpace;
+	let newStatus = status;
+
+	if (patch.status !== undefined) newStatus = patch.status;
+
+	if (patch.title !== undefined) {
+		const idx = body.search(MARKER_RE);
+		const tail = idx === -1 ? "" : body.slice(idx);
+		const t = patch.title.trim();
+		body = tail ? (t ? `${t} ${tail}` : tail) : t;
+	}
+	for (const f of ["due", "scheduled", "start", "doneDate"] as DateField[]) {
+		const v = patch[f];
+		if (v !== undefined) body = setToken(body, DATE_EMOJI[f], DATE_RE[f], v);
+	}
+	if (patch.created !== undefined) body = setToken(body, "➕", RE.created, patch.created);
+	if (patch.time !== undefined) body = setToken(body, "⏰", RE.time, patch.time);
+	if (patch.recurrence !== undefined) body = setToken(body, "🔁", RE.recurrence, patch.recurrence);
+	if (patch.id !== undefined) body = setToken(body, "🆔", RE.id, patch.id);
+	if (patch.blockedBy !== undefined) {
+		const v = patch.blockedBy && patch.blockedBy.length ? patch.blockedBy.join(",") : null;
+		body = setToken(body, "⛔", RE.blockedBy, v);
+	}
+	if (patch.priority !== undefined) {
+		body = body.replace(PRIORITY_RE, "");
+		const mark = PRIORITY_MARK[patch.priority];
+		if (mark) {
+			const idx = body.search(MARKER_RE);
+			body = idx === -1 ? `${body} ${mark}` : `${body.slice(0, idx).trimEnd()} ${mark} ${body.slice(idx)}`;
+			body = body.replace(/^\s+/, "");
+		}
+	}
+	body = body.replace(/\s+$/, "");
+	const head = `${indent}${bullet} [${newStatus}]`;
+	return body ? `${head} ${body}${blockId}` : `${head}${blockId}`;
+}
+
+export function setLabelsInTitle(titleRaw: string, labels: string[]): string {
+	const without = stripLabels(titleRaw);
+	return [without, ...labels.map((l) => `#${l.replace(/^#/, "")}`)].filter(Boolean).join(" ");
+}
+
+// ---------------------------------------------------------------- children
+
+export function classifyChild(raw: string): { kind: ChildKind; text: string; ts?: string } {
+	const m = BULLET_RE.exec(raw);
+	if (!m) return { kind: "opaque", text: raw.trim() };
+	const content = m[2];
+	if (/^\[.\]/.test(content)) return { kind: "task", text: content };
+	if (content.startsWith("> ") || content === ">") return { kind: "desc", text: content.slice(2) };
+	const ts = TS_RE.exec(content);
+	if (ts) return { kind: "comment", text: ts[2], ts: ts[1] };
+	return { kind: "opaque", text: content };
+}
+
+export function directChildren(lines: string[], i: number, endLine: number): ChildLine[] {
+	const out: ChildLine[] = [];
+	let childWidth = -1;
+	for (let j = i + 1; j <= endLine; j++) {
+		const w = indentWidth(/^\s*/.exec(lines[j])![0]);
+		if (childWidth === -1) childWidth = w;
+		if (w > childWidth) continue; // nested deeper → belongs to a child
+		const c = classifyChild(lines[j]);
+		out.push({ line: j, kind: c.kind, raw: lines[j], text: c.text, ts: c.ts });
+	}
+	return out;
+}
+
+export function blockEnd(lines: string[], i: number, baseWidth: number): number {
+	let end = i;
+	for (let j = i + 1; j < lines.length; j++) {
+		const ln = lines[j];
+		if (ln.trim() === "") break;
+		if (!BULLET_RE.test(ln)) break;
+		const w = indentWidth(/^\s*/.exec(ln)![0]);
+		if (w <= baseWidth) break;
+		end = j;
+	}
+	return end;
+}
+
+export interface ParseOptions {
+	projectOf?: (path: string) => string | undefined;
+}
+
+/** Parse every task in a file (children classified, hierarchy linked). */
+export function parseFileTasks(path: string, content: string, opts: ParseOptions = {}): Task[] {
+	const lines = content.split(/\r?\n/);
+	let i = 0;
+	if (lines[0]?.trim() === "---") {
+		for (let j = 1; j < lines.length; j++) {
+			if (lines[j].trim() === "---" || lines[j].trim() === "...") {
+				i = j + 1;
+				break;
+			}
+		}
+	}
+	const project = opts.projectOf?.(path);
+	const tasks: Task[] = [];
+	const stack: Task[] = [];
+	let fence: string | null = null;
+	let heading: string | undefined;
+
+	for (; i < lines.length; i++) {
+		const line = lines[i];
+		const fm = /^\s*(```+|~~~+)/.exec(line);
+		if (fm) {
+			if (fence === null) fence = fm[1][0];
+			else if (fm[1][0] === fence) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const hm = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+		if (hm) {
+			heading = hm[1];
+			stack.length = 0;
+			continue;
+		}
+		const p = parseLine(line);
+		if (!p) continue;
+
+		const baseWidth = indentWidth(p.indent);
+		const endLine = blockEnd(lines, i, baseWidth);
+		const task: Task = {
+			key: `${path}:${i}`,
+			path,
+			line: i,
+			endLine,
+			indent: p.indent,
+			raw: line,
+			status: p.status,
+			done: isDoneStatus(p.status),
+			cancelled: p.status === "-",
+			titleRaw: p.titleRaw,
+			title: p.title,
+			due: p.due,
+			scheduled: p.scheduled,
+			start: p.start,
+			doneDate: p.doneDate,
+			created: p.created,
+			time: p.time,
+			priority: p.priority,
+			recurrence: p.recurrence,
+			id: p.id,
+			blockedBy: p.blockedBy,
+			labels: p.labels,
+			project,
+			heading,
+			subtasks: [],
+			children: [],
+			description: [],
+			comments: [],
+			blockers: [],
+			blocks: [],
+			isBlocked: false,
+			missingDeps: [],
+		};
+
+		// direct children
+		if (endLine > i) {
+			for (const child of directChildren(lines, i, endLine)) {
+				task.children.push(child);
+				if (child.kind === "desc") task.description.push(child.text);
+				else if (child.kind === "comment") task.comments.push(child);
+			}
+		}
+
+		while (stack.length && indentWidth(stack[stack.length - 1].indent) >= baseWidth) stack.pop();
+		const parent = stack[stack.length - 1];
+		if (parent && parent.endLine >= i) {
+			task.parent = parent;
+			parent.subtasks.push(task);
+		}
+		stack.push(task);
+		tasks.push(task);
+	}
+	return tasks;
+}

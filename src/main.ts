@@ -1,0 +1,74 @@
+import { Plugin, WorkspaceLeaf } from "obsidian";
+import { TaskEditor } from "./editor";
+import { setLanguage, t } from "./i18n";
+import { TaskIndex } from "./index";
+import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
+import { DEFAULT_SETTINGS, ObdoistSettingTab, type Settings } from "./settings";
+import { TasksView, VIEW_TYPE } from "./views/TasksView";
+
+export default class ObdoistPlugin extends Plugin {
+	settings!: Settings;
+	index!: TaskIndex;
+	editor!: TaskEditor;
+
+	async onload(): Promise<void> {
+		// Keep startup minimal: no vault scanning here. The index builds
+		// lazily the first time a view is opened.
+		const saved = (await this.loadData()) as Partial<Settings> | null;
+		this.settings = { ...DEFAULT_SETTINGS, ...(saved ?? {}), views: { ...(saved?.views ?? {}) } };
+		setLanguage(this.settings.language);
+
+		this.index = new TaskIndex(this.app, () => this.settings);
+		this.index.attach(this);
+		this.editor = new TaskEditor(this.app, this.index, () => this.settings);
+
+		this.registerView(VIEW_TYPE, (leaf) => new TasksView(leaf, this));
+		this.addRibbonIcon("check-circle-2", t("view.openCmd"), () => void this.activateView());
+
+		this.addCommand({ id: "open", name: t("view.openCmd"), callback: () => void this.activateView() });
+		this.addCommand({ id: "quick-add", name: t("view.quickAdd"), callback: () => this.openQuickAdd() });
+		for (const [id, nav] of [
+			["go-inbox", "inbox"],
+			["go-today", "today"],
+			["go-upcoming", "upcoming"],
+		] as const) {
+			this.addCommand({
+				id,
+				name: `${t("view.openCmd")}: ${t(`nav.${nav}`)}`,
+				callback: () => void this.activateView(nav),
+			});
+		}
+		this.addSettingTab(new ObdoistSettingTab(this.app, this));
+	}
+
+	onunload(): void {
+		this.app.workspace.detachLeavesOfType(VIEW_TYPE);
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
+	}
+
+	async activateView(nav?: string): Promise<void> {
+		const { workspace } = this.app;
+		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE)[0] ?? null;
+		if (!leaf) {
+			leaf = workspace.getLeaf("tab");
+			await leaf.setViewState({ type: VIEW_TYPE, active: true, state: nav ? { nav } : undefined });
+		} else if (nav) {
+			await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { nav } });
+		}
+		void workspace.revealLeaf(leaf);
+	}
+
+	openQuickAdd(prefill?: QuickAddPrefill): void {
+		new QuickAddModal(this.app, this, prefill).open();
+	}
+
+	refreshViews(): void {
+		setLanguage(this.settings.language);
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+			(leaf.view as TasksView).refresh?.();
+		}
+	}
+}

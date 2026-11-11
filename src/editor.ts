@@ -1,0 +1,291 @@
+import { App, Notice, TFile, normalizePath } from "obsidian";
+import { blockEnd, directChildren, indentWidth, isDoneStatus, parseLine, patchLine, setLabelsInTitle, type LinePatch } from "./codec";
+import { addDays, diffDays, isoLocal, today } from "./dates";
+import { genId, wouldCycle } from "./deps";
+import { t } from "./i18n";
+import type { TaskIndex } from "./index";
+import type { ChildLine, Priority, Task } from "./model";
+import { nextOccurrence } from "./recurrence";
+import type { Settings } from "./settings";
+
+export class StaleError extends Error {}
+export class CycleError extends Error {}
+
+export interface NewTask {
+	/** raw title (tags allowed) */
+	title: string;
+	due?: string;
+	time?: string;
+	priority?: Priority;
+	recurrence?: string;
+	description?: string;
+	/** project note name; undefined → inbox file */
+	project?: string;
+	parent?: Task;
+}
+
+/** Find the current index of a task's line, tolerating shifts caused by other edits. */
+function locate(lines: string[], task: Task): number {
+	if (lines[task.line] === task.raw) return task.line;
+	let best = -1;
+	for (let j = 0; j < lines.length; j++) {
+		if (lines[j] === task.raw && (best === -1 || Math.abs(j - task.line) < Math.abs(best - task.line))) best = j;
+	}
+	return best;
+}
+
+export class TaskEditor {
+	constructor(
+		private app: App,
+		private index: TaskIndex,
+		private settings: () => Settings,
+	) {}
+
+	// ------------------------------------------------------------- plumbing
+
+	private file(path: string): TFile {
+		const f = this.app.vault.getAbstractFileByPath(path);
+		if (!(f instanceof TFile)) throw new Error(`File not found: ${path}`);
+		return f;
+	}
+
+	private childIndent(lines: string[], i: number, end: number): string {
+		if (end > i) return /^\s*/.exec(lines[i + 1])![0];
+		const parent = /^\s*/.exec(lines[i])![0];
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const cfg = (this.app.vault as any).getConfig?.bind(this.app.vault);
+		const useTab = cfg ? cfg("useTab") !== false : true;
+		const size = (cfg ? cfg("tabSize") : 4) || 4;
+		return parent + (useTab ? "\t" : " ".repeat(size));
+	}
+
+	private async mutate(task: Task, fn: (lines: string[], i: number, end: number) => void): Promise<void> {
+		let stale = false;
+		await this.app.vault.process(this.file(task.path), (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const lines = data.split(/\r?\n/);
+			const i = locate(lines, task);
+			if (i < 0) {
+				stale = true;
+				return data;
+			}
+			const end = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
+			fn(lines, i, end);
+			return lines.join(eol);
+		});
+		if (stale) {
+			void this.index.reindexPath(task.path);
+			throw new StaleError();
+		}
+	}
+
+	/** Wrap an operation: report stale/cycle/IO errors as notices instead of throwing. */
+	async run<T>(op: () => Promise<T>): Promise<T | undefined> {
+		try {
+			return await op();
+		} catch (e) {
+			if (e instanceof StaleError) new Notice(t("task.stale"));
+			else if (e instanceof CycleError) new Notice(t("task.dep.cycle"));
+			else {
+				console.error("[obdoist]", e);
+				new Notice(t("notice.writeFailed") + (e instanceof Error ? e.message : String(e)));
+			}
+			return undefined;
+		}
+	}
+
+	// ------------------------------------------------------------ line edits
+
+	update(task: Task, patch: LinePatch): Promise<void> {
+		return this.mutate(task, (lines, i) => {
+			lines[i] = patchLine(lines[i], patch);
+		});
+	}
+
+	setLabels(task: Task, labels: string[]): Promise<void> {
+		return this.mutate(task, (lines, i) => {
+			const p = parseLine(lines[i]);
+			if (p) lines[i] = patchLine(lines[i], { title: setLabelsInTitle(p.titleRaw, labels) });
+		});
+	}
+
+	toggle(task: Task): Promise<void> {
+		return this.mutate(task, (lines, i, end) => {
+			const p = parseLine(lines[i]);
+			if (!p) return;
+			const todayS = today();
+			if (isDoneStatus(p.status)) {
+				lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
+				return;
+			}
+			const original = lines[i];
+			lines[i] = patchLine(original, { status: "x", doneDate: todayS });
+			if (!p.recurrence) return;
+
+			const base = p.due ?? p.scheduled ?? p.start;
+			const next = nextOccurrence(p.recurrence, base, todayS);
+			if (!next) return;
+			const patch: LinePatch = { status: " ", doneDate: null, id: null };
+			if (base) {
+				const delta = diffDays(next, base);
+				if (p.due) patch.due = addDays(p.due, delta);
+				if (p.scheduled) patch.scheduled = addDays(p.scheduled, delta);
+				if (p.start) patch.start = addDays(p.start, delta);
+			} else patch.due = next;
+			if (p.created) patch.created = todayS;
+			const copy = [patchLine(original, patch)];
+			for (const c of directChildren(lines, i, end)) if (c.kind === "desc") copy.push(c.raw);
+			lines.splice(end + 1, 0, ...copy);
+		});
+	}
+
+	delete(task: Task): Promise<void> {
+		return this.mutate(task, (lines, i, end) => {
+			lines.splice(i, end - i + 1);
+		});
+	}
+
+	// ------------------------------------------------- description / comments
+
+	setDescription(task: Task, text: string): Promise<void> {
+		return this.mutate(task, (lines, i, end) => {
+			const ci = this.childIndent(lines, i, end);
+			const kids = directChildren(lines, i, end);
+			const desc = kids.filter((c) => c.kind === "desc");
+			const at = desc.length ? desc[0].line : i + 1;
+			for (let k = desc.length - 1; k >= 0; k--) lines.splice(desc[k].line, 1);
+			const fresh = text
+				.split(/\r?\n/)
+				.map((l) => l.trimEnd())
+				.filter((l, idx, arr) => l !== "" || (idx > 0 && idx < arr.length - 1))
+				.map((l) => `${ci}- > ${l}`);
+			lines.splice(at, 0, ...fresh);
+		});
+	}
+
+	addComment(task: Task, text: string): Promise<void> {
+		const clean = text.replace(/\r?\n+/g, " ").trim();
+		if (!clean) return Promise.resolve();
+		return this.mutate(task, (lines, i, end) => {
+			const ci = this.childIndent(lines, i, end);
+			const kids = directChildren(lines, i, end);
+			let after = i;
+			for (const k of kids) if (k.kind === "desc" || k.kind === "comment") after = Math.max(after, k.line);
+			lines.splice(after + 1, 0, `${ci}- ${isoLocal()}: ${clean}`);
+		});
+	}
+
+	private childIdx(lines: string[], i: number, task: Task, child: ChildLine): number {
+		const idx = child.line + (i - task.line);
+		return lines[idx] === child.raw ? idx : -1;
+	}
+
+	editComment(task: Task, child: ChildLine, text: string): Promise<void> {
+		const clean = text.replace(/\r?\n+/g, " ").trim();
+		return this.mutate(task, (lines, i) => {
+			const idx = this.childIdx(lines, i, task, child);
+			if (idx < 0) throw new StaleError();
+			if (!clean) {
+				lines.splice(idx, 1);
+				return;
+			}
+			const indent = /^\s*/.exec(lines[idx])![0];
+			lines[idx] = `${indent}- ${child.ts}: ${clean}`;
+		});
+	}
+
+	deleteComment(task: Task, child: ChildLine): Promise<void> {
+		return this.editComment(task, child, "");
+	}
+
+	// ------------------------------------------------------------ dependencies
+
+	async addDependency(task: Task, blocker: Task): Promise<void> {
+		if (wouldCycle(task, blocker)) throw new CycleError();
+		let id = blocker.id;
+		if (!id) {
+			id = genId(this.index.byId);
+			await this.update(blocker, { id });
+		}
+		const next = [...new Set([...task.blockedBy, id])];
+		await this.update(task, { blockedBy: next });
+	}
+
+	removeDependency(task: Task, id: string): Promise<void> {
+		return this.update(task, { blockedBy: task.blockedBy.filter((x) => x !== id) });
+	}
+
+	// ------------------------------------------------------------------ create
+
+	private async ensureFile(path: string): Promise<TFile> {
+		const p = normalizePath(path);
+		const existing = this.app.vault.getAbstractFileByPath(p);
+		if (existing instanceof TFile) return existing;
+		const dir = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+		if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+		return this.app.vault.create(p, "");
+	}
+
+	targetPath(project?: string): string {
+		const s = this.settings();
+		if (project) return normalizePath(`${s.projectsFolder}/${project}.md`);
+		return normalizePath(s.inboxFile || "tasks/active.md");
+	}
+
+	private buildLine(n: NewTask, indent: string): string {
+		let line = `${indent}- [ ] ${n.title.trim()}`;
+		line = patchLine(line, {
+			time: n.time ?? undefined,
+			due: n.due ?? undefined,
+			recurrence: n.recurrence ?? undefined,
+			priority: n.priority && n.priority < 4 ? n.priority : undefined,
+			created: today(),
+		});
+		return line;
+	}
+
+	async addTask(n: NewTask): Promise<string> {
+		if (n.parent) {
+			const parent = n.parent;
+			await this.mutate(parent, (lines, i, end) => {
+				const ci = this.childIndent(lines, i, end);
+				const out = [this.buildLine(n, ci)];
+				if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`${ci}\t- > ${l}`);
+				lines.splice(end + 1, 0, ...out);
+			});
+			return parent.path;
+		}
+		const path = this.targetPath(n.project);
+		const file = await this.ensureFile(path);
+		const line = this.buildLine(n, "");
+		const out = [line];
+		if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`\t- > ${l}`);
+		await this.app.vault.process(file, (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const base = data.length && !data.endsWith("\n") ? data + eol : data;
+			return base + out.join(eol) + eol;
+		});
+		return path;
+	}
+
+	/** Move a task block into another project note (or the inbox when `project` is undefined). */
+	async moveTask(task: Task, project?: string): Promise<void> {
+		const target = this.targetPath(project);
+		if (target === task.path) return;
+		let block: string[] = [];
+		await this.mutate(task, (lines, i, end) => {
+			block = lines.slice(i, end + 1);
+		});
+		const strip = task.indent;
+		const body = block.map((l) => (strip && l.startsWith(strip) ? l.slice(strip.length) : l));
+		const file = await this.ensureFile(target);
+		await this.app.vault.process(file, (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const base = data.length && !data.endsWith("\n") ? data + eol : data;
+			return base + body.join(eol) + eol;
+		});
+		// remove from the source only after the copy succeeded
+		await this.delete(task);
+		new Notice(t("task.moved"));
+	}
+}

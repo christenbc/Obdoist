@@ -1,0 +1,95 @@
+export type Priority = 1 | 2 | 3 | 4;
+
+export type ChildKind = "desc" | "comment" | "task" | "opaque";
+
+export interface ChildLine {
+	line: number;
+	kind: ChildKind;
+	raw: string;
+	/** description text / comment text (without prefix) */
+	text: string;
+	/** comment timestamp (raw) */
+	ts?: string;
+}
+
+export interface Task {
+	key: string;
+	path: string;
+	/** 0-based line number in the file */
+	line: number;
+	/** last line (inclusive) of the task block (task + indented children) */
+	endLine: number;
+	indent: string;
+	raw: string;
+	status: string;
+	done: boolean;
+	cancelled: boolean;
+	/** text before the first emoji token, tags included */
+	titleRaw: string;
+	/** display title (tags removed) */
+	title: string;
+	due?: string;
+	scheduled?: string;
+	start?: string;
+	doneDate?: string;
+	created?: string;
+	time?: string;
+	priority: Priority;
+	recurrence?: string;
+	id?: string;
+	blockedBy: string[];
+	labels: string[];
+	project?: string;
+	heading?: string;
+
+	parent?: Task;
+	subtasks: Task[];
+	children: ChildLine[];
+	description: string[];
+	comments: ChildLine[];
+
+	blockers: Task[];
+	blocks: Task[];
+	isBlocked: boolean;
+	missingDeps: string[];
+}
+
+export type ViewMode = "list" | "board" | "calendar";
+export type GroupBy = "none" | "date" | "project" | "priority" | "label";
+export type SortBy = "priority" | "date" | "name";
+
+export interface ViewState {
+	mode: ViewMode;
+	groupBy: GroupBy;
+	sortBy: SortBy;
+	descending: boolean;
+	priority: Priority | 0;
+	label: string;
+	hideBlocked: boolean;
+	showCompleted: boolean;
+}
+
+export type NavTarget =
+	| { type: "inbox" }
+	| { type: "today" }
+	| { type: "upcoming" }
+	| { type: "filters" }
+	| { type: "completed" }
+	| { type: "project"; name: string }
+	| { type: "label"; name: string }
+	| { type: "filter"; id: "p1" | "overdue" | "blocked" | "nodate" }
+	| { type: "search"; query: string };
+
+export function navKey(n: NavTarget): string {
+	switch (n.type) {
+		case "project":
+		case "label":
+			return `${n.type}:${n.name}`;
+		case "filter":
+			return `filter:${n.id}`;
+		case "search":
+			return "search";
+		default:
+			return n.type;
+	}
+}

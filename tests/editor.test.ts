@@ -1,0 +1,202 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { TFile } from "obsidian";
+import { parseFileTasks } from "../src/codec";
+import { linkDependencies } from "../src/deps";
+import { TaskEditor, CycleError } from "../src/editor";
+import { today, addDays } from "../src/dates";
+import { DEFAULT_SETTINGS } from "../src/settings";
+
+class MemVault {
+	files = new Map<string, string>();
+	handles = new Map<string, TFile>();
+	set(path: string, content: string) {
+		this.files.set(path, content);
+		const f = new TFile();
+		f.path = path;
+		f.basename = path.replace(/^.*\//, "").replace(/\.md$/, "");
+		this.handles.set(path, f);
+	}
+	getAbstractFileByPath(p: string) {
+		return this.handles.get(p) ?? null;
+	}
+	async process(f: TFile, fn: (d: string) => string) {
+		const next = fn(this.files.get(f.path)!);
+		this.files.set(f.path, next);
+		return next;
+	}
+	async create(p: string, c: string) {
+		this.set(p, c);
+		return this.handles.get(p)!;
+	}
+	async createFolder() {}
+	getConfig(k: string) {
+		return k === "useTab" ? true : 4;
+	}
+}
+
+function setup(files: Record<string, string>) {
+	const vault = new MemVault();
+	for (const [p, c] of Object.entries(files)) vault.set(p, c);
+	const load = () => {
+		const all = [...vault.files.entries()].flatMap(([p, c]) =>
+			parseFileTasks(p, c, { projectOf: (x) => (x.startsWith("projects/") ? x.slice(9, -3) : undefined) }),
+		);
+		const { byId } = linkDependencies(all);
+		return { all, byId };
+	};
+	const index = {
+		get all() {
+			return load().all;
+		},
+		get byId() {
+			return load().byId;
+		},
+		reindexPath: async () => {},
+	};
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const ed = new TaskEditor({ vault } as any, index as any, () => DEFAULT_SETTINGS);
+	return {
+		vault,
+		index,
+		ed,
+		find: (title: string) => load().all.find((t) => t.title === title)!,
+		/** several tasks from ONE load, so object identity (cycle checks) holds */
+		findMany: (...titles: string[]) => {
+			const { all } = load();
+			return titles.map((x) => all.find((t) => t.title === x)!);
+		},
+	};
+}
+
+describe("TaskEditor against an in-memory vault", () => {
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({
+			"a.md": [
+				"- [ ] one 📅 2026-01-01",
+				"\t- > desc",
+				"\t- [ ] sub",
+				"- [ ] two",
+				"- [ ] rec 🔁 every day 📅 2026-01-01 🆔 keepme",
+				"\t- > rec desc",
+				"\t- 2026-01-01T10:00:00+01:00: a comment",
+				"- [ ] three",
+			].join("\n"),
+			"tasks/active.md": "- [ ] inbox one",
+			"projects/p.md": "---\nstatus: wip\n---\n# Tasks\n- [ ] in project",
+		});
+	});
+
+	it("toggles a task and writes a done date, then undoes it", async () => {
+		await ctx.ed.toggle(ctx.find("two"));
+		expect(ctx.vault.files.get("a.md")).toContain(`- [x] two ✅ ${today()}`);
+		await ctx.ed.toggle(ctx.find("two"));
+		expect(ctx.vault.files.get("a.md")).toContain("\n- [ ] two\n");
+	});
+
+	it("completing a recurring task inserts the next instance below with description, without the id", async () => {
+		await ctx.ed.toggle(ctx.find("rec"));
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		const i = lines.findIndex((l) => l.startsWith("- [x] rec"));
+		expect(lines[i]).toContain(`✅ ${today()}`);
+		expect(lines[i]).toContain("🆔 keepme");
+		// children of the completed task stay, then the new instance follows the block
+		expect(lines[i + 1]).toBe("\t- > rec desc");
+		expect(lines[i + 2]).toContain("a comment");
+		expect(lines[i + 3]).toMatch(/^- \[ \] rec 🔁 every day 📅 \d{4}-\d{2}-\d{2}$/);
+		expect(lines[i + 3]).not.toContain("🆔");
+		expect(lines[i + 3]).toContain(`📅 ${addDays(today(), 1)}`);
+		expect(lines[i + 4]).toBe("\t- > rec desc");
+		expect(lines[i + 5]).toBe("- [ ] three");
+	});
+
+	it("is robust to the file shifting under it", async () => {
+		const stale = ctx.find("three");
+		ctx.vault.files.set("a.md", "- [ ] new first line\n" + ctx.vault.files.get("a.md"));
+		await ctx.ed.toggle(stale);
+		expect(ctx.vault.files.get("a.md")).toContain(`- [x] three ✅`);
+	});
+
+	it("rejects stale edits when the line no longer exists", async () => {
+		const stale = ctx.find("two");
+		ctx.vault.files.set("a.md", "- [ ] different");
+		await expect(ctx.ed.toggle(stale)).rejects.toThrow();
+		expect(ctx.vault.files.get("a.md")).toBe("- [ ] different");
+	});
+
+	it("sets, replaces and clears descriptions", async () => {
+		await ctx.ed.setDescription(ctx.find("two"), "line1\nline2");
+		expect(ctx.vault.files.get("a.md")).toContain("- [ ] two\n\t- > line1\n\t- > line2\n- [ ] rec");
+		await ctx.ed.setDescription(ctx.find("one"), "changed");
+		expect(ctx.vault.files.get("a.md")!.startsWith("- [ ] one 📅 2026-01-01\n\t- > changed\n\t- [ ] sub")).toBe(true);
+		await ctx.ed.setDescription(ctx.find("one"), "");
+		expect(ctx.vault.files.get("a.md")!.startsWith("- [ ] one 📅 2026-01-01\n\t- [ ] sub")).toBe(true);
+	});
+
+	it("adds, edits and deletes comments", async () => {
+		await ctx.ed.addComment(ctx.find("rec"), "second");
+		let t = ctx.find("rec");
+		expect(t.comments.map((c) => c.text)).toEqual(["a comment", "second"]);
+		expect(ctx.vault.files.get("a.md")).toMatch(/\t- \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}: second\n- \[ \] three/);
+		await ctx.ed.editComment(t, t.comments[0], "edited");
+		t = ctx.find("rec");
+		expect(t.comments[0].text).toBe("edited");
+		expect(t.comments[0].ts).toBe("2026-01-01T10:00:00+01:00");
+		await ctx.ed.deleteComment(t, t.comments[0]);
+		expect(ctx.find("rec").comments.map((c) => c.text)).toEqual(["second"]);
+	});
+
+	it("adds the first comment before subtasks, right after the description", async () => {
+		await ctx.ed.addComment(ctx.find("one"), "hello");
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[1]).toBe("\t- > desc");
+		expect(lines[2]).toMatch(/^\t- \d{4}-.*: hello$/);
+		expect(lines[3]).toBe("\t- [ ] sub");
+	});
+
+	it("creates dependencies across files, generating an id once", async () => {
+		await ctx.ed.addDependency(ctx.find("inbox one"), ctx.find("two"));
+		const a = ctx.vault.files.get("a.md")!;
+		const id = /- \[ \] two 🆔 (\w{8})/.exec(a)![1];
+		expect(ctx.vault.files.get("tasks/active.md")).toBe(`- [ ] inbox one ⛔ ${id}`);
+		const blocked = ctx.find("inbox one");
+		expect(blocked.isBlocked).toBe(true);
+		expect(ctx.find("two").blocks.map((x) => x.title)).toEqual(["inbox one"]);
+
+		// existing id is reused
+		await ctx.ed.addDependency(ctx.find("three"), ctx.find("rec"));
+		expect(ctx.vault.files.get("a.md")).toContain("- [ ] three ⛔ keepme");
+
+		// cycles rejected
+		const [two, inbox] = ctx.findMany("two", "inbox one");
+		await expect(ctx.ed.addDependency(two, inbox)).rejects.toBeInstanceOf(CycleError);
+		await expect(ctx.ed.addDependency(two, two)).rejects.toBeInstanceOf(CycleError);
+
+		await ctx.ed.removeDependency(ctx.find("inbox one"), id);
+		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] inbox one");
+	});
+
+	it("adds tasks to inbox and projects, and moves them", async () => {
+		await ctx.ed.addTask({ title: "buy milk #lidl", due: "2026-02-03", time: "10:30", priority: 2, description: "2 liters" });
+		const inbox = ctx.vault.files.get("tasks/active.md")!.split("\n");
+		expect(inbox[0]).toBe("- [ ] inbox one");
+		for (const part of ["buy milk #lidl", "⏰ 10:30", "⏫", "📅 2026-02-03", "➕ "]) expect(inbox[1]).toContain(part);
+		expect(inbox[2]).toBe("\t- > 2 liters");
+		const bought = ctx.find("buy milk");
+		expect(bought).toMatchObject({ priority: 2, due: "2026-02-03", time: "10:30", labels: ["lidl"] });
+		expect(bought.description).toEqual(["2 liters"]);
+		await ctx.ed.addTask({ title: "p task", project: "p" });
+		expect(ctx.vault.files.get("projects/p.md")).toMatch(/# Tasks\n- \[ \] in project\n- \[ \] p task ➕ /);
+
+		await ctx.ed.moveTask(ctx.find("one"), "p");
+		expect(ctx.vault.files.get("projects/p.md")).toContain("- [ ] one 📅 2026-01-01\n\t- > desc\n\t- [ ] sub\n");
+		expect(ctx.vault.files.get("a.md")!.startsWith("- [ ] two")).toBe(true);
+	});
+
+	it("adds a subtask under a parent", async () => {
+		await ctx.ed.addTask({ title: "new sub", parent: ctx.find("one") });
+		const t = ctx.find("one");
+		expect(t.subtasks.map((s) => s.title)).toEqual(["sub", "new sub"]);
+	});
+});

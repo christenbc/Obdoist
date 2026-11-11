@@ -1,0 +1,380 @@
+/* Obdoist — Todoist-like views. Uses Obsidian variables so light/dark just work. */
+
+.tdt-host { padding: 0 !important; overflow: hidden !important; }
+
+.tdt-root {
+	--tdt-accent: var(--interactive-accent);
+	--tdt-accent-soft: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+	/* sidebar tinted with the accent, like Todoist's themed sidebar */
+	--tdt-sidebar-bg: color-mix(in srgb, var(--interactive-accent) 7%, var(--background-primary));
+	--tdt-sidebar-border: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-modifier-border));
+	--tdt-sidebar-hover: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+	--tdt-sidebar-active: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+	--tdt-yellow: #f7b731;
+	--tdt-p1: #d1453b;
+	--tdt-p2: #eb8909;
+	--tdt-p3: #246fe0;
+	--tdt-p4: var(--text-faint);
+	--tdt-red: #d1453b;
+	--tdt-green: #058527;
+	--tdt-orange: #eb8909;
+	--tdt-purple: #692fc2;
+	--tdt-gap: 8px;
+	--tdt-row-h: 40px;
+	display: flex;
+	height: 100%;
+	position: relative;
+	background: var(--background-primary);
+	color: var(--text-normal);
+	container-type: inline-size;
+}
+.theme-dark .tdt-root {
+	--tdt-p1: #ff7066;
+	--tdt-p2: #ff9a14;
+	--tdt-p3: #5297ff;
+	--tdt-green: #6ccf86;
+	--tdt-purple: #a78bfa;
+}
+
+/* ------------------------------------------------------------ sidebar */
+.tdt-sidebar {
+	flex: 0 0 280px;
+	width: 280px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px 10px;
+	overflow-y: auto;
+	background: var(--tdt-sidebar-bg);
+	border-right: 1px solid var(--tdt-sidebar-border);
+}
+.is-narrow .tdt-sidebar { flex-basis: 232px; width: 232px; }
+.tdt-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; }
+.tdt-sidebar-title { font-weight: 600; font-size: var(--font-ui-medium); }
+
+button.tdt-add-task {
+	display: flex; align-items: center; gap: 8px;
+	width: 100%; justify-content: flex-start;
+	background: transparent; box-shadow: none; border: 0;
+	color: var(--tdt-accent); font-weight: 600;
+	padding: 8px 8px; height: auto; border-radius: 8px;
+}
+button.tdt-add-task:hover { background: var(--tdt-sidebar-hover); }
+.tdt-add-ico {
+	display: inline-flex; width: 22px; height: 22px; border-radius: 50%;
+	background: var(--tdt-accent); color: var(--text-on-accent); align-items: center; justify-content: center;
+}
+.tdt-add-ico svg { width: 14px; height: 14px; stroke-width: 3; }
+button.tdt-add-task.is-inline { background: var(--tdt-accent); color: var(--text-on-accent); width: auto; margin-top: 12px; padding: 8px 14px; }
+button.tdt-add-task.is-inline .tdt-add-ico { background: transparent; }
+
+.tdt-nav { display: flex; flex-direction: column; gap: 1px; }
+.tdt-nav.is-collapsed { display: none; }
+.tdt-nav-item {
+	display: flex; align-items: center; gap: 10px;
+	padding: 6px 8px; border-radius: 8px; cursor: pointer;
+	min-height: 32px; color: var(--text-normal);
+}
+.tdt-nav-item:hover { background: var(--tdt-sidebar-hover); }
+.tdt-nav-item.is-active { background: var(--tdt-sidebar-active); font-weight: 600; }
+.tdt-nav-ico { display: inline-flex; color: var(--text-muted); }
+.tdt-nav-item.is-today .tdt-nav-ico, .tdt-nav-item.is-active .tdt-nav-ico { color: var(--tdt-accent); }
+.tdt-nav-ico svg { width: 18px; height: 18px; }
+.tdt-nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-nav-count { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.tdt-nav-section { margin-top: 14px; }
+.tdt-nav-section-head {
+	display: flex; align-items: center; justify-content: space-between;
+	padding: 4px 8px; cursor: pointer; font-weight: 600; color: var(--text-muted);
+}
+.tdt-chev { display: inline-flex; color: var(--text-faint); }
+.tdt-chev svg { width: 14px; height: 14px; }
+
+/* --------------------------------------------------------------- main */
+.tdt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tdt-topbar {
+	display: flex; align-items: center; gap: 8px;
+	padding: 14px 28px 4px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box;
+}
+.tdt-title { flex: 1; min-width: 0; }
+.tdt-title h1 { margin: 0; font-size: 1.6em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-menu-btn { display: none; }
+.tdt-root.is-sidebar-collapsed:not(.is-compact) .tdt-sidebar { display: none; }
+.tdt-root.is-sidebar-collapsed:not(.is-compact) .tdt-menu-btn { display: inline-flex; }
+button.tdt-layout-btn {
+	display: inline-flex; align-items: center; gap: 6px;
+	background: transparent; box-shadow: none; border: 0; color: var(--text-muted);
+	padding: 6px 10px; border-radius: 8px; height: auto;
+}
+button.tdt-layout-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.tdt-ico { display: inline-flex; }
+.tdt-ico svg { width: 15px; height: 15px; }
+
+.tdt-content {
+	flex: 1; overflow-y: auto; overflow-x: hidden;
+	padding: 4px 28px 80px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box;
+}
+.tdt-subtitle { color: var(--text-faint); font-size: var(--font-ui-small); margin: 0 0 10px; }
+.tdt-muted { color: var(--text-faint); padding: 8px 0; }
+
+/* -------------------------------------------------------------- groups */
+.tdt-group { margin-bottom: 14px; }
+.tdt-group-head {
+	display: flex; align-items: center; gap: 6px;
+	padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border);
+	cursor: pointer; user-select: none; font-weight: 600; font-size: var(--font-ui-medium);
+}
+.tdt-group.is-overdue .tdt-group-title { color: var(--tdt-red); }
+.tdt-group-count { color: var(--text-faint); font-weight: 400; font-size: var(--font-ui-smaller); }
+.tdt-group-body.is-collapsed { display: none; }
+
+/* --------------------------------------------------------------- rows */
+.tdt-row {
+	position: relative;
+	display: flex; align-items: flex-start; gap: 10px;
+	padding: 8px 6px 8px calc(6px + var(--tdt-depth, 0) * 28px);
+	border-bottom: 1px solid var(--background-modifier-border);
+	cursor: pointer; border-radius: 0;
+	outline: none;
+}
+.tdt-row:hover, .tdt-row:focus-visible { background: var(--background-modifier-hover); }
+.tdt-row.is-dragging { opacity: 0.45; }
+.tdt-body { flex: 1; min-width: 0; }
+.tdt-title { font-size: var(--font-ui-medium); line-height: 1.35; word-break: break-word; }
+.tdt-row.is-done .tdt-title { color: var(--text-faint); text-decoration: line-through; }
+.tdt-row.is-blocked .tdt-title { color: var(--text-muted); }
+.tdt-link { color: var(--text-accent); }
+.tdt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.tdt-chip { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.tdt-chip .tdt-ico svg { width: 12px; height: 12px; }
+.tdt-ico-only svg { width: 12px; height: 12px; }
+.tdt-date.is-overdue { color: var(--tdt-red); }
+.tdt-date.is-today { color: var(--tdt-green); }
+.tdt-date.is-tomorrow { color: var(--tdt-orange); }
+.tdt-date.is-week { color: var(--tdt-purple); }
+.tdt-blocked { color: var(--tdt-orange); }
+.tdt-label { color: var(--text-muted); }
+
+button.tdt-check {
+	flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; padding: 0;
+	border-radius: 50%; border: 2px solid var(--tdt-p4); background: transparent; box-shadow: none;
+	display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+	color: var(--tdt-p4); position: relative;
+}
+button.tdt-check::before { content: ""; position: absolute; inset: -12px; } /* bigger hit area */
+.tdt-check .tdt-check-mark { display: inline-flex; opacity: 0; transition: opacity 0.1s ease; }
+.tdt-check svg { width: 12px; height: 12px; stroke-width: 3.5; }
+.p1 > button.tdt-check, button.tdt-check.p1 { border-color: var(--tdt-p1); color: var(--tdt-p1); background: color-mix(in srgb, var(--tdt-p1) 12%, transparent); }
+.p2 > button.tdt-check, button.tdt-check.p2 { border-color: var(--tdt-p2); color: var(--tdt-p2); background: color-mix(in srgb, var(--tdt-p2) 12%, transparent); }
+.p3 > button.tdt-check, button.tdt-check.p3 { border-color: var(--tdt-p3); color: var(--tdt-p3); background: color-mix(in srgb, var(--tdt-p3) 12%, transparent); }
+button.tdt-check:hover .tdt-check-mark { opacity: 0.6; }
+.tdt-row.is-done > button.tdt-check, button.tdt-check.is-done { background: var(--tdt-p4); border-color: var(--tdt-p4); color: var(--background-primary); }
+.tdt-row.is-done > button.tdt-check .tdt-check-mark, button.tdt-check.is-done .tdt-check-mark { opacity: 1; }
+
+.tdt-more { opacity: 0; flex: 0 0 auto; align-self: flex-start; }
+.tdt-row:hover .tdt-more, .tdt-row:focus-within .tdt-more { opacity: 1; }
+
+button.tdt-add-inline {
+	display: flex; align-items: center; gap: 8px; width: 100%; justify-content: flex-start;
+	background: transparent; box-shadow: none; border: 0; padding: 8px 6px;
+	color: var(--text-faint); height: auto; border-radius: 6px;
+}
+button.tdt-add-inline:hover { color: var(--tdt-accent); background: transparent; }
+
+/* --------------------------------------------------------- empty state */
+.tdt-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 64px 16px; gap: 6px; }
+.tdt-empty h3 { margin: 12px 0 0; font-size: 1.1em; }
+.tdt-empty p { margin: 0; color: var(--text-muted); max-width: 320px; }
+
+/* ---------------------------------------------------------- filters page */
+.tdt-filters-title { font-weight: 600; margin: 18px 0 6px; }
+.tdt-filters-row {
+	display: flex; align-items: center; gap: 10px; padding: 10px 6px;
+	border-bottom: 1px solid var(--background-modifier-border); cursor: pointer; min-height: 40px;
+}
+.tdt-filters-row:hover { background: var(--background-modifier-hover); }
+.tdt-filters-label { flex: 1; }
+.tdt-filters-row .p1 { color: var(--tdt-p1); }
+.tdt-filters-row .is-overdue { color: var(--tdt-red); }
+.tdt-search { width: 100%; margin: 6px 0 12px; }
+
+/* ---------------------------------------------------------------- board */
+.tdt-board {
+	display: flex; gap: 12px; align-items: flex-start;
+	overflow-x: auto; padding: 4px 2px 16px; margin: 0 -28px; padding-inline: 28px;
+	scroll-snap-type: x proximity;
+}
+.tdt-col {
+	flex: 0 0 280px; scroll-snap-align: start;
+	background: var(--background-secondary); border-radius: 10px; padding: 8px; min-height: 120px;
+	border: 1px solid transparent;
+}
+.tdt-col.is-drop { border-color: var(--tdt-accent); background: var(--tdt-accent-soft); }
+.tdt-col.is-overdue .tdt-group-title { color: var(--tdt-red); }
+.tdt-col-head { display: flex; gap: 6px; align-items: center; padding: 4px 4px 8px; font-weight: 600; }
+.tdt-col-body { display: flex; flex-direction: column; gap: 8px; }
+.tdt-row.is-card {
+	background: var(--background-primary); border: 1px solid var(--background-modifier-border);
+	border-radius: 8px; padding: 10px;
+}
+.tdt-row.is-card .tdt-more { opacity: 0.6; }
+
+/* ------------------------------------------------------------- calendar */
+.tdt-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.tdt-cal-title { font-weight: 600; font-size: 1.1em; text-transform: capitalize; }
+.tdt-cal-nav { display: flex; gap: 4px; align-items: center; }
+button.tdt-btn { padding: 4px 10px; height: auto; }
+.tdt-cal-grid {
+	display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+	border-top: 1px solid var(--background-modifier-border); border-left: 1px solid var(--background-modifier-border);
+}
+.tdt-cal-dow {
+	text-align: center; padding: 4px 0; font-size: var(--font-ui-smaller); color: var(--text-faint);
+	border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border);
+	text-transform: capitalize;
+}
+.tdt-cal-cell {
+	min-height: 96px; padding: 4px; cursor: pointer; overflow: hidden;
+	border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border);
+}
+.tdt-cal-cell:hover { background: var(--background-modifier-hover); }
+.tdt-cal-cell.is-other { background: var(--background-secondary); color: var(--text-faint); }
+.tdt-cal-cell.is-selected { box-shadow: inset 0 0 0 2px var(--tdt-accent); }
+.tdt-cal-cell.is-drop { background: var(--tdt-accent-soft); }
+.tdt-cal-num { font-size: var(--font-ui-smaller); width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; }
+.tdt-cal-cell.is-today .tdt-cal-num { background: var(--tdt-accent); color: var(--text-on-accent); }
+.tdt-cal-chips { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.tdt-cal-chip {
+	font-size: 11px; padding: 1px 5px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	background: color-mix(in srgb, var(--tdt-p4) 18%, transparent); border-left: 3px solid var(--tdt-p4);
+}
+.tdt-cal-chip.p1 { border-color: var(--tdt-p1); background: color-mix(in srgb, var(--tdt-p1) 14%, transparent); }
+.tdt-cal-chip.p2 { border-color: var(--tdt-p2); background: color-mix(in srgb, var(--tdt-p2) 14%, transparent); }
+.tdt-cal-chip.p3 { border-color: var(--tdt-p3); background: color-mix(in srgb, var(--tdt-p3) 14%, transparent); }
+.tdt-cal-chip.is-done { text-decoration: line-through; opacity: 0.6; }
+.tdt-cal-more { font-size: 11px; color: var(--text-faint); padding-left: 4px; }
+.tdt-cal-dots { display: none; gap: 3px; justify-content: center; margin-top: 4px; }
+.tdt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tdt-p4); }
+.tdt-dot.p1 { background: var(--tdt-p1); } .tdt-dot.p2 { background: var(--tdt-p2); } .tdt-dot.p3 { background: var(--tdt-p3); }
+.tdt-cal-agenda { margin-top: 16px; }
+
+/* ----------------------------------------------------------- layout popover */
+.tdt-pop-backdrop { position: fixed; inset: 0; z-index: calc(var(--layer-popover, 30) - 1); }
+.tdt-pop {
+	position: fixed; z-index: var(--layer-popover, 30);
+	background: var(--background-primary); border: 1px solid var(--background-modifier-border);
+	border-radius: 12px; box-shadow: var(--shadow-l); padding: 12px; max-height: 80vh; overflow-y: auto;
+}
+.tdt-pop.is-sheet {
+	left: 0; right: 0; bottom: 0; top: auto; width: auto !important;
+	border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.tdt-pop-title { font-weight: 600; margin-bottom: 8px; }
+.tdt-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--background-secondary); padding: 4px; border-radius: 10px; }
+button.tdt-seg-btn {
+	display: flex; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 8px 4px;
+	background: transparent; box-shadow: none; border: 0; border-radius: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller);
+}
+button.tdt-seg-btn.is-active { background: var(--background-primary); color: var(--text-normal); box-shadow: var(--shadow-s); }
+button.tdt-seg-btn .tdt-ico svg { width: 18px; height: 18px; }
+.tdt-pop-section { font-weight: 600; margin: 14px 0 4px; }
+.tdt-pop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.tdt-pop-row .is-changed::after { content: "●"; color: var(--tdt-orange); font-size: 8px; margin-left: 6px; vertical-align: middle; }
+.tdt-pop-cell select { min-width: 150px; }
+button.tdt-reset {
+	display: block; width: 100%; margin-top: 12px; background: transparent; box-shadow: none; border: 0;
+	color: var(--tdt-red); font-weight: 600;
+}
+
+/* ----------------------------------------------------------------- modals */
+.tdt-modal { width: min(640px, 94vw); max-height: 88vh; }
+.tdt-modal .modal-content { padding-top: 4px; }
+.tdt-quickadd .tdt-qa-title { width: 100%; font-size: 1.15em; border: 0; box-shadow: none; padding: 8px 0; background: transparent; }
+.tdt-quickadd .tdt-qa-desc { width: 100%; border: 0; box-shadow: none; resize: vertical; background: transparent; min-height: 44px; }
+.tdt-qa-chips { display: flex; flex-wrap: wrap; gap: 6px 10px; min-height: 20px; margin: 4px 0 10px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.tdt-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
+.tdt-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tdt-field label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.tdt-field input, .tdt-field select { width: 100%; min-width: 0; }
+.tdt-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.tdt-quickadd .tdt-modal-footer { justify-content: flex-end; }
+
+.tdt-detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.tdt-detail-title { flex: 1; font-size: 1.25em; font-weight: 600; border: 0; box-shadow: none; padding: 6px 0; background: transparent; }
+.tdt-detail-link { margin-bottom: 8px; }
+.tdt-detail-desc { width: 100%; resize: none; min-height: 60px; }
+.tdt-section { margin-top: 16px; }
+.tdt-section-title { font-weight: 600; margin-bottom: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-sub, .tdt-dep { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); cursor: pointer; }
+.tdt-sub.is-done .tdt-sub-title, .tdt-dep.is-done .tdt-dep-title { text-decoration: line-through; color: var(--text-faint); }
+.tdt-sub-title, .tdt-dep-title { flex: 1; min-width: 0; }
+.tdt-dep.is-missing { color: var(--tdt-orange); cursor: default; }
+.tdt-inline-input { width: 100%; margin-top: 6px; }
+button.tdt-link-btn {
+	display: inline-flex; align-items: center; gap: 6px; background: transparent; box-shadow: none; border: 0;
+	color: var(--text-muted); padding: 6px 0; height: auto; max-width: 100%;
+}
+button.tdt-link-btn span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tdt-link-btn:hover { color: var(--tdt-accent); }
+.tdt-comment { padding: 8px 0; border-bottom: 1px solid var(--background-modifier-border); }
+.tdt-comment-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.tdt-comment-actions { display: inline-flex; opacity: 0.5; }
+.tdt-comment:hover .tdt-comment-actions { opacity: 1; }
+.tdt-comment-body { white-space: pre-wrap; word-break: break-word; }
+.tdt-comment + textarea, .tdt-section > textarea + button { margin-top: 8px; }
+
+.tdt-drawer-backdrop { display: none; }
+
+/* ----------------------------------------------------- responsive: compact */
+.tdt-root.is-compact .tdt-sidebar {
+	position: absolute; z-index: 20; top: 0; bottom: 0; left: 0;
+	width: min(300px, 86%); flex-basis: auto;
+	transform: translateX(-102%); transition: transform 0.2s ease;
+	box-shadow: var(--shadow-l);
+	padding-top: calc(12px + env(safe-area-inset-top));
+}
+.tdt-root.is-compact.is-drawer-open .tdt-sidebar { transform: translateX(0); }
+.tdt-root.is-compact .tdt-drawer-backdrop {
+	display: block; position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.35);
+	opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.tdt-root.is-compact.is-drawer-open .tdt-drawer-backdrop { opacity: 1; pointer-events: auto; }
+.tdt-root.is-compact .tdt-menu-btn { display: inline-flex; }
+.tdt-root.is-compact .tdt-topbar { padding: 10px 12px 4px; }
+.tdt-root.is-compact .tdt-title h1 { font-size: 1.3em; }
+.tdt-root.is-compact .tdt-layout-label { display: none; }
+.tdt-root.is-compact .tdt-content { padding: 2px 12px calc(80px + env(safe-area-inset-bottom)); }
+.tdt-root.is-compact .tdt-more { opacity: 1; }
+.tdt-root.is-compact .tdt-board { margin: 0 -12px; padding-inline: 12px; }
+.tdt-root.is-compact .tdt-col { flex-basis: 84%; }
+.tdt-root.is-compact .tdt-cal-cell { min-height: 54px; text-align: center; }
+.tdt-root.is-compact .tdt-cal-chips { display: none; }
+.tdt-root.is-compact .tdt-cal-dots { display: flex; }
+.tdt-root.is-compact .tdt-cal-num { margin: 0 auto; }
+
+/* modals on small screens: full-width sheet */
+@media (max-width: 640px) {
+	.tdt-modal { width: 100vw; max-width: 100vw; max-height: 92vh; border-radius: 16px 16px 0 0; }
+	.tdt-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.tdt-quickadd { align-self: flex-start; margin-top: calc(env(safe-area-inset-top) + 8px); border-radius: 16px; }
+}
+@container (max-width: 420px) {
+	.tdt-meta { gap: 3px 8px; }
+}
+
+/* touch devices: comfortable targets, no hover-only affordances */
+@media (pointer: coarse) {
+	.tdt-row { padding-top: 11px; padding-bottom: 11px; }
+	.tdt-nav-item { min-height: 44px; }
+	.tdt-filters-row { min-height: 48px; }
+	.tdt-more { opacity: 1; width: 36px; height: 36px; }
+	button.tdt-check { width: 24px; height: 24px; }
+	button.tdt-add-inline, button.tdt-link-btn { min-height: 44px; }
+	.tdt-field input, .tdt-field select { min-height: 40px; }
+	.tdt-comment-actions { opacity: 1; }
+}
+body.is-mobile .tdt-modal .modal-content { padding-bottom: calc(env(safe-area-inset-bottom) + 8px); }
+
+@media (prefers-reduced-motion: reduce) {
+	.tdt-root.is-compact .tdt-sidebar, .tdt-root.is-compact .tdt-drawer-backdrop { transition: none; }
+}

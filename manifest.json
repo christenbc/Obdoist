@@ -1,0 +1,9 @@
+{
+  "id": "obdoist",
+  "name": "Obdoist",
+  "version": "0.1.0",
+  "minAppVersion": "1.7.2",
+  "description": "Todoist-style task views (Inbox, Today, Upcoming, projects, labels) over Markdown emoji tasks. Compatible with Abyss Tasks.",
+  "author": "Christen",
+  "isDesktopOnly": false
+}

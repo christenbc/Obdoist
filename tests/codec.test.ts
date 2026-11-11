@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import { classifyChild, parseFileTasks, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
+import { parseNatural } from "../src/dates";
+import { nextOccurrence, parseRecurrence } from "../src/recurrence";
+
+const REAL_LINES = [
+	"- [ ] meco 🔺 🔁 every day ➕ 2026-11-11 🛫 2026-11-19 ⏳ 2026-11-19",
+	"- [ ] dawdpok ➕ 2026-11-11",
+	"- [ ] hola ⏰ 19:20 ⏫ ➕ 2026-11-11 📅 2026-11-11",
+	"- [ ] mzsdz ⏰ 13:05 ⏱️ 2h35m ➕ 2026-11-11 🛫 2026-11-12 📅 2026-11-13",
+	"- [ ] [[test1]]",
+	"- [ ] test2 ⛔ a7tasmu6",
+	"- [ ] Investigar vuelos, precios y disponibilidad desde su ubicación 🆔 a7tasmu6",
+];
+
+describe("parseLine", () => {
+	it("parses fields from real vault lines", () => {
+		const a = parseLine(REAL_LINES[0])!;
+		expect(a.title).toBe("meco");
+		expect(a.priority).toBe(1);
+		expect(a.recurrence).toBe("every day");
+		expect(a.scheduled).toBe("2026-11-19");
+		expect(a.start).toBe("2026-11-19");
+		expect(a.due).toBeUndefined();
+
+		const b = parseLine(REAL_LINES[2])!;
+		expect(b.time).toBe("19:20");
+		expect(b.priority).toBe(2);
+		expect(b.due).toBe("2026-11-11");
+
+		const c = parseLine(REAL_LINES[3])!;
+		expect(c.due).toBe("2026-11-13");
+		expect(c.title).toBe("mzsdz");
+
+		expect(parseLine(REAL_LINES[4])!.title).toBe("[[test1]]");
+		expect(parseLine(REAL_LINES[5])!.blockedBy).toEqual(["a7tasmu6"]);
+		expect(parseLine(REAL_LINES[6])!.id).toBe("a7tasmu6");
+	});
+
+	it("extracts labels but not heading links", () => {
+		const p = parseLine("- [ ] comprar leche #lidl y [[nota#sec]] 📅 2026-01-01")!;
+		expect(p.labels).toEqual(["lidl"]);
+		expect(p.title).toBe("comprar leche y [[nota#sec]]");
+	});
+});
+
+describe("patchLine", () => {
+	it("is a no-op for empty patch", () => {
+		for (const l of REAL_LINES) expect(patchLine(l, {})).toBe(l);
+	});
+
+	it("preserves unknown tokens when changing the due date", () => {
+		const out = patchLine(REAL_LINES[3], { due: "2026-12-01" });
+		expect(out).toBe("- [ ] mzsdz ⏰ 13:05 ⏱️ 2h35m ➕ 2026-11-11 🛫 2026-11-12 📅 2026-12-01");
+	});
+
+	it("adds, changes and removes tokens", () => {
+		expect(patchLine("- [ ] x", { due: "2026-01-02" })).toBe("- [ ] x 📅 2026-01-02");
+		expect(patchLine("- [ ] x 📅 2026-01-02", { due: null })).toBe("- [ ] x");
+		expect(patchLine("- [ ] x ⏫ 📅 2026-01-02", { priority: 4 })).toBe("- [ ] x 📅 2026-01-02");
+		expect(patchLine("- [ ] x 📅 2026-01-02", { priority: 1 })).toBe("- [ ] x 🔺 📅 2026-01-02");
+		expect(patchLine("- [ ] x ⏫", { priority: 3 })).toBe("- [ ] x 🔼");
+	});
+
+	it("changes the title without touching the tail", () => {
+		expect(patchLine(REAL_LINES[2], { title: "adios" })).toBe("- [ ] adios ⏰ 19:20 ⏫ ➕ 2026-11-11 📅 2026-11-11");
+	});
+
+	it("toggles done and keeps block ids last", () => {
+		const done = patchLine("- [ ] x 📅 2026-01-02 ^abc123", { status: "x", doneDate: "2026-02-01" });
+		expect(done).toBe("- [x] x 📅 2026-01-02 ✅ 2026-02-01 ^abc123");
+		expect(patchLine(done, { status: " ", doneDate: null })).toBe("- [ ] x 📅 2026-01-02 ^abc123");
+	});
+
+	it("handles dependencies", () => {
+		expect(patchLine("- [ ] a", { blockedBy: ["q1", "q2"] })).toBe("- [ ] a ⛔ q1,q2");
+		expect(patchLine("- [ ] a ⛔ q1,q2", { blockedBy: [] })).toBe("- [ ] a");
+		expect(patchLine("- [ ] a", { id: "zz9" })).toBe("- [ ] a 🆔 zz9");
+	});
+
+	it("sets labels in title", () => {
+		expect(setLabelsInTitle("hola #a #b", ["c"])).toBe("hola #c");
+	});
+});
+
+describe("children and hierarchy", () => {
+	const file = [
+		"- [ ] [[test1]]",
+		"- [ ] test2 ⛔ a7tasmu6",
+		"\t- 2026-11-11T00:18:19+01:00: ques es esto",
+		"- [ ] test3",
+		"\t- > hola que tal",
+		"\t- [ ] test31",
+		"\t\t- > hola que tal",
+		"\t- [ ] test32",
+		"\t- ⏱ something opaque",
+	].join("\n");
+
+	it("classifies children", () => {
+		expect(classifyChild("\t- > hola").kind).toBe("desc");
+		expect(classifyChild("\t- 2026-11-11T00:18:19+01:00: texto").kind).toBe("comment");
+		expect(classifyChild("\t- 2026-11-11: texto").kind).toBe("comment");
+		expect(classifyChild("\t- [ ] sub").kind).toBe("task");
+		expect(classifyChild("\t- whatever").kind).toBe("opaque");
+	});
+
+	it("builds the task tree", () => {
+		const t = parseFileTasks("2026-11-11.md", file);
+		expect(t.map((x) => x.title)).toEqual(["[[test1]]", "test2", "test3", "test31", "test32"]);
+		expect(t[1].comments).toHaveLength(1);
+		expect(t[1].comments[0].text).toBe("ques es esto");
+		expect(t[2].description).toEqual(["hola que tal"]);
+		expect(t[2].subtasks.map((s) => s.title)).toEqual(["test31", "test32"]);
+		expect(t[3].parent).toBe(t[2]);
+		expect(t[3].description).toEqual(["hola que tal"]);
+		expect(t[2].children.map((c) => c.kind)).toEqual(["desc", "task", "task", "opaque"]);
+		expect(t[2].endLine).toBe(8);
+	});
+
+	it("ignores code fences and frontmatter", () => {
+		const t = parseFileTasks("a.md", "---\nstatus: x\n---\n```\n- [ ] no\n```\n- [ ] yes");
+		expect(t.map((x) => x.title)).toEqual(["yes"]);
+	});
+});
+
+describe("recurrence", () => {
+	it("parses rules", () => {
+		expect(parseRecurrence("every day")).toMatchObject({ unit: "day", interval: 1 });
+		expect(parseRecurrence("every 2 weeks")).toMatchObject({ unit: "week", interval: 2 });
+		expect(parseRecurrence("every monday, friday")).toMatchObject({ weekdays: [1, 5] });
+		expect(parseRecurrence("every day when done")?.whenDone).toBe(true);
+		expect(parseRecurrence("nonsense")).toBeNull();
+	});
+	it("computes next occurrences", () => {
+		expect(nextOccurrence("every day", "2026-11-11", "2026-11-11")).toBe("2026-11-12");
+		expect(nextOccurrence("every day", "2026-11-01", "2026-11-11")).toBe("2026-11-12");
+		expect(nextOccurrence("every monday", "2026-10-26", "2026-11-11")).toBe("2026-11-16");
+		expect(nextOccurrence("every day", "2026-11-20", "2026-11-11")).toBe("2026-11-21");
+		expect(nextOccurrence("every month", "2026-01-31", "2026-01-31")).toBe("2026-02-28");
+		expect(nextOccurrence("every weekday", "2026-11-13", "2026-11-13")).toBe("2026-11-16");
+	});
+});
+
+describe("natural language", () => {
+	const now = new Date(2026, 10, 11, 10, 0, 0); // Wed 11 Nov 2026
+	it("parses es/en dates", () => {
+		expect(parseNatural("llamar mañana", now)).toMatchObject({ text: "llamar", due: "2026-11-12" });
+		expect(parseNatural("call tomorrow at 5pm", now)).toMatchObject({ text: "call", due: "2026-11-12", time: "17:00" });
+		expect(parseNatural("reunión viernes 17:30", now)).toMatchObject({ text: "reunión", due: "2026-11-13", time: "17:30" });
+		expect(parseNatural("pagar en 3 días", now)).toMatchObject({ text: "pagar", due: "2026-11-14" });
+		expect(parseNatural("vuelo 15 dic", now)).toMatchObject({ text: "vuelo", due: "2026-12-15" });
+		expect(parseNatural("cumple 2 ene", now)).toMatchObject({ due: "2027-01-02" });
+		expect(parseNatural("regar cada lunes", now)).toMatchObject({ text: "regar", recurrence: "every monday", due: "2026-11-16" });
+		expect(parseNatural("sin fecha", now).due).toBeUndefined();
+	});
+});

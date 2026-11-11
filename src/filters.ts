@@ -1,0 +1,243 @@
+import { formatDateLabel } from "./dates";
+import { locale, t } from "./i18n";
+import type { NavTarget, Task, ViewState } from "./model";
+import type { Settings } from "./settings";
+
+export interface Group {
+	id: string;
+	label: string;
+	date?: string;
+	overdue?: boolean;
+	tasks: Task[];
+}
+
+/**
+ * Tasks completed during this session stay in place (struck through) until
+ * the user navigates elsewhere, like Todoist, instead of vanishing instantly.
+ */
+const recentDone = new Set<string>();
+const rkey = (x: Task) => `${x.path}\u0000${x.titleRaw}`;
+export const markRecentlyDone = (x: Task) => void recentDone.add(rkey(x));
+export const unmarkRecentlyDone = (x: Task) => void recentDone.delete(rkey(x));
+export const clearRecentlyDone = () => recentDone.clear();
+const isDone = (x: Task) => x.done && !recentDone.has(rkey(x));
+
+export const taskDate = (task: Task): string | undefined => task.due ?? task.scheduled;
+
+const isTop = (task: Task) => !task.parent;
+
+export function selectTasks(
+	nav: NavTarget,
+	all: Task[],
+	todayS: string,
+	settings: Settings,
+	view: ViewState,
+	calendar = false,
+): Task[] {
+	let list: Task[];
+	if (calendar && (nav.type === "today" || nav.type === "upcoming")) {
+		list = all.filter((x) => !!taskDate(x) && (view.showCompleted || !isDone(x)));
+		return applyViewFilters(list, view);
+	}
+	switch (nav.type) {
+		case "today":
+			list = all.filter((x) => {
+				const d = taskDate(x);
+				if (isDone(x)) return view.showCompleted && x.doneDate === todayS;
+				return !!d && d <= todayS;
+			});
+			break;
+		case "upcoming":
+			list = all.filter((x) => {
+				const d = taskDate(x);
+				return !isDone(x) && !!d && d >= todayS;
+			});
+			// overdue shown as a leading group like Todoist
+			list = list.concat(all.filter((x) => !isDone(x) && !!taskDate(x) && taskDate(x)! < todayS));
+			break;
+		case "completed":
+			list = all.filter((x) => x.done);
+			break;
+		case "inbox":
+			list = all.filter((x) => {
+				if (x.project) return false;
+				if (settings.inboxScope === "file" && x.path !== settings.inboxFile) return false;
+				return view.showCompleted || !isDone(x);
+			});
+			break;
+		case "project":
+			list = all.filter((x) => x.project === nav.name && (view.showCompleted || !isDone(x)));
+			break;
+		case "label":
+			list = all.filter((x) => x.labels.includes(nav.name) && (view.showCompleted || !isDone(x)));
+			break;
+		case "filter":
+			list = all.filter((x) => {
+				if (isDone(x)) return false;
+				switch (nav.id) {
+					case "p1":
+						return x.priority === 1;
+					case "overdue":
+						return !!taskDate(x) && taskDate(x)! < todayS;
+					case "blocked":
+						return x.isBlocked;
+					case "nodate":
+						return !taskDate(x);
+				}
+			});
+			break;
+		case "search": {
+			const q = nav.query.trim().toLowerCase();
+			list = q
+				? all.filter(
+						(x) =>
+							(view.showCompleted || !isDone(x)) &&
+							(x.title.toLowerCase().includes(q) ||
+								x.labels.some((l) => l.toLowerCase().includes(q)) ||
+								x.description.some((d) => d.toLowerCase().includes(q)) ||
+								(x.project ?? "").toLowerCase().includes(q)),
+					)
+				: [];
+			break;
+		}
+		default:
+			list = [];
+	}
+	return applyViewFilters(list, view);
+}
+
+function applyViewFilters(list: Task[], view: ViewState): Task[] {
+	if (view.priority) list = list.filter((x) => x.priority === view.priority);
+	if (view.label) list = list.filter((x) => x.labels.includes(view.label));
+	if (view.hideBlocked) list = list.filter((x) => !x.isBlocked);
+	return list;
+}
+
+export function sortTasks(list: Task[], view: ViewState): Task[] {
+	const dir = view.descending ? 1 : -1;
+	const cmp = (a: Task, b: Task): number => {
+		let r = 0;
+		if (view.sortBy === "priority") r = (a.priority - b.priority) * dir;
+		else if (view.sortBy === "date") {
+			const da = taskDate(a) ?? "9999-99-99";
+			const db = taskDate(b) ?? "9999-99-99";
+			r = da.localeCompare(db) * -dir;
+		} else r = a.title.localeCompare(b.title) * -dir;
+		if (r) return r;
+		const da = taskDate(a) ?? "9999-99-99";
+		const db = taskDate(b) ?? "9999-99-99";
+		r = da.localeCompare(db) || (a.time ?? "99:99").localeCompare(b.time ?? "99:99");
+		if (r) return r;
+		if (view.sortBy !== "priority") {
+			r = a.priority - b.priority;
+			if (r) return r;
+		}
+		return a.path === b.path ? a.line - b.line : a.path.localeCompare(b.path);
+	};
+	return [...list].sort(cmp);
+}
+
+/** Done tasks always sink to the bottom. */
+function splitDone(list: Task[]): [Task[], Task[]] {
+	return [list.filter((x) => !isDone(x)), list.filter((x) => isDone(x))];
+}
+
+export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: ViewState): Group[] {
+	if (nav.type === "completed") return groupCompleted(tasks, todayS);
+	const sorted = sortTasks(tasks, view);
+	const [open, done] = splitDone(sorted);
+	let groupBy = view.groupBy;
+	if (groupBy === "none" && (nav.type === "today" || nav.type === "upcoming")) groupBy = "date";
+
+	const groups: Group[] = [];
+	const get = (id: string, label: string, extra: Partial<Group> = {}) => {
+		let g = groups.find((x) => x.id === id);
+		if (!g) groups.push((g = { id, label, tasks: [], ...extra }));
+		return g;
+	};
+	const labels = { today: t("today"), tomorrow: t("tomorrow"), yesterday: t("yesterday") };
+
+	// only top-level (relative to the selection) tasks start groups; the view nests the rest
+	const set = new Set(open);
+	const roots = open.filter((x) => !x.parent || !set.has(x.parent));
+
+	switch (groupBy) {
+		case "date": {
+			const dated = [...roots];
+			dated.sort((a, b) => (taskDate(a) ?? "9999").localeCompare(taskDate(b) ?? "9999"));
+			// keep the user's in-day sort: stable sort preserves it
+			for (const x of dated) {
+				const d = taskDate(x);
+				if (!d) get("nodate", t("noDate")).tasks.push(x);
+				else if (d < todayS) get("overdue", t("overdue"), { overdue: true }).tasks.push(x);
+				else get(d, formatDateLabel(d, todayS, labels, locale()), { date: d }).tasks.push(x);
+			}
+			// overdue first, undated last
+			groups.sort((a, b) => rank(a, todayS) - rank(b, todayS) || (a.date ?? "").localeCompare(b.date ?? ""));
+			break;
+		}
+		case "project":
+			for (const x of roots) get(x.project ?? "·inbox", x.project ?? t("nav.inbox")).tasks.push(x);
+			groups.sort((a, b) => (a.id === "·inbox" ? -1 : b.id === "·inbox" ? 1 : a.label.localeCompare(b.label)));
+			break;
+		case "priority":
+			for (let p = 1; p <= 4; p++) get(`p${p}`, t(`p${p}`));
+			for (const x of roots) get(`p${x.priority}`, t(`p${x.priority}`)).tasks.push(x);
+			groups.splice(0, groups.length, ...groups.filter((g) => g.tasks.length));
+			break;
+		case "label":
+			for (const x of roots) {
+				if (!x.labels.length) get("·none", t("layout.none")).tasks.push(x);
+				for (const l of x.labels) get(l, `#${l}`).tasks.push(x);
+			}
+			groups.sort((a, b) => (a.id === "·none" ? 1 : b.id === "·none" ? -1 : a.label.localeCompare(b.label)));
+			break;
+		default:
+			get("all", "").tasks.push(...roots);
+	}
+	if (done.length) groups.push({ id: "done", label: t("completed"), tasks: done.filter((x) => !x.parent || !done.includes(x.parent)) });
+	return groups;
+}
+
+function rank(g: Group, todayS: string): number {
+	if (g.overdue) return 0;
+	if (g.id === "nodate") return 2;
+	return g.date && g.date >= todayS ? 1 : 1;
+}
+
+export function countOpen(all: Task[], pred: (t: Task) => boolean): number {
+	let n = 0;
+	for (const x of all) if (!x.done && pred(x)) n++;
+	return n;
+}
+
+export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState): Task[] {
+	return task.subtasks.filter((s) => visible.has(s) || (view.showCompleted && s.done));
+}
+
+export { isTop };
+
+const COMPLETED_LIMIT = 300;
+
+/** Completed tasks, newest first, grouped by completion day. */
+function groupCompleted(tasks: Task[], todayS: string): Group[] {
+	const set = new Set(tasks);
+	const list = tasks
+		.filter((x) => !x.parent || !set.has(x.parent))
+		.sort(
+			(a, b) =>
+				(b.doneDate ?? "").localeCompare(a.doneDate ?? "") ||
+				(a.path === b.path ? b.line - a.line : a.path.localeCompare(b.path)),
+		)
+		.slice(0, COMPLETED_LIMIT);
+	const labels = { today: t("today"), tomorrow: t("tomorrow"), yesterday: t("yesterday") };
+	const groups: Group[] = [];
+	for (const x of list) {
+		const d = x.doneDate;
+		const id = d ?? "nodate";
+		let g = groups.find((y) => y.id === id);
+		if (!g) groups.push((g = { id, label: d ? formatDateLabel(d, todayS, labels, locale()) : t("noDate"), date: d, tasks: [] }));
+		g.tasks.push(x);
+	}
+	return groups;
+}

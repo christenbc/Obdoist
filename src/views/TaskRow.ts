@@ -1,0 +1,207 @@
+import { App, Component, Menu, Notice, setIcon } from "obsidian";
+import { formatDateLabel, addDays, diffDays } from "../dates";
+import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
+import { locale, t } from "../i18n";
+import { renderInline } from "../inline";
+import type { NavTarget, Task, ViewState } from "../model";
+import type ObdoistPlugin from "../main";
+
+export interface UICtx {
+	app: App;
+	plugin: ObdoistPlugin;
+	owner: Component;
+	todayS: string;
+	nav: NavTarget;
+	view: ViewState;
+	visible: Set<Task>;
+	openDetail(task: Task): void;
+	quickAdd(opts?: { due?: string; project?: string; label?: string }): void;
+}
+
+export function dateClass(date: string, todayS: string): string {
+	const d = diffDays(date, todayS);
+	if (d < 0) return "is-overdue";
+	if (d === 0) return "is-today";
+	if (d === 1) return "is-tomorrow";
+	if (d < 7) return "is-week";
+	return "is-future";
+}
+
+export function dateLabel(date: string, todayS: string): string {
+	return formatDateLabel(date, todayS, { today: t("today"), tomorrow: t("tomorrow"), yesterday: t("yesterday") }, locale());
+}
+
+export async function toggleTask(ctx: UICtx, task: Task): Promise<void> {
+	if (!task.done && task.isBlocked) new Notice(t("task.completeBlocked"));
+	// keep it visible (struck through) until the user navigates away
+	if (task.done) unmarkRecentlyDone(task);
+	else markRecentlyDone(task);
+	await ctx.plugin.editor.run(() => ctx.plugin.editor.toggle(task));
+}
+
+export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y: number }): void {
+	const ed = ctx.plugin.editor;
+	const menu = new Menu();
+	menu.addItem((i) => i.setTitle(t("task.edit")).setIcon("pencil").onClick(() => ctx.openDetail(task)));
+	menu.addSeparator();
+	const setDue = (date: string | null) => void ed.run(() => ed.update(task, { due: date }));
+	menu.addItem((i) => i.setTitle(t("today")).setIcon("calendar").onClick(() => setDue(ctx.todayS)));
+	menu.addItem((i) => i.setTitle(t("tomorrow")).setIcon("sunrise").onClick(() => setDue(addDays(ctx.todayS, 1))));
+	menu.addItem((i) => i.setTitle("+7").setIcon("calendar-plus").onClick(() => setDue(addDays(ctx.todayS, 7))));
+	if (task.due || task.scheduled)
+		menu.addItem((i) =>
+			i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => void ed.run(() => ed.update(task, { due: null, scheduled: null }))),
+		);
+	menu.addSeparator();
+	for (const p of [1, 2, 3, 4] as const) {
+		menu.addItem((i) =>
+			i
+				.setTitle(t(`p${p}`))
+				.setIcon("flag")
+				.setChecked(task.priority === p)
+				.onClick(() => void ed.run(() => ed.update(task, { priority: p }))),
+		);
+	}
+	menu.addSeparator();
+	menu.addItem((i) => i.setTitle(t("nav.inbox")).setIcon("inbox").onClick(() => void ed.run(() => ed.moveTask(task, undefined))));
+	for (const name of ctx.plugin.index.projectNames()) {
+		if (name === task.project) continue;
+		menu.addItem((i) => i.setTitle(name).setIcon("folder").onClick(() => void ed.run(() => ed.moveTask(task, name))));
+	}
+	menu.addSeparator();
+	menu.addItem((i) =>
+		i
+			.setTitle(t("task.openSource"))
+			.setIcon("file-text")
+			.onClick(() => void ctx.app.workspace.openLinkText(task.path, "", false)),
+	);
+	menu.addItem((i) =>
+		i
+			.setTitle(t("task.delete"))
+			.setIcon("trash-2")
+			.onClick(() => {
+				if (window.confirm(t("task.delete.confirm"))) void ed.run(() => ed.delete(task));
+			}),
+	);
+	if (ev instanceof MouseEvent) menu.showAtMouseEvent(ev);
+	else menu.showAtPosition(ev);
+}
+
+export interface RowOpts {
+	depth?: number;
+	card?: boolean;
+	showProject?: boolean;
+	draggable?: boolean;
+}
+
+export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: RowOpts = {}): HTMLElement {
+	const row = parent.createDiv({ cls: `tdt-row p${task.priority}` });
+	if (opts.card) row.addClass("is-card");
+	if (task.done) row.addClass("is-done");
+	if (task.isBlocked) row.addClass("is-blocked");
+	row.dataset.key = task.key;
+	if (opts.depth) row.style.setProperty("--tdt-depth", String(opts.depth));
+
+	const check = row.createEl("button", { cls: "tdt-check", attr: { "aria-label": task.done ? "Reopen" : "Complete", type: "button" } });
+	check.createSpan({ cls: "tdt-check-mark" });
+	setIcon(check.firstElementChild as HTMLElement, "check");
+	ctx.owner.registerDomEvent(check, "click", (e) => {
+		e.stopPropagation();
+		void toggleTask(ctx, task);
+	});
+
+	const body = row.createDiv({ cls: "tdt-body" });
+	const title = body.createDiv({ cls: "tdt-title" });
+	renderInline(title, task.title || task.titleRaw || "—", ctx.app, task.path, ctx.owner);
+
+	const meta = body.createDiv({ cls: "tdt-meta" });
+	const date = task.due ?? task.scheduled;
+	if (date) {
+		const chip = meta.createSpan({ cls: `tdt-chip tdt-date ${task.done ? "" : dateClass(date, ctx.todayS)}` });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), task.due ? "calendar" : "hourglass");
+		chip.createSpan({ text: dateLabel(date, ctx.todayS) + (task.time ? ` ${task.time}` : "") });
+	} else if (task.time) {
+		const chip = meta.createSpan({ cls: "tdt-chip" });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "clock");
+		chip.createSpan({ text: task.time });
+	}
+	if (task.recurrence) {
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-ico-only", attr: { "aria-label": task.recurrence } });
+		setIcon(chip, "repeat");
+	}
+	if (task.isBlocked) {
+		const names = task.blockers.filter((b) => !b.done).map((b) => b.title).join(", ");
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-blocked", attr: { "aria-label": `${t("task.blocked")}: ${names}` } });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "lock");
+	}
+	if (task.description.length) {
+		setIcon(meta.createSpan({ cls: "tdt-chip tdt-ico-only", attr: { "aria-label": task.description.join(" ") } }), "align-left");
+	}
+	if (task.subtasks.length) {
+		const done = task.subtasks.filter((s) => s.done).length;
+		const chip = meta.createSpan({ cls: "tdt-chip" });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "git-fork");
+		chip.createSpan({ text: `${done}/${task.subtasks.length}` });
+	}
+	if (task.comments.length) {
+		const chip = meta.createSpan({ cls: "tdt-chip" });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "message-square");
+		chip.createSpan({ text: String(task.comments.length) });
+	}
+	const showProject = opts.showProject ?? true;
+	if (showProject && ctx.nav.type !== "project") {
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-project" });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), task.project ? "folder" : "inbox");
+		chip.createSpan({ text: task.project ?? t("nav.inbox") });
+	}
+	for (const l of task.labels) {
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-label" });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "tag");
+		chip.createSpan({ text: l });
+	}
+	if (!meta.childElementCount) meta.remove();
+
+	const more = row.createEl("button", { cls: "tdt-more clickable-icon", attr: { "aria-label": "More", type: "button" } });
+	setIcon(more, "more-horizontal");
+	ctx.owner.registerDomEvent(more, "click", (e) => {
+		e.stopPropagation();
+		taskMenu(ctx, task, e);
+	});
+
+	ctx.owner.registerDomEvent(row, "click", () => ctx.openDetail(task));
+	ctx.owner.registerDomEvent(row, "contextmenu", (e) => {
+		e.preventDefault();
+		taskMenu(ctx, task, e);
+	});
+	ctx.owner.registerDomEvent(row, "keydown", (e) => {
+		if (e.target !== row) return;
+		if (e.key === "Enter") ctx.openDetail(task);
+		else if (e.key === " ") {
+			e.preventDefault();
+			void toggleTask(ctx, task);
+		}
+	});
+	row.tabIndex = 0;
+
+	if (opts.draggable) {
+		row.draggable = true;
+		ctx.owner.registerDomEvent(row, "dragstart", (e) => {
+			e.dataTransfer?.setData("text/tdt-task", task.key);
+			e.dataTransfer?.setData("text/plain", task.title);
+			row.addClass("is-dragging");
+		});
+		ctx.owner.registerDomEvent(row, "dragend", () => row.removeClass("is-dragging"));
+	}
+	return row;
+}
+
+/** Render a task followed by its (visible) subtasks, indented. */
+export function renderTaskTree(parent: HTMLElement, task: Task, ctx: UICtx, depth = 0, opts: RowOpts = {}): void {
+	const wrap = parent.createDiv({ cls: "tdt-item" });
+	renderRow(wrap, task, ctx, { ...opts, depth });
+	const subs = nestedSubtasks(task, ctx.visible, ctx.view);
+	if (subs.length) {
+		const kids = wrap.createDiv({ cls: "tdt-children" });
+		for (const s of subs) renderTaskTree(kids, s, ctx, depth + 1, opts);
+	}
+}

@@ -1,0 +1,460 @@
+import { ItemView, Platform, WorkspaceLeaf, setIcon } from "obsidian";
+import { today } from "../dates";
+import { clearRecentlyDone, countOpen, groupTasks, selectTasks, taskDate } from "../filters";
+import { t } from "../i18n";
+import type ObdoistPlugin from "../main";
+import { navKey, type NavTarget, type Task, type ViewState } from "../model";
+import { DEFAULT_VIEW } from "../settings";
+import { renderBoard } from "./BoardView";
+import { renderCalendar } from "./CalendarView";
+import { openLayoutMenu } from "./LayoutMenu";
+import { renderList } from "./ListView";
+import { TaskDetailModal } from "./TaskDetail";
+import type { UICtx } from "./TaskRow";
+
+export const VIEW_TYPE = "obdoist-view";
+
+const COMPACT_W = 640;
+const NARROW_W = 900;
+
+export function parseNav(key: string | undefined): NavTarget {
+	if (!key) return { type: "today" };
+	if (key.startsWith("project:")) return { type: "project", name: key.slice(8) };
+	if (key.startsWith("label:")) return { type: "label", name: key.slice(6) };
+	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
+	if (key === "inbox" || key === "today" || key === "upcoming" || key === "filters" || key === "completed") return { type: key };
+	if (key === "search") return { type: "search", query: "" };
+	return { type: "today" };
+}
+
+export class TasksView extends ItemView {
+	private nav: NavTarget;
+	private rootEl!: HTMLElement;
+	private sidebarEl!: HTMLElement;
+	private mainEl!: HTMLElement;
+	private topEl!: HTMLElement;
+	private contentEl2!: HTMLElement;
+	private compact = false;
+	private projectsOpen = true;
+	private ro?: ResizeObserver;
+	private saveTimer?: number;
+
+	constructor(leaf: WorkspaceLeaf, private plugin: ObdoistPlugin) {
+		super(leaf);
+		this.navigation = true; // enables the back/forward arrows in the tab header
+		this.nav = parseNav(plugin.settings.lastNav);
+	}
+
+	getViewType(): string {
+		return VIEW_TYPE;
+	}
+	getDisplayText(): string {
+		return t("view.title");
+	}
+	getIcon(): string {
+		return "check-circle-2";
+	}
+
+	getState(): Record<string, unknown> {
+		return { nav: navKey(this.nav) };
+	}
+	async setState(state: { nav?: string }, result: Parameters<ItemView["setState"]>[1]): Promise<void> {
+		if (state?.nav) {
+			const next = parseNav(state.nav);
+			// ask Obsidian to push the previous state onto the leaf history
+			if (navKey(next) !== navKey(this.nav)) {
+				result.history = true;
+				clearRecentlyDone();
+			}
+			this.nav = next;
+			if (navKey(next) !== "search") {
+				this.plugin.settings.lastNav = navKey(next);
+				window.clearTimeout(this.saveTimer);
+				this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+			}
+			if (this.rootEl) {
+				this.setDrawer(false);
+				this.render();
+			}
+		}
+		await super.setState(state, result);
+	}
+
+	async onOpen(): Promise<void> {
+		const el = this.contentEl;
+		el.empty();
+		el.addClass("tdt-host");
+		this.rootEl = el.createDiv({ cls: "tdt-root" });
+		if (Platform.isMobile) this.rootEl.addClass("is-mobile-platform");
+		this.sidebarEl = this.rootEl.createDiv({ cls: "tdt-sidebar" });
+		const backdrop = this.rootEl.createDiv({ cls: "tdt-drawer-backdrop" });
+		this.mainEl = this.rootEl.createDiv({ cls: "tdt-main" });
+		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
+		this.contentEl2 = this.mainEl.createDiv({ cls: "tdt-content" });
+
+		this.registerDomEvent(backdrop, "click", () => this.setDrawer(false));
+		this.registerDomEvent(this.rootEl, "keydown", (e) => {
+			if (e.key === "Escape" && this.rootEl.hasClass("is-drawer-open")) {
+				e.stopPropagation();
+				this.setDrawer(false);
+			}
+		});
+
+		this.ro = new ResizeObserver(() => this.measure());
+		this.ro.observe(this.rootEl);
+		this.measure();
+
+		this.registerEvent(this.plugin.index.on("changed", () => this.render()));
+		this.render();
+		await this.plugin.index.ensureBuilt();
+		this.render();
+	}
+
+	async onClose(): Promise<void> {
+		this.ro?.disconnect();
+		window.clearTimeout(this.saveTimer);
+	}
+
+	/** Called by the plugin when settings that affect rendering changed. */
+	refresh(): void {
+		if (this.rootEl) this.render();
+	}
+
+	go(nav: NavTarget): void {
+		if (navKey(nav) === navKey(this.nav) && nav.type !== "search") {
+			this.setDrawer(false);
+			return;
+		}
+		// goes through setViewState so the leaf history (back/forward) is recorded
+		void this.leaf.setViewState({ type: VIEW_TYPE, state: { nav: navKey(nav) }, active: true });
+	}
+
+	private measure(): void {
+		const w = this.rootEl.clientWidth;
+		if (!w) return;
+		const compact = w < COMPACT_W;
+		this.rootEl.toggleClass("is-compact", compact);
+		this.rootEl.toggleClass("is-narrow", w < NARROW_W);
+		if (compact !== this.compact) {
+			this.compact = compact;
+			if (!compact) this.setDrawer(false);
+			this.renderTop();
+		}
+	}
+
+	private setDrawer(open: boolean): void {
+		this.rootEl.toggleClass("is-drawer-open", open);
+	}
+
+	private viewState(): ViewState {
+		return { ...DEFAULT_VIEW, ...(this.plugin.settings.views[navKey(this.nav)] ?? {}) };
+	}
+
+	private setViewState(next: ViewState): void {
+		this.plugin.settings.views[navKey(this.nav)] = next;
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+		this.render();
+	}
+
+	// ------------------------------------------------------------- rendering
+
+	/** Desktop: collapse/expand the sidebar (remembered). Compact: open/close the drawer. */
+	private toggleSidebar(open: boolean): void {
+		if (this.compact) {
+			this.setDrawer(open);
+			return;
+		}
+		this.plugin.settings.sidebarCollapsed = !open;
+		this.rootEl.toggleClass("is-sidebar-collapsed", !open);
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+	}
+
+	private render(): void {
+		if (!this.rootEl) return;
+		this.rootEl.toggleClass("is-sidebar-collapsed", this.plugin.settings.sidebarCollapsed);
+		this.renderSidebar();
+		this.renderTop();
+		this.renderContent();
+	}
+
+	private navItem(parent: HTMLElement, icon: string, label: string, nav: NavTarget, count?: number, cls = ""): void {
+		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
+		const active = navKey(nav) === navKey(this.nav);
+		if (active) item.addClass("is-active");
+		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), icon);
+		item.createSpan({ cls: "tdt-nav-label", text: label });
+		if (count) item.createSpan({ cls: "tdt-nav-count", text: String(count) });
+		const go = () => {
+			if (nav.type === "search") nav = { type: "search", query: "" };
+			this.go(nav);
+		};
+		this.registerDomEvent(item, "click", go);
+		this.registerDomEvent(item, "keydown", (e) => {
+			if (e.key === "Enter" || e.key === " ") {
+				e.preventDefault();
+				go();
+			}
+		});
+	}
+
+	private renderSidebar(): void {
+		const sb = this.sidebarEl;
+		sb.empty();
+		const idx = this.plugin.index;
+		const s = this.plugin.settings;
+		const todayS = today();
+
+		const head = sb.createDiv({ cls: "tdt-sidebar-head" });
+		head.createSpan({ cls: "tdt-sidebar-title", text: t("view.title") });
+		const toggle = head.createEl("button", { cls: "clickable-icon tdt-sidebar-toggle", attr: { "aria-label": "Close sidebar", type: "button" } });
+		setIcon(toggle, "panel-left");
+		this.registerDomEvent(toggle, "click", () => this.toggleSidebar(false));
+
+		const add = sb.createEl("button", { cls: "tdt-add-task", type: "button" });
+		setIcon(add.createSpan({ cls: "tdt-add-ico" }), "plus");
+		add.createSpan({ text: t("nav.addTask") });
+		this.registerDomEvent(add, "click", () => {
+			this.setDrawer(false);
+			this.plugin.openQuickAdd(this.contextPrefill());
+		});
+
+		const nav = sb.createDiv({ cls: "tdt-nav" });
+		this.navItem(nav, "search", t("nav.search"), { type: "search", query: "" });
+		const inboxCount = idx.built
+			? countOpen(idx.all, (x) => !x.project && (s.inboxScope === "all" || x.path === s.inboxFile) && !x.parent)
+			: 0;
+		this.navItem(nav, "inbox", t("nav.inbox"), { type: "inbox" }, inboxCount);
+		const todayCount = idx.built ? countOpen(idx.all, (x) => !!taskDate(x) && taskDate(x)! <= todayS) : 0;
+		this.navItem(nav, "calendar-check", t("nav.today"), { type: "today" }, todayCount, "is-today");
+		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
+		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
+		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
+
+		const sec = sb.createDiv({ cls: "tdt-nav-section" });
+		const head2 = sec.createDiv({ cls: "tdt-nav-section-head" });
+		head2.createSpan({ text: t("nav.projects") });
+		const chev = head2.createSpan({ cls: "tdt-chev" });
+		setIcon(chev, this.projectsOpen ? "chevron-down" : "chevron-right");
+		const list = sec.createDiv({ cls: "tdt-nav" });
+		list.toggleClass("is-collapsed", !this.projectsOpen);
+		this.registerDomEvent(head2, "click", () => {
+			this.projectsOpen = !this.projectsOpen;
+			list.toggleClass("is-collapsed", !this.projectsOpen);
+			setIcon(chev, this.projectsOpen ? "chevron-down" : "chevron-right");
+		});
+		if (idx.built) {
+			for (const name of idx.projectNames()) {
+				this.navItem(list, "hash", name, { type: "project", name }, countOpen(idx.all, (x) => x.project === name && !x.parent));
+			}
+		}
+	}
+
+	private renderTop(): void {
+		const top = this.topEl;
+		top.empty();
+		const menu = top.createEl("button", { cls: "clickable-icon tdt-menu-btn", attr: { "aria-label": t("nav.menu"), type: "button" } });
+		setIcon(menu, "panel-left");
+		this.registerDomEvent(menu, "click", () => this.toggleSidebar(true));
+
+		const n = this.nav;
+		const title = top.createDiv({ cls: "tdt-title" });
+		title.createEl("h1", { text: this.titleFor(n) });
+
+		if (n.type === "filters" || n.type === "search" || n.type === "completed") return;
+		const btn = top.createEl("button", { cls: "tdt-layout-btn", type: "button" });
+		setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
+		btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
+		this.registerDomEvent(btn, "click", () =>
+			openLayoutMenu({
+				anchor: btn,
+				state: this.viewState(),
+				labels: [...this.plugin.index.labelCounts().keys()].sort(),
+				compact: this.compact,
+				onChange: (next) => this.setViewState(next),
+			}),
+		);
+	}
+
+	private titleFor(n: NavTarget): string {
+		switch (n.type) {
+			case "inbox":
+				return t("nav.inbox");
+			case "today":
+				return t("nav.today");
+			case "upcoming":
+				return t("nav.upcoming");
+			case "filters":
+				return t("filters.title");
+			case "completed":
+				return t("nav.completed");
+			case "project":
+				return n.name;
+			case "label":
+				return `#${n.name}`;
+			case "filter":
+				return t(n.id === "p1" ? "filters.p1" : n.id === "overdue" ? "filters.overdue" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
+			case "search":
+				return t("nav.search");
+		}
+	}
+
+	private contextPrefill(): { due?: string; project?: string; label?: string } {
+		const n = this.nav;
+		if (n.type === "today") return { due: today() };
+		if (n.type === "project") return { project: n.name };
+		if (n.type === "label") return { label: n.name };
+		return {};
+	}
+
+	private renderContent(): void {
+		const el = this.contentEl2;
+		const scroll = el.scrollTop;
+		el.empty();
+		const idx = this.plugin.index;
+		if (!idx.built) {
+			el.createDiv({ cls: "tdt-muted tdt-loading", text: t("loading") });
+			return;
+		}
+		if (this.nav.type === "filters") {
+			this.renderFilters(el);
+			return;
+		}
+		if (this.nav.type === "search") {
+			this.renderSearch(el);
+			return;
+		}
+		this.renderTasks(el, this.nav);
+		el.scrollTop = scroll;
+	}
+
+	private makeCtx(view: ViewState, visible: Set<Task>): UICtx {
+		return {
+			app: this.app,
+			plugin: this.plugin,
+			owner: this,
+			todayS: today(),
+			nav: this.nav,
+			view,
+			visible,
+			openDetail: (task) => new TaskDetailModal(this.app, this.plugin, task).open(),
+			quickAdd: (o) => this.plugin.openQuickAdd(o),
+		};
+	}
+
+	private renderTasks(el: HTMLElement, nav: NavTarget): void {
+		const view = this.viewState();
+		const todayS = today();
+		const calendar = view.mode === "calendar";
+		const tasks = selectTasks(nav, this.plugin.index.all, todayS, this.plugin.settings, view, calendar);
+		const ctx = this.makeCtx(view, new Set(tasks));
+
+		const open = nav.type === "completed" ? tasks.length : tasks.filter((x) => !x.done && !x.parent).length;
+		if (open || tasks.length) {
+			const sub = el.createDiv({ cls: "tdt-subtitle" });
+			sub.setText(open === 1 ? t("count.task") : t("count.tasks", open));
+		}
+
+		if (calendar) {
+			renderCalendar(el, tasks, ctx, () => this.renderContent());
+			return;
+		}
+		if (!tasks.length) {
+			this.renderEmpty(el, nav);
+			return;
+		}
+		if (view.mode === "board" && nav.type !== "completed") {
+			const eff = view.groupBy !== "none" ? view.groupBy : nav.type === "today" || nav.type === "upcoming" ? "date" : "priority";
+			const groups = groupTasks(nav, tasks, todayS, { ...view, groupBy: eff });
+			renderBoard(el, groups, ctx, eff);
+			return;
+		}
+		renderList(el, groupTasks(nav, tasks, todayS, view), ctx);
+		this.renderCompletedToggle(el, nav, view, todayS);
+	}
+
+	/** "Show completed (N)" / "Hide completed" link under the list. */
+	private renderCompletedToggle(el: HTMLElement, nav: NavTarget, view: ViewState, todayS: string): void {
+		if (nav.type === "completed" || nav.type === "filter" || nav.type === "search") return;
+		let label: string;
+		if (view.showCompleted) label = t("completed.hide");
+		else {
+			const withDone = selectTasks(nav, this.plugin.index.all, todayS, this.plugin.settings, { ...view, showCompleted: true });
+			const n = withDone.filter((x) => x.done).length;
+			if (!n) return;
+			label = t("completed.show", n);
+		}
+		const b = el.createEl("button", { cls: "tdt-link-btn tdt-show-completed", type: "button" });
+		setIcon(b.createSpan({ cls: "tdt-ico" }), "check-circle-2");
+		b.createSpan({ text: label });
+		this.registerDomEvent(b, "click", () => this.setViewState({ ...view, showCompleted: !view.showCompleted }));
+	}
+
+	private renderEmpty(el: HTMLElement, nav: NavTarget): void {
+		const box = el.createDiv({ cls: "tdt-empty" });
+		box.innerHTML =
+			'<svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true"><circle cx="60" cy="60" r="44" fill="var(--tdt-accent-soft)"/><g fill="none" stroke="var(--tdt-accent)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="60" r="26"/><path d="M48 61l9 9 17-19"/></g><g fill="var(--tdt-yellow)"><path d="M96 22l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path d="M22 84l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g></svg>';
+		const key = ["today", "inbox", "upcoming", "completed"].includes(nav.type) ? nav.type : "generic";
+		box.createEl("h3", { text: t(`empty.${key}.title`) });
+		box.createEl("p", { text: t(`empty.${key}.desc`) });
+		if (nav.type !== "filter" && nav.type !== "completed") {
+			const b = box.createEl("button", { cls: "tdt-add-task is-inline", type: "button" });
+			setIcon(b.createSpan({ cls: "tdt-add-ico" }), "plus");
+			b.createSpan({ text: t("addTask") });
+			this.registerDomEvent(b, "click", () => this.plugin.openQuickAdd(this.contextPrefill()));
+		}
+	}
+
+	private renderFilters(el: HTMLElement): void {
+		const idx = this.plugin.index;
+		const todayS = today();
+		const wrap = el.createDiv({ cls: "tdt-filters" });
+		const section = (title: string) => {
+			wrap.createDiv({ cls: "tdt-filters-title", text: title });
+			return wrap.createDiv({ cls: "tdt-filters-list" });
+		};
+		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "") => {
+			const r = parent.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
+			setIcon(r.createSpan({ cls: `tdt-ico ${cls}` }), icon);
+			r.createSpan({ cls: "tdt-filters-label", text: label });
+			r.createSpan({ cls: "tdt-nav-count", text: String(count) });
+			this.registerDomEvent(r, "click", () => this.go(nav));
+			this.registerDomEvent(r, "keydown", (e) => {
+				if (e.key === "Enter") this.go(nav);
+			});
+		};
+		const f = section(t("filters.builtin"));
+		row(f, "flame", t("filters.p1"), countOpen(idx.all, (x) => x.priority === 1), { type: "filter", id: "p1" }, "p1");
+		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.all, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
+		row(f, "lock", t("filters.blocked"), countOpen(idx.all, (x) => x.isBlocked), { type: "filter", id: "blocked" });
+		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.all, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
+		const labels = [...idx.labelCounts().entries()].sort((a, b) => a[0].localeCompare(b[0]));
+		const l = section(t("nav.labels"));
+		for (const [name, count] of labels) row(l, "tag", name, count, { type: "label", name });
+	}
+
+	private renderSearch(el: HTMLElement): void {
+		const n = this.nav as { type: "search"; query: string };
+		const input = el.createEl("input", { cls: "tdt-search", type: "search", value: n.query, attr: { placeholder: t("search.ph") } });
+		const results = el.createDiv();
+		const run = () => {
+			results.empty();
+			const view = this.viewState();
+			const tasks = selectTasks({ type: "search", query: input.value }, this.plugin.index.all, today(), this.plugin.settings, { ...view, showCompleted: true });
+			if (!input.value.trim()) return;
+			if (!tasks.length) {
+				results.createDiv({ cls: "tdt-muted", text: t("empty.generic.desc") });
+				return;
+			}
+			const ctx = this.makeCtx(view, new Set(tasks));
+			renderList(results, groupTasks({ type: "search", query: input.value }, tasks, today(), { ...view, groupBy: "none" }), ctx);
+		};
+		this.registerDomEvent(input, "input", () => {
+			(this.nav as { query: string }).query = input.value;
+			run();
+		});
+		run();
+		window.setTimeout(() => input.focus(), 0);
+	}
+}
