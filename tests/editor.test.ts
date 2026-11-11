@@ -384,3 +384,34 @@ describe("defaults", () => {
 		expect("archiveFile" in DEFAULTS).toBe(false);
 	});
 });
+
+describe("saveDetails (detail dialog Save)", () => {
+	it("applies title, tags, date, priority and description in a single write", async () => {
+		const ctx = setup({ "a.md": "- [ ] hola #halo 📅 2026-11-11 ⏰ 19:20" });
+		await ctx.ed.saveDetails(ctx.find("hola"), {
+			patch: { title: "adios", labels: ["x", "y"], due: "2026-11-12", priority: 2 },
+			description: "nota",
+		});
+		expect(ctx.vault.files.get("a.md")).toBe("- [ ] adios #x #y ⏫ 📅 2026-11-12 ⏰ 19:20\n\t- > nota");
+		const t = ctx.find("adios");
+		expect(t).toMatchObject({ priority: 2, due: "2026-11-12", time: "19:20", labels: ["x", "y"], description: ["nota"] });
+	});
+
+	it("moves the edited task to a project, above its sections, and leaves nothing behind", async () => {
+		const ctx = setup({
+			"a.md": "- [ ] mover 📅 2026-11-11\n\t- > keep me\n- [ ] stay",
+			"projects/s.md": "# Tasks\n## One\n- [ ] x",
+		});
+		await ctx.ed.saveDetails(ctx.find("mover"), { patch: { priority: 1 }, project: "s" });
+		expect(ctx.vault.files.get("a.md")).toBe("- [ ] stay");
+		expect(ctx.vault.files.get("projects/s.md")).toBe("# Tasks\n- [ ] mover 🔺 📅 2026-11-11\n\t- > keep me\n## One\n- [ ] x\n");
+		expect(ctx.find("mover")).toMatchObject({ project: "s", priority: 1 });
+	});
+
+	it("moves to the inbox with project=null", async () => {
+		const ctx = setup({ "projects/s.md": "# Tasks\n- [ ] solo", "tasks/active.md": "- [ ] first" });
+		await ctx.ed.saveDetails(ctx.find("solo"), { project: null });
+		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] first\n- [ ] solo\n");
+		expect(ctx.vault.files.get("projects/s.md")).toBe("# Tasks");
+	});
+});

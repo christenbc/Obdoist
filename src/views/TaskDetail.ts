@@ -3,7 +3,9 @@ import { parseYmd } from "../dates";
 import { locale, t } from "../i18n";
 import { renderInline, titleNoteLink } from "../inline";
 import type ObdoistPlugin from "../main";
+import type { LinePatch } from "../codec";
 import type { ChildLine, Priority, Task } from "../model";
+import { attachLinkSuggest } from "./LinkSuggest";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
 
 class TaskPicker extends FuzzySuggestModal<Task> {
@@ -32,8 +34,46 @@ function formatTs(ts: string | undefined): string {
 	}
 }
 
+/** Editable fields of the dialog: held as a draft until the user presses Save. */
+interface Draft {
+	title: string;
+	date: string;
+	time: string;
+	priority: Priority;
+	project: string;
+	recurrence: string;
+	labels: string;
+	description: string;
+}
+
+const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "time", "priority", "project", "recurrence", "labels", "description"];
+
+function snapshot(task: Task): Draft {
+	return {
+		title: task.title,
+		date: task.due ?? task.scheduled ?? "",
+		time: task.time ?? "",
+		priority: task.priority,
+		project: task.project ?? "",
+		recurrence: task.recurrence ?? "",
+		labels: task.labels.map((l) => `#${l}`).join(" "),
+		description: task.description.join("\n"),
+	};
+}
+
+const parseLabels = (s: string) =>
+	s
+		.split(/[\s,]+/)
+		.map((x) => x.replace(/^#/, ""))
+		.filter(Boolean);
+
 export class TaskDetailModal extends Modal {
-	private dirty = false;
+	private base!: Draft;
+	private draft!: Draft;
+	private saveBtn?: HTMLButtonElement;
+	private pendingRender = false;
+	private forceRender = false;
+	private discarding = false;
 	private comp = new Component();
 	private ref: ReturnType<ObdoistPlugin["index"]["on"]> | null = null;
 
@@ -58,15 +98,42 @@ export class TaskDetailModal extends Modal {
 	onOpen(): void {
 		this.comp.load();
 		this.modalEl.addClass("tdt-modal", "tdt-detail");
+		this.base = snapshot(this.task);
+		this.draft = { ...this.base };
 		this.ref = this.plugin.index.on("changed", () => {
-			if (this.dirty) return;
 			const next = this.resolve();
 			if (!next) {
+				this.discarding = true;
 				this.close();
 				return;
 			}
 			this.task = next;
+			// fold in outside changes to fields the user has not touched
+			const fresh = snapshot(next);
+			for (const k of DRAFT_KEYS) if (this.draft[k] === this.base[k]) (this.draft[k] as Draft[typeof k]) = fresh[k];
+			this.base = fresh;
+			this.updateButtons();
+			// never re-render under the cursor, except right after an action of ours
+			if (!this.forceRender && this.isTyping()) {
+				this.pendingRender = true;
+				return;
+			}
+			this.forceRender = false;
 			this.render();
+		});
+		this.contentEl.addEventListener("focusout", () => {
+			setTimeout(() => {
+				if (this.pendingRender && !this.isTyping()) {
+					this.pendingRender = false;
+					this.render();
+				}
+			}, 0);
+		});
+		this.contentEl.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.defaultPrevented) {
+				e.preventDefault();
+				void this.save();
+			}
 		});
 		this.render();
 	}
@@ -77,9 +144,67 @@ export class TaskDetailModal extends Modal {
 		this.contentEl.empty();
 	}
 
-	/** Run an edit; keeps `dirty` off so the index refresh re-renders afterwards. */
+	/** Closing with unsaved edits (X, Escape, click outside) asks first. */
+	close(): void {
+		if (!this.discarding && this.isDirty() && !window.confirm(t("detail.discard.confirm"))) return;
+		super.close();
+	}
+
+	private isDirty(): boolean {
+		return DRAFT_KEYS.some((k) => this.draft[k] !== this.base[k]);
+	}
+
+	private isTyping(): boolean {
+		const a = document.activeElement;
+		return !!a && this.contentEl.contains(a) && (a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && a.type === "text"));
+	}
+
+	private updateButtons(): void {
+		if (this.saveBtn) this.saveBtn.disabled = !this.isDirty() || !this.draft.title.trim();
+	}
+
+	/** Open another task inside the dialog, keeping the user from losing a draft by accident. */
+	private switchTo(task: Task): void {
+		if (this.isDirty() && !window.confirm(t("detail.discard.confirm"))) return;
+		this.task = task;
+		this.base = snapshot(task);
+		this.draft = { ...this.base };
+		this.render();
+	}
+
+	private async save(): Promise<void> {
+		const d = this.draft;
+		const b = this.base;
+		if (!this.isDirty() || !d.title.trim()) return;
+		const patch: LinePatch = {};
+		const labelsChanged = d.labels !== b.labels;
+		if (d.title !== b.title) patch.title = d.title.trim();
+		// the title field holds the text without #tags: re-attach the tags whenever it changes
+		if (labelsChanged || d.title !== b.title) patch.labels = parseLabels(d.labels);
+		if (d.date !== b.date) {
+			patch.due = d.date || null;
+			if (!d.date) patch.scheduled = null;
+		}
+		if (d.time !== b.time) patch.time = d.time || null;
+		if (d.priority !== b.priority) patch.priority = d.priority;
+		if (d.recurrence.trim() !== b.recurrence) patch.recurrence = d.recurrence.trim() || null;
+		const ok = await this.ed.run(async () => {
+			await this.ed.saveDetails(this.task, {
+				patch,
+				description: d.description !== b.description ? d.description : undefined,
+				project: d.project !== b.project ? d.project || null : undefined,
+			});
+			return true;
+		});
+		if (ok) {
+			this.discarding = true;
+			this.close();
+		}
+	}
+
+	/** Run an immediate action (comments, sub-tasks, dependencies…); the dialog redraws when the index catches up. */
 	private async op(fn: () => Promise<unknown>): Promise<void> {
-		this.dirty = false;
+		this.forceRender = true;
 		await this.ed.run(fn);
 	}
 
@@ -99,15 +224,17 @@ export class TaskDetailModal extends Modal {
 		});
 		setIcon(check.createSpan({ cls: "tdt-check-mark" }), "check");
 		check.addEventListener("click", () => void this.op(() => this.ed.toggle(task)));
-		const title = head.createEl("input", { cls: "tdt-detail-title", type: "text", value: task.titleRaw });
-		title.addEventListener("input", () => (this.dirty = true));
-		title.addEventListener("change", () => {
-			const v = title.value.trim();
-			if (v && v !== task.titleRaw) void this.op(() => this.ed.update(task, { title: v }));
-			else this.dirty = false;
+		const title = head.createEl("input", { cls: "tdt-detail-title", type: "text", value: this.draft.title });
+		title.addEventListener("input", () => {
+			this.draft.title = title.value;
+			this.updateButtons();
 		});
+		const titleLinks = attachLinkSuggest(this.app, title, task.path);
 		title.addEventListener("keydown", (e) => {
-			if (e.key === "Enter") title.blur();
+			if (e.key === "Enter" && !e.isComposing && !titleLinks.busy()) {
+				e.preventDefault();
+				void this.save();
+			}
 		});
 
 		const link = titleNoteLink(task.titleRaw);
@@ -129,49 +256,59 @@ export class TaskDetailModal extends Modal {
 			f.createEl("label", { text: label });
 			return f;
 		};
-		const date = field(t("task.date")).createEl("input", { type: "date", value: task.due ?? task.scheduled ?? "" });
-		date.addEventListener("change", () => void this.op(() => this.ed.update(task, { due: date.value || null, ...(date.value ? {} : { scheduled: null }) })));
-		const time = field(t("task.time")).createEl("input", { type: "time", value: task.time ?? "" });
-		time.addEventListener("change", () => void this.op(() => this.ed.update(task, { time: time.value || null })));
+		const d = this.draft;
+		const date = field(t("task.date")).createEl("input", { type: "date", value: d.date });
+		date.addEventListener("input", () => {
+			d.date = date.value;
+			this.updateButtons();
+		});
+		const time = field(t("task.time")).createEl("input", { type: "time", value: d.time });
+		time.addEventListener("input", () => {
+			d.time = time.value;
+			this.updateButtons();
+		});
 		const prio = field(t("task.priority")).createEl("select", { cls: "dropdown" });
 		for (const p of [1, 2, 3, 4]) prio.createEl("option", { value: String(p), text: t(`p${p}`) });
-		prio.value = String(task.priority);
-		prio.addEventListener("change", () => void this.op(() => this.ed.update(task, { priority: Number(prio.value) as Priority })));
+		prio.value = String(d.priority);
+		prio.addEventListener("change", () => {
+			d.priority = Number(prio.value) as Priority;
+			this.updateButtons();
+		});
 		const proj = field(t("task.project")).createEl("select", { cls: "dropdown" });
 		proj.createEl("option", { value: "", text: t("task.inbox") });
 		const names = this.plugin.index.projectNames();
 		if (task.project && !names.includes(task.project)) names.push(task.project);
 		for (const n of names) proj.createEl("option", { value: n, text: n });
-		proj.value = task.project ?? "";
+		proj.value = d.project;
 		proj.addEventListener("change", () => {
-			void this.op(async () => {
-				await this.ed.moveTask(task, proj.value || undefined);
-				this.close();
-			});
+			d.project = proj.value;
+			this.updateButtons();
 		});
-		const rec = field(t("task.recurrence")).createEl("input", { type: "text", value: task.recurrence ?? "", attr: { placeholder: t("task.recurrence.ph") } });
-		rec.addEventListener("input", () => (this.dirty = true));
-		rec.addEventListener("change", () => void this.op(() => this.ed.update(task, { recurrence: rec.value.trim() || null })));
-		const labels = field(t("task.labels")).createEl("input", { type: "text", value: task.labels.map((l) => `#${l}`).join(" "), attr: { placeholder: "#label" } });
-		labels.addEventListener("input", () => (this.dirty = true));
-		labels.addEventListener("change", () => {
-			const ls = labels.value.split(/[\s,]+/).map((x) => x.replace(/^#/, "")).filter(Boolean);
-			void this.op(() => this.ed.setLabels(task, ls));
+		const rec = field(t("task.recurrence")).createEl("input", { type: "text", value: d.recurrence, attr: { placeholder: t("task.recurrence.ph") } });
+		rec.addEventListener("input", () => {
+			d.recurrence = rec.value;
+			this.updateButtons();
+		});
+		const labels = field(t("task.labels")).createEl("input", { type: "text", value: d.labels, attr: { placeholder: "#label" } });
+		labels.addEventListener("input", () => {
+			d.labels = labels.value;
+			this.updateButtons();
 		});
 
 		// ---------------------------------------------------- description
 		const descWrap = el.createDiv({ cls: "tdt-section" });
 		const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc", attr: { placeholder: t("task.desc.ph"), rows: "3" } });
-		desc.value = task.description.join("\n");
+		desc.value = this.draft.description;
 		const grow = () => {
 			desc.style.height = "auto";
 			desc.style.height = `${Math.min(desc.scrollHeight, 280)}px`;
 		};
 		desc.addEventListener("input", () => {
-			this.dirty = true;
+			this.draft.description = desc.value;
+			this.updateButtons();
 			grow();
 		});
-		desc.addEventListener("change", () => void this.op(() => this.ed.setDescription(task, desc.value)));
+		attachLinkSuggest(this.app, desc, task.path);
 		setTimeout(grow, 0);
 
 		// -------------------------------------------------------- subtasks
@@ -193,13 +330,13 @@ export class TaskDetailModal extends Modal {
 			if (d) r.createSpan({ cls: `tdt-chip tdt-date ${s.done ? "" : dateClass(d, localToday())}`, text: dateLabel(d, localToday()) });
 			r.addEventListener("click", (e) => {
 				if (e.target === c || c.contains(e.target as Node)) return;
-				this.task = s;
-				this.render();
+				this.switchTo(s);
 			});
 		}
 		const addSub = subSec.createEl("input", { cls: "tdt-inline-input", type: "text", attr: { placeholder: t("task.addSub") } });
+		const subLinks = attachLinkSuggest(this.app, addSub, task.path);
 		addSub.addEventListener("keydown", (e) => {
-			if (e.key !== "Enter" || e.isComposing || !addSub.value.trim()) return;
+			if (e.key !== "Enter" || e.isComposing || subLinks.busy() || !addSub.value.trim()) return;
 			const v = addSub.value.trim();
 			addSub.value = "";
 			void this.op(() => this.ed.addTask({ title: v, parent: task }));
@@ -234,7 +371,7 @@ export class TaskDetailModal extends Modal {
 		comSec.createDiv({ cls: "tdt-section-title", text: `${t("task.comments")}${task.comments.length ? ` (${task.comments.length})` : ""}` });
 		for (const c of task.comments) this.commentRow(comSec, task, c);
 		const newC = comSec.createEl("textarea", { cls: "tdt-detail-desc", attr: { placeholder: t("task.comment.ph"), rows: "2" } });
-		newC.addEventListener("input", () => (this.dirty = newC.value.length > 0));
+		attachLinkSuggest(this.app, newC, task.path);
 		const addC = comSec.createEl("button", { cls: "mod-cta", text: t("task.comment.add"), type: "button" });
 		const submit = () => {
 			const v = newC.value.trim();
@@ -251,22 +388,33 @@ export class TaskDetailModal extends Modal {
 		});
 
 		// ---------------------------------------------------------- footer
-		const footer = el.createDiv({ cls: "tdt-modal-footer" });
-		const src = footer.createEl("button", { cls: "tdt-link-btn", type: "button" });
+		const footer = el.createDiv({ cls: "tdt-modal-footer tdt-detail-footer" });
+		const left = footer.createDiv({ cls: "tdt-footer-left" });
+		const src = left.createEl("button", { cls: "tdt-link-btn", type: "button" });
 		setIcon(src.createSpan({ cls: "tdt-ico" }), "file-text");
 		src.createSpan({ text: task.path });
 		src.addEventListener("click", () => {
 			void this.app.workspace.openLinkText(task.path, "", false);
 			this.close();
 		});
-		const del = footer.createEl("button", { cls: "mod-warning", text: t("task.delete"), type: "button" });
+		const del = left.createEl("button", { cls: "mod-warning", text: t("task.delete"), type: "button" });
 		del.addEventListener("click", () => {
 			if (!window.confirm(t("task.delete.confirm"))) return;
 			void this.op(async () => {
 				await this.ed.delete(task);
+				this.discarding = true;
 				this.close();
 			});
 		});
+		const right = footer.createDiv({ cls: "tdt-footer-right" });
+		const cancel = right.createEl("button", { text: t("task.cancel"), type: "button" });
+		cancel.addEventListener("click", () => {
+			this.discarding = true;
+			this.close();
+		});
+		this.saveBtn = right.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
+		this.saveBtn.addEventListener("click", () => void this.save());
+		this.updateButtons();
 		el.scrollTop = scroll;
 	}
 
@@ -276,10 +424,7 @@ export class TaskDetailModal extends Modal {
 		const title = r.createDiv({ cls: "tdt-dep-title" });
 		renderInline(title, task.title, this.app, task.path, this.comp);
 		if (task.project) r.createSpan({ cls: "tdt-chip", text: task.project });
-		title.addEventListener("click", () => {
-			this.task = task;
-			this.render();
-		});
+		title.addEventListener("click", () => this.switchTo(task));
 		const x = r.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("task.dep.remove"), type: "button" } });
 		setIcon(x, "x");
 		x.addEventListener("click", onRemove);
@@ -298,21 +443,20 @@ export class TaskDetailModal extends Modal {
 		renderInline(body, c.text, this.app, task.path, this.comp);
 		edit.addEventListener("click", () => {
 			body.empty();
-			this.dirty = true;
 			const ta = body.createEl("textarea", { cls: "tdt-detail-desc", attr: { rows: "2" } });
 			ta.value = c.text;
+			const taLinks = attachLinkSuggest(this.app, ta, task.path);
 			ta.focus();
 			const save = () => {
 				void this.op(() => this.ed.editComment(task, c, ta.value));
 			};
 			ta.addEventListener("blur", save);
 			ta.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && !e.shiftKey) {
+				if (e.key === "Enter" && !e.shiftKey && !taLinks.busy()) {
 					e.preventDefault();
 					ta.blur();
 				} else if (e.key === "Escape") {
 					e.stopPropagation();
-					this.dirty = false;
 					ta.removeEventListener("blur", save);
 					this.render();
 				}

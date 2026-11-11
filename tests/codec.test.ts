@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChild, parseFileTasks, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
+import { classifyChild, isArchivedStatus, parseFileTasks, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
 import { parseNatural } from "../src/dates";
 import { nextOccurrence, parseRecurrence } from "../src/recurrence";
 
@@ -177,5 +177,19 @@ describe("natural language", () => {
 		expect(parseNatural("cumple 2 ene", now)).toMatchObject({ due: "2027-01-02" });
 		expect(parseNatural("regar cada lunes", now)).toMatchObject({ text: "regar", recurrence: "every monday", due: "2026-11-16" });
 		expect(parseNatural("sin fecha", now).due).toBeUndefined();
+	});
+});
+
+describe("project status", () => {
+	it("reads the frontmatter status", () => {
+		expect(parseFrontmatterStatus("---\nstatus: wip\n---\n# Tasks")).toBe("wip");
+		expect(parseFrontmatterStatus("---\nstart: 2026-01-01\nstatus: 'Archived'  # old\n---\n")).toBe("archived");
+		expect(parseFrontmatterStatus("---\nstatus: \"done\"\n---\n")).toBe("done");
+		expect(parseFrontmatterStatus("# no frontmatter\nstatus: done")).toBeUndefined();
+		expect(parseFrontmatterStatus("---\ntitle: x\n---\nstatus: done")).toBeUndefined();
+	});
+	it("treats done and archived as archived", () => {
+		expect(["done", "archived", "archive"].every(isArchivedStatus)).toBe(true);
+		expect(["wip", "todo", "inbox", undefined].some(isArchivedStatus)).toBe(false);
 	});
 });

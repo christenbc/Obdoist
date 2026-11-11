@@ -67,7 +67,7 @@ export interface NewTask {
 	/** project note name; undefined → inbox file */
 	project?: string;
 	parent?: Task;
-	/** with `project`: a section ref, or null for the zone above the first section; undefined appends at the end */
+	/** with `project`: a section ref; null/undefined = the zone above the first section */
 	section?: SectionRef | null;
 }
 
@@ -197,19 +197,59 @@ export class TaskEditor {
 
 	// ------------------------------------------------- description / comments
 
+	private applyDescription(lines: string[], i: number, end: number, text: string): void {
+		const ci = this.childIndent(lines, i, end);
+		const kids = directChildren(lines, i, end);
+		const desc = kids.filter((c) => c.kind === "desc");
+		const at = desc.length ? desc[0].line : i + 1;
+		for (let k = desc.length - 1; k >= 0; k--) lines.splice(desc[k].line, 1);
+		const fresh = text
+			.split(/\r?\n/)
+			.map((l) => l.trimEnd())
+			.filter((l, idx, arr) => l !== "" || (idx > 0 && idx < arr.length - 1))
+			.map((l) => `${ci}- > ${l}`);
+		lines.splice(at, 0, ...fresh);
+	}
+
 	setDescription(task: Task, text: string): Promise<void> {
-		return this.mutate(task, (lines, i, end) => {
-			const ci = this.childIndent(lines, i, end);
-			const kids = directChildren(lines, i, end);
-			const desc = kids.filter((c) => c.kind === "desc");
-			const at = desc.length ? desc[0].line : i + 1;
-			for (let k = desc.length - 1; k >= 0; k--) lines.splice(desc[k].line, 1);
-			const fresh = text
-				.split(/\r?\n/)
-				.map((l) => l.trimEnd())
-				.filter((l, idx, arr) => l !== "" || (idx > 0 && idx < arr.length - 1))
-				.map((l) => `${ci}- > ${l}`);
-			lines.splice(at, 0, ...fresh);
+		return this.mutate(task, (lines, i, end) => this.applyDescription(lines, i, end, text));
+	}
+
+	/**
+	 * Apply several detail edits as ONE write (so the line is never stale between
+	 * them), then optionally move the task to another project.
+	 * `project`: undefined = unchanged, null = inbox, string = project note.
+	 */
+	async saveDetails(task: Task, opts: { patch?: LinePatch; description?: string; project?: string | null }): Promise<void> {
+		let block: string[] = [];
+		await this.mutate(task, (lines, i, end) => {
+			if (opts.patch && Object.keys(opts.patch).length) lines[i] = patchLine(lines[i], opts.patch);
+			if (opts.description !== undefined) this.applyDescription(lines, i, end, opts.description);
+			const e2 = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
+			block = lines.slice(i, e2 + 1);
+		});
+		if (opts.project === undefined) return;
+		const project = opts.project ?? undefined;
+		if (this.targetPath(project) === task.path) return;
+		await this.appendBlock(project, block, task.indent);
+		await this.delete({ ...task, raw: block[0] }); // remove from the source only after the copy succeeded
+		new Notice(t("task.moved"));
+	}
+
+	/** Append a task block to the inbox, or to a project note's zone above its first section. */
+	private async appendBlock(project: string | undefined, block: string[], stripIndent: string): Promise<void> {
+		const body = block.map((l) => (stripIndent && l.startsWith(stripIndent) ? l.slice(stripIndent.length) : l));
+		const file = await this.ensureFile(this.targetPath(project));
+		await this.app.vault.process(file, (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			if (project) {
+				const lines = data.split(/\r?\n/);
+				insertBlock(lines, sectionInsertionIndex(lines, null), body);
+				const out = lines.join(eol);
+				return out.endsWith(eol) ? out : out + eol;
+			}
+			const base = data.length && !data.endsWith("\n") ? data + eol : data;
+			return base + body.join(eol) + eol;
 		});
 	}
 
@@ -314,12 +354,13 @@ export class TaskEditor {
 		const line = this.buildLine(n, "");
 		const out = [line];
 		if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`\t- > ${l}`);
-		if (n.project && n.section !== undefined) {
+		if (n.project) {
 			await this.app.vault.process(file, (data) => {
 				const eol = data.includes("\r\n") ? "\r\n" : "\n";
 				const lines = data.split(/\r?\n/);
 				insertBlock(lines, sectionInsertionIndex(lines, n.section ?? null), out);
-				return lines.join(eol);
+				const joined = lines.join(eol);
+				return joined.endsWith(eol) ? joined : joined + eol;
 			});
 			return path;
 		}
@@ -333,22 +374,13 @@ export class TaskEditor {
 
 	/** Move a task block into another project note (or the inbox when `project` is undefined). */
 	async moveTask(task: Task, project?: string): Promise<void> {
-		const target = this.targetPath(project);
-		if (target === task.path) return;
+		if (this.targetPath(project) === task.path) return;
 		let block: string[] = [];
 		await this.mutate(task, (lines, i, end) => {
 			block = lines.slice(i, end + 1);
 		});
-		const strip = task.indent;
-		const body = block.map((l) => (strip && l.startsWith(strip) ? l.slice(strip.length) : l));
-		const file = await this.ensureFile(target);
-		await this.app.vault.process(file, (data) => {
-			const eol = data.includes("\r\n") ? "\r\n" : "\n";
-			const base = data.length && !data.endsWith("\n") ? data + eol : data;
-			return base + body.join(eol) + eol;
-		});
-		// remove from the source only after the copy succeeded
-		await this.delete(task);
+		await this.appendBlock(project, block, task.indent);
+		await this.delete(task); // remove from the source only after the copy succeeded
 		new Notice(t("task.moved"));
 	}
 

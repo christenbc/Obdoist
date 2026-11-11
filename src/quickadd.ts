@@ -3,6 +3,7 @@ import { parseNatural } from "./dates";
 import { t } from "./i18n";
 import type ObdoistPlugin from "./main";
 import type { SectionRef } from "./editor";
+import { attachLinkSuggest } from "./views/LinkSuggest";
 import type { Priority } from "./model";
 
 export interface QuickAddPrefill {
@@ -56,6 +57,8 @@ export class QuickAddModal extends Modal {
 	private prioEl!: HTMLSelectElement;
 	private projEl!: HTMLSelectElement;
 	private recEl!: HTMLInputElement;
+	private titleLinks?: { busy(): boolean };
+	private descLinks?: { busy(): boolean };
 
 	constructor(app: App, private plugin: ObdoistPlugin, private prefill: QuickAddPrefill = {}) {
 		super(app);
@@ -83,6 +86,8 @@ export class QuickAddModal extends Modal {
 		this.input = contentEl.createEl("input", { cls: "tdt-qa-title", type: "text", attr: { placeholder: t("task.title.ph"), enterkeyhint: "done" } });
 		if (this.prefill.label) this.input.value = `#${this.prefill.label} `;
 		this.descEl = contentEl.createEl("textarea", { cls: "tdt-qa-desc", attr: { placeholder: t("task.desc.ph"), rows: "2" } });
+		this.titleLinks = attachLinkSuggest(this.app, this.input);
+		this.descLinks = attachLinkSuggest(this.app, this.descEl);
 		this.chipsEl = contentEl.createDiv({ cls: "tdt-qa-chips" });
 
 		const fields = contentEl.createDiv({ cls: "tdt-fields" });
@@ -114,6 +119,7 @@ export class QuickAddModal extends Modal {
 		add.addEventListener("click", () => void this.submit());
 		const onEnter = (e: KeyboardEvent) => {
 			if (e.target instanceof HTMLButtonElement) return;
+			if (this.titleLinks?.busy() || this.descLinks?.busy()) return; // Enter picks a suggestion
 			if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target !== this.descEl) {
 				e.preventDefault();
 				void this.submit();

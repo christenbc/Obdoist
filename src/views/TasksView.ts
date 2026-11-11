@@ -1,4 +1,4 @@
-import { ItemView, Menu, Platform, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate } from "../filters";
 import { t } from "../i18n";
@@ -221,7 +221,7 @@ export class TasksView extends ItemView {
 		const c = compileFilter(f.query, today());
 		if (!c.ok) return 0;
 		let n = 0;
-		for (const x of this.plugin.index.all) if ((c.includesDone || !x.done) && c.test(x)) n++;
+		for (const x of this.plugin.index.activeTasks) if ((c.includesDone || !x.done) && c.test(x)) n++;
 		return n;
 	}
 
@@ -249,10 +249,10 @@ export class TasksView extends ItemView {
 		const nav = sb.createDiv({ cls: "tdt-nav" });
 		this.navItem(nav, "search", t("nav.search"), { type: "search", query: "" });
 		const inboxCount = idx.built
-			? countOpen(idx.all, (x) => !x.project && (s.inboxScope === "all" || x.path === s.inboxFile) && !x.parent)
+			? countOpen(idx.activeTasks, (x) => !x.project && (s.inboxScope === "all" || x.path === s.inboxFile) && !x.parent)
 			: 0;
 		this.navItem(nav, "inbox", t("nav.inbox"), { type: "inbox" }, inboxCount);
-		const todayCount = idx.built ? countOpen(idx.all, (x) => !!taskDate(x) && taskDate(x)! <= todayS) : 0;
+		const todayCount = idx.built ? countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! <= todayS) : 0;
 		this.navItem(nav, "calendar-check", t("nav.today"), { type: "today" }, todayCount, "is-today");
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
@@ -280,7 +280,22 @@ export class TasksView extends ItemView {
 		const sec = sb.createDiv({ cls: "tdt-nav-section" });
 		const head2 = sec.createDiv({ cls: "tdt-nav-section-head" });
 		head2.createSpan({ text: t("nav.projects") });
-		const chev = head2.createSpan({ cls: "tdt-chev" });
+		const actions = head2.createSpan({ cls: "tdt-nav-section-actions" });
+		const more = actions.createEl("button", { cls: "clickable-icon tdt-section-menu", attr: { "aria-label": t("nav.archived"), type: "button" } });
+		setIcon(more, "more-horizontal");
+		this.registerDomEvent(more, "click", (e) => {
+			e.stopPropagation(); // do not fold/unfold the section
+			const menu = new Menu();
+			menu.addItem((i) => i.setTitle(t("nav.archived")).setIcon("archive").setDisabled(true));
+			menu.addSeparator();
+			const names = this.plugin.index.archivedProjectNames();
+			if (!names.length) menu.addItem((i) => i.setTitle(t("project.noneArchived")).setDisabled(true));
+			for (const name of names) {
+				menu.addItem((i) => i.setTitle(name).setIcon("hash").onClick(() => this.go({ type: "project", name })));
+			}
+			menu.showAtMouseEvent(e);
+		});
+		const chev = actions.createSpan({ cls: "tdt-chev" });
 		setIcon(chev, this.projectsOpen ? "chevron-down" : "chevron-right");
 		const list = sec.createDiv({ cls: "tdt-nav" });
 		list.toggleClass("is-collapsed", !this.projectsOpen);
@@ -293,6 +308,7 @@ export class TasksView extends ItemView {
 			for (const name of idx.projectNames()) {
 				this.navItem(list, "hash", name, { type: "project", name }, countOpen(idx.all, (x) => x.project === name && !x.parent));
 			}
+
 		}
 	}
 
@@ -325,6 +341,19 @@ export class TasksView extends ItemView {
 		row.createDiv({ cls: "tdt-toprow-spacer" });
 
 		const n = this.nav;
+		if (n.type === "project" && this.projectFile(n.name)) {
+			const name = n.name;
+			const isArchived = this.plugin.index.archived.has(name);
+			const arch = row.createEl("button", {
+				cls: "clickable-icon tdt-archive-btn",
+				attr: { "aria-label": isArchived ? t("project.restore") : t("project.archive"), type: "button" },
+			});
+			setIcon(arch, isArchived ? "archive-restore" : "archive");
+			this.registerDomEvent(arch, "click", () => {
+				if (isArchived) void this.setArchived(name, false);
+				else if (window.confirm(t("project.archive.confirm"))) void this.setArchived(name, true);
+			});
+		}
 		if (n.type === "custom" && this.customFilter(n.id)) {
 			const f = this.customFilter(n.id)!;
 			const edit = row.createEl("button", { cls: "clickable-icon tdt-filter-edit", attr: { "aria-label": t("filter.edit"), type: "button" } });
@@ -443,12 +472,43 @@ export class TasksView extends ItemView {
 		};
 	}
 
+	/** Tasks of archived projects only appear in that project, in Completed and in search. */
+	private poolFor(nav: NavTarget): Task[] {
+		const idx = this.plugin.index;
+		return nav.type === "project" || nav.type === "completed" || nav.type === "search" ? idx.all : idx.activeTasks;
+	}
+
+	private projectFile(name: string): TFile | null {
+		const f = this.app.vault.getAbstractFileByPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
+		return f instanceof TFile ? f : null;
+	}
+
+	/** Archive = `status: archived` in the project note's frontmatter; restore removes the property. */
+	private async setArchived(name: string, archived: boolean): Promise<void> {
+		const file = this.projectFile(name);
+		if (!file) return;
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			if (archived) fm.status = "archived";
+			else delete fm.status;
+		});
+	}
+
+	private renderArchivedBanner(el: HTMLElement, name: string): void {
+		const bar = el.createDiv({ cls: "tdt-archived-banner" });
+		setIcon(bar.createSpan({ cls: "tdt-ico" }), "archive");
+		bar.createSpan({ cls: "tdt-archived-text", text: t("project.archived") });
+		const b = bar.createEl("button", { text: t("project.restore"), type: "button" });
+		this.registerDomEvent(b, "click", () => void this.setArchived(name, false));
+	}
+
 	private renderTasks(el: HTMLElement, nav: NavTarget): void {
 		const view = this.viewState();
 		const todayS = today();
 		const calendar = view.mode === "calendar";
-		const tasks = selectTasks(nav, this.plugin.index.all, todayS, this.plugin.settings, view, calendar);
+		const pool = this.poolFor(nav);
+		const tasks = selectTasks(nav, pool, todayS, this.plugin.settings, view, calendar);
 		const ctx = this.makeCtx(view, new Set(tasks));
+		if (nav.type === "project" && this.plugin.index.archived.has(nav.name)) this.renderArchivedBanner(el, nav.name);
 
 		const open = nav.type === "completed" ? tasks.length : tasks.filter((x) => !x.done && !x.parent).length;
 		if (open || tasks.length) {
@@ -487,7 +547,7 @@ export class TasksView extends ItemView {
 		let label: string;
 		if (view.showCompleted) label = t("completed.hide");
 		else {
-			const withDone = selectTasks(nav, this.plugin.index.all, todayS, this.plugin.settings, { ...view, showCompleted: true });
+			const withDone = selectTasks(nav, this.poolFor(nav), todayS, this.plugin.settings, { ...view, showCompleted: true });
 			const n = withDone.filter((x) => x.done).length;
 			if (!n) return;
 			label = t("completed.show", n);
@@ -586,14 +646,21 @@ export class TasksView extends ItemView {
 
 		const f = section(t("filters.builtin"));
 		for (const p of [1, 2, 3, 4] as const) {
-			row(f, "flag", t(`filters.p${p}`), countOpen(idx.all, (x) => x.priority === p), { type: "filter", id: `p${p}` }, `p${p}`);
+			row(f, "flag", t(`filters.p${p}`), countOpen(idx.activeTasks, (x) => x.priority === p), { type: "filter", id: `p${p}` }, `p${p}`);
 		}
-		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.all, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
-		row(f, "lock", t("filters.blocked"), countOpen(idx.all, (x) => x.isBlocked), { type: "filter", id: "blocked" });
-		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.all, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
+		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
+		row(f, "lock", t("filters.blocked"), countOpen(idx.activeTasks, (x) => x.isBlocked), { type: "filter", id: "blocked" });
+		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.activeTasks, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
 		const labels = [...idx.labelCounts().entries()].sort((a, b) => a[0].localeCompare(b[0]));
 		const l = section(t("nav.labels"));
 		for (const [name, count] of labels) row(l, "tag", name, count, { type: "label", name });
+		const archivedNames = idx.archivedProjectNames();
+		if (archivedNames.length) {
+			const a = section(t("nav.archived"));
+			for (const name of archivedNames) {
+				row(a, "archive", name, countOpen(idx.all, (x) => x.project === name && !x.parent), { type: "project", name });
+			}
+		}
 	}
 
 	private renderSearch(el: HTMLElement): void {

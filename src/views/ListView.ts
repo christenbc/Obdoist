@@ -4,6 +4,7 @@ import type { Group } from "../filters";
 import { t } from "../i18n";
 import { navKey } from "../model";
 import { renderInline } from "../inline";
+import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
 import * as row from "./TaskRow";
 import { renderTaskTree, type UICtx } from "./TaskRow";
@@ -114,6 +115,7 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 				descEl.removeClass("is-empty");
 				const ta = descEl.createEl("textarea", { cls: "tdt-detail-desc", attr: { rows: "2", placeholder: t("task.desc.ph") } });
 				ta.value = (g.section!.description ?? []).join("\n");
+				attachLinkSuggest(ctx.app, ta, path);
 				ta.focus();
 				let cancelled = false;
 				const save = () => {

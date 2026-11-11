@@ -165,7 +165,7 @@ export class FilterDialog extends Modal {
 				code.appendText(q.slice(Math.max(c.error.end, c.error.pos + 1)));
 			}
 		} else {
-			const all = this.plugin.index.all;
+			const all = this.plugin.index.activeTasks;
 			const n = all.filter((x) => (c.includesDone || !x.done) && c.test(x)).length;
 			status.setText(t(n === 1 ? "count.task" : "count.tasks", n));
 		}

@@ -520,3 +520,15 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 .tdt-filter-dialog .tdt-modal-footer { justify-content: space-between; }
 .tdt-footer-left, .tdt-footer-right { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (pointer: coarse) { button.tdt-query-chip { padding: 8px 12px; } }
+
+.tdt-detail-footer { justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.tdt-detail-footer .tdt-footer-left, .tdt-detail-footer .tdt-footer-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.tdt-detail-footer .tdt-footer-left { flex: 1 1 auto; }
+.tdt-detail-footer button.mod-cta:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* archived projects */
+.tdt-archived-banner { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 0 0 12px; border-radius: 8px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-archived-text { flex: 1; }
+.tdt-nav-section-actions { display: inline-flex; align-items: center; gap: 2px; }
+.tdt-section-menu { opacity: 0.75; }
+.tdt-nav-section-head:hover .tdt-section-menu, .tdt-section-menu:hover { opacity: 1; }

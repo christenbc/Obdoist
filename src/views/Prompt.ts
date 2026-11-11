@@ -1,5 +1,6 @@
 import { App, Modal } from "obsidian";
 import { t } from "../i18n";
+import { attachLinkSuggest } from "./LinkSuggest";
 
 export interface SectionInput {
 	name: string;
@@ -32,6 +33,7 @@ class SectionDialog extends Modal {
 			attr: { placeholder: t("task.desc.ph"), rows: "3" },
 		});
 		desc.value = this.initial.description;
+		attachLinkSuggest(this.app, desc);
 
 		const footer = this.contentEl.createDiv({ cls: "tdt-modal-footer" });
 		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });

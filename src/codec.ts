@@ -180,6 +180,12 @@ export function patchLine(line: string, patch: LinePatch): string {
 
 	if (patch.status !== undefined) newStatus = patch.status;
 
+	if (patch.title !== undefined) {
+		const idx = body.search(MARKER_RE);
+		const tail = idx === -1 ? "" : body.slice(idx);
+		const t = patch.title.trim();
+		body = tail ? (t ? `${t} ${tail}` : tail) : t;
+	}
 	if (patch.labels !== undefined) {
 		body = stripLabels(body);
 		const idx = body.search(MARKER_RE);
@@ -187,12 +193,6 @@ export function patchLine(line: string, patch: LinePatch): string {
 		const tail = idx === -1 ? "" : body.slice(idx);
 		const newHead = [head, ...patch.labels.map((l) => `#${l.replace(/^#/, "")}`)].filter(Boolean).join(" ");
 		body = tail ? `${newHead} ${tail}`.trim() : newHead;
-	}
-	if (patch.title !== undefined) {
-		const idx = body.search(MARKER_RE);
-		const tail = idx === -1 ? "" : body.slice(idx);
-		const t = patch.title.trim();
-		body = tail ? (t ? `${t} ${tail}` : tail) : t;
 	}
 	for (const f of ["due", "scheduled", "start", "doneDate"] as DateField[]) {
 		const v = patch[f];
@@ -272,6 +272,20 @@ export function frontmatterEnd(lines: string[]): number {
 	}
 	return 0;
 }
+
+/** `status:` value of a note's frontmatter, lower-cased (no YAML library needed for this one key). */
+export function parseFrontmatterStatus(content: string): string | undefined {
+	const lines = content.split(/\r?\n/);
+	const end = frontmatterEnd(lines);
+	for (let i = 1; i < end - 1; i++) {
+		const m = /^status:\s*["']?([^"'#\s]+)["']?\s*(?:#.*)?$/i.exec(lines[i]);
+		if (m) return m[1].toLowerCase();
+	}
+	return undefined;
+}
+
+/** Project statuses that take a project out of the way (sidebar, Today, Upcoming, filters). */
+export const isArchivedStatus = (status: string | undefined): boolean => status === "done" || status === "archived" || status === "archive";
 
 export interface Heading {
 	line: number;

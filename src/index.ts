@@ -1,5 +1,5 @@
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
-import { parseFileSections, parseFileTasks } from "./codec";
+import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterStatus } from "./codec";
 import { linkDependencies } from "./deps";
 import type { Section, Task } from "./model";
 import type { Settings } from "./settings";
@@ -14,6 +14,11 @@ import type { Settings } from "./settings";
 export class TaskIndex extends Events {
 	private files = new Map<string, Task[]>();
 	private sections = new Map<string, Section[]>();
+	private statuses = new Map<string, string>();
+	/** names of projects whose frontmatter status is done/archived */
+	archived = new Set<string>();
+	/** tasks outside archived projects: what Today, Upcoming, filters and counters work on */
+	activeTasks: Task[] = [];
 	all: Task[] = [];
 	byId = new Map<string, Task>();
 	duplicateIds: string[] = [];
@@ -38,6 +43,7 @@ export class TaskIndex extends Events {
 			vault.on("delete", (f: TAbstractFile) => {
 				if (!this.built) return;
 				this.sections.delete(f.path);
+				this.statuses.delete(f.path);
 				if (this.files.delete(f.path)) this.relink();
 			}),
 		);
@@ -45,6 +51,7 @@ export class TaskIndex extends Events {
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
 				if (!this.built) return;
 				this.sections.delete(oldPath);
+				this.statuses.delete(oldPath);
 				const had = this.files.delete(oldPath);
 				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path)) {
 					const content = await vault.cachedRead(f);
@@ -76,8 +83,15 @@ export class TaskIndex extends Events {
 		const tasks = parseFileTasks(path, content, { projectOf: this.projectOf });
 		if (tasks.length) this.files.set(path, tasks);
 		else this.files.delete(path);
-		if (this.projectOf(path)) this.sections.set(path, parseFileSections(content));
-		else this.sections.delete(path);
+		if (this.projectOf(path)) {
+			this.sections.set(path, parseFileSections(content));
+			const status = parseFrontmatterStatus(content);
+			if (status) this.statuses.set(path, status);
+			else this.statuses.delete(path);
+		} else {
+			this.sections.delete(path);
+			this.statuses.delete(path);
+		}
 	}
 
 	private applyContent(file: TFile, data: string): void {
@@ -111,6 +125,7 @@ export class TaskIndex extends Events {
 		const { vault, metadataCache } = this.app;
 		this.files.clear();
 		this.sections.clear();
+		this.statuses.clear();
 		const candidates = vault.getMarkdownFiles().filter((f) => {
 			if (this.isExcluded(f.path)) return false;
 			if (this.projectOf(f.path)) return true; // project notes may hold only sections
@@ -136,6 +151,12 @@ export class TaskIndex extends Events {
 		const { byId, duplicates } = linkDependencies(this.all);
 		this.byId = byId;
 		this.duplicateIds = duplicates;
+		this.archived = new Set();
+		for (const [path, status] of this.statuses) {
+			const name = this.projectOf(path);
+			if (name && isArchivedStatus(status)) this.archived.add(name);
+		}
+		this.activeTasks = this.archived.size ? this.all.filter((x) => !x.project || !this.archived.has(x.project)) : this.all;
 		this.emitChanged();
 	}
 
@@ -144,8 +165,8 @@ export class TaskIndex extends Events {
 		return this.sections.get(path) ?? [];
 	}
 
-	/** Names of project notes (also the ones without tasks yet). */
-	projectNames(): string[] {
+	/** Names of project notes (also the ones without tasks yet); archived ones only on request. */
+	projectNames(includeArchived = false): string[] {
 		const folder = this.getSettings().projectsFolder;
 		const names = new Set<string>();
 		if (folder) {
@@ -154,12 +175,16 @@ export class TaskIndex extends Events {
 			}
 		}
 		for (const t of this.all) if (t.project) names.add(t.project);
-		return [...names].sort((a, b) => a.localeCompare(b));
+		return [...names].filter((n) => includeArchived || !this.archived.has(n)).sort((a, b) => a.localeCompare(b));
+	}
+
+	archivedProjectNames(): string[] {
+		return this.projectNames(true).filter((n) => this.archived.has(n));
 	}
 
 	labelCounts(): Map<string, number> {
 		const m = new Map<string, number>();
-		for (const t of this.all) {
+		for (const t of this.activeTasks) {
 			if (t.done) continue;
 			for (const l of t.labels) m.set(l, (m.get(l) ?? 0) + 1);
 		}
