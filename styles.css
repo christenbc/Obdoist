@@ -536,3 +536,12 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 .tdt-nav-section-actions { display: inline-flex; align-items: center; gap: 2px; }
 .tdt-section-menu { opacity: 0.75; }
 .tdt-nav-section-head:hover .tdt-section-menu, .tdt-section-menu:hover { opacity: 1; }
+
+/* deadline markers in the calendar: dashed, with a target icon */
+.tdt-cal-chip.is-deadline { display: flex; align-items: center; gap: 3px; background: transparent; border: 1px dashed var(--text-faint); color: var(--text-muted); }
+.tdt-cal-chip.is-deadline .tdt-ico svg, .tdt-tg-adchip.is-deadline .tdt-ico svg { width: 11px; height: 11px; }
+.tdt-cal-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tdt-cal-chip.is-deadline.is-overdue, .tdt-tg-adchip.is-deadline.is-overdue { border-color: var(--tdt-red); color: var(--tdt-red); }
+.tdt-tg-adchip.is-deadline { background: transparent; border: 1px dashed var(--text-faint); color: var(--text-muted); }
+.tdt-dot.is-deadline { background: transparent; border: 1px dashed var(--text-muted); width: 7px; height: 7px; box-sizing: border-box; }
+.tdt-agenda-sub { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 600; }

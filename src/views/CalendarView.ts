@@ -1,7 +1,7 @@
 import { setIcon } from "obsidian";
 import { addDays, addMonths, diffDays, parseYmd, startOfWeek } from "../dates";
 import { taskDate } from "../filters";
-import { datePatch } from "../taskdates";
+import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
 import type { CalRange, Task } from "../model";
 import { renderRow, toggleTask, type UICtx } from "./TaskRow";
@@ -51,12 +51,21 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 		if (!l) byDate.set(d, (l = []));
 		l.push(task);
 	}
+	// deadlines (📅 next to a ⏳ date) also show on their own day, as dashed markers
+	const deadlines = new Map<string, Task[]>();
+	for (const task of tasks) {
+		const d = taskDeadline(task);
+		if (!d || task.done || d === taskDate(task)) continue;
+		let l = deadlines.get(d);
+		if (!l) deadlines.set(d, (l = []));
+		l.push(task);
+	}
 	const find = (key: string) => ctx.plugin.index.all.find((x) => x.key === key);
 
 	const wrap = parent.createDiv({ cls: `tdt-cal tdt-cal-${range}` });
 	renderHeader(wrap, ctx, range, weekStart, rerender);
-	if (range === "month") renderMonth(wrap, byDate, ctx, weekStart, rerender, find);
-	else renderTimeGrid(wrap, byDate, ctx, visibleDays(range, focus, weekStart), find);
+	if (range === "month") renderMonth(wrap, byDate, deadlines, ctx, weekStart, rerender, find);
+	else renderTimeGrid(wrap, byDate, deadlines, ctx, visibleDays(range, focus, weekStart), find);
 }
 
 function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart: number, rerender: () => void): void {
@@ -120,6 +129,7 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 function renderMonth(
 	wrap: HTMLElement,
 	byDate: Map<string, Task[]>,
+	deadlines: Map<string, Task[]>,
 	ctx: UICtx,
 	weekStart: number,
 	rerender: () => void,
@@ -142,8 +152,24 @@ function renderMonth(
 		if (date === selected) cell.addClass("is-selected");
 		cell.createDiv({ cls: "tdt-cal-num", text: String(parseYmd(date).getDate()), attr: { "aria-hidden": "true" } });
 		const list = byDate.get(date) ?? [];
+		const dl = deadlines.get(date) ?? [];
+		const entries = [...list.map((task) => ({ task, deadline: false })), ...dl.map((task) => ({ task, deadline: true }))];
 		const chips = cell.createDiv({ cls: "tdt-cal-chips" });
-		list.slice(0, 3).forEach((task) => {
+		entries.slice(0, 3).forEach(({ task, deadline }) => {
+			if (deadline) {
+				const late = date < ctx.todayS;
+				const c = chips.createDiv({
+					cls: `tdt-cal-chip p${task.priority} is-deadline${late ? " is-overdue" : ""}`,
+					attr: { "aria-label": `${t("task.deadline")}: ${task.title}` },
+				});
+				setIcon(c.createSpan({ cls: "tdt-ico" }), "target");
+				c.createSpan({ cls: "tdt-cal-chip-text", text: task.title });
+				ctx.owner.registerDomEvent(c, "click", (e) => {
+					e.stopPropagation();
+					ctx.openDetail(task);
+				});
+				return;
+			}
 			const c = chips.createDiv({ cls: `tdt-cal-chip p${task.priority}${task.done ? " is-done" : ""}`, text: task.title });
 			c.draggable = true;
 			ctx.owner.registerDomEvent(c, "click", (e) => {
@@ -152,9 +178,9 @@ function renderMonth(
 			});
 			ctx.owner.registerDomEvent(c, "dragstart", (e) => e.dataTransfer?.setData("text/tdt-task", task.key));
 		});
-		if (list.length > 3) chips.createDiv({ cls: "tdt-cal-more", text: `+${list.length - 3}` });
+		if (entries.length > 3) chips.createDiv({ cls: "tdt-cal-more", text: `+${entries.length - 3}` });
 		const dots = cell.createDiv({ cls: "tdt-cal-dots" });
-		list.slice(0, 4).forEach((task) => dots.createSpan({ cls: `tdt-dot p${task.priority}` }));
+		entries.slice(0, 4).forEach(({ task, deadline }) => dots.createSpan({ cls: `tdt-dot p${task.priority}${deadline ? " is-deadline" : ""}` }));
 
 		ctx.owner.registerDomEvent(cell, "click", () => {
 			selected = date;
@@ -186,9 +212,16 @@ function renderMonth(
 		text: new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" }).format(parseYmd(selected!)),
 	});
 	const dayTasks = byDate.get(selected!) ?? [];
-	day.createSpan({ cls: "tdt-group-count", text: String(dayTasks.length) });
-	if (!dayTasks.length) agenda.createDiv({ cls: "tdt-muted", text: t("cal.empty") });
+	const dayDeadlines = deadlines.get(selected!) ?? [];
+	day.createSpan({ cls: "tdt-group-count", text: String(dayTasks.length + dayDeadlines.length) });
+	if (!dayTasks.length && !dayDeadlines.length) agenda.createDiv({ cls: "tdt-muted", text: t("cal.empty") });
 	for (const task of dayTasks) renderRow(agenda, task, ctx);
+	if (dayDeadlines.length) {
+		const sub = agenda.createDiv({ cls: "tdt-agenda-sub" });
+		setIcon(sub.createSpan({ cls: "tdt-ico" }), "target");
+		sub.createSpan({ text: t("task.deadline") });
+		for (const task of dayDeadlines) renderRow(agenda, task, ctx);
+	}
 	const add = agenda.createEl("button", { cls: "tdt-add-inline", type: "button" });
 	setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
 	add.createSpan({ text: t("addTask") });
@@ -244,6 +277,7 @@ function layout(tasks: Task[]): Placed[] {
 function renderTimeGrid(
 	wrap: HTMLElement,
 	byDate: Map<string, Task[]>,
+	deadlines: Map<string, Task[]>,
 	ctx: UICtx,
 	days: string[],
 	find: (key: string) => Task | undefined,
@@ -298,6 +332,16 @@ function renderTimeGrid(
 			chip.createSpan({ cls: "tdt-tg-title", text: task.title });
 			ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
 			ctx.owner.registerDomEvent(chip, "dragstart", (e) => e.dataTransfer?.setData("text/tdt-task", task.key));
+		}
+		for (const task of deadlines.get(d) ?? []) {
+			const late = d < ctx.todayS;
+			const chip = cell.createDiv({
+				cls: `tdt-tg-adchip p${task.priority} is-deadline${late ? " is-overdue" : ""}`,
+				attr: { "aria-label": `${t("task.deadline")}: ${task.title}` },
+			});
+			setIcon(chip.createSpan({ cls: "tdt-ico" }), "target");
+			chip.createSpan({ cls: "tdt-tg-title", text: task.title });
+			ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
 		}
 		ctx.owner.registerDomEvent(cell, "dblclick", (e) => {
 			if (e.target === cell) ctx.quickAdd({ due: d });
