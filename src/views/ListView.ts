@@ -1,22 +1,91 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
+import type { SectionRef } from "../editor";
 import type { Group } from "../filters";
 import { t } from "../i18n";
+import { navKey } from "../model";
+import { renderInline } from "../inline";
+import { promptSection } from "./Prompt";
+import * as row from "./TaskRow";
 import { renderTaskTree, type UICtx } from "./TaskRow";
 
 const collapsed = new Set<string>();
 
+const refOf = (g: Group): SectionRef | null => (g.section ? { name: g.section.name, line: g.section.line } : null);
+
 export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): void {
 	const list = parent.createDiv({ cls: "tdt-list" });
+	const inProject = ctx.nav.type === "project" && !!ctx.projectPath;
+	const hasSections = inProject && (ctx.sections?.length ?? 0) > 0;
+	const ed = ctx.plugin.editor;
+
 	for (const g of groups) {
+		const isSectionGroup = g.id.startsWith("sec:");
 		const section = list.createDiv({ cls: "tdt-group" });
 		if (g.overdue) section.addClass("is-overdue");
-		const key = `${ctx.nav.type}:${g.id}`;
+		if (g.section) section.addClass("is-section");
+		const key = `${navKey(ctx.nav)}:${g.label || g.id}`;
+
+		let editDescription: (() => void) | undefined;
+		const addTask = () =>
+			ctx.quickAdd({
+				due: g.date ?? (ctx.nav.type === "today" && g.id !== "nodate" ? ctx.todayS : undefined),
+				project: ctx.nav.type === "project" ? ctx.nav.name : undefined,
+				label: ctx.nav.type === "label" ? ctx.nav.name : undefined,
+				// inside a project with sections: add under this section (null = above the first one)
+				section: inProject && isSectionGroup && hasSections ? refOf(g) : undefined,
+			});
+
 		if (g.label) {
 			const head = section.createDiv({ cls: "tdt-group-head" });
 			const chev = head.createSpan({ cls: "tdt-chev" });
 			setIcon(chev, collapsed.has(key) ? "chevron-right" : "chevron-down");
 			head.createSpan({ cls: "tdt-group-title", text: g.label });
 			head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
+			if (g.section && ctx.projectPath) {
+				const path = ctx.projectPath;
+				const ref = refOf(g)!;
+				head.createSpan({ cls: "tdt-spacer" });
+				const more = head.createEl("button", { cls: "clickable-icon tdt-section-more", attr: { "aria-label": "More", type: "button" } });
+				setIcon(more, "more-horizontal");
+				ctx.owner.registerDomEvent(more, "click", (e) => {
+					e.stopPropagation();
+					const menu = new Menu();
+					menu.addItem((i) => i.setTitle(t("addTask")).setIcon("plus").onClick(addTask));
+					menu.addItem((i) =>
+						i
+							.setTitle(g.section!.description?.length ? t("section.desc.edit") : t("section.desc.add"))
+							.setIcon("align-left")
+							.onClick(() => {
+								if (collapsed.has(key)) head.click(); // unfold so the editor is visible
+								editDescription?.();
+							}),
+					);
+					menu.addItem((i) =>
+						i
+							.setTitle(t("section.rename"))
+							.setIcon("pencil")
+							.onClick(async () => {
+								const before = (g.section!.description ?? []).join("\n");
+								const r = await promptSection(ctx.app, t("section.rename"), { name: ref.name, description: before });
+								if (!r) return;
+								void ed.run(async () => {
+									if (r.name !== ref.name) await ed.renameSection(path, ref, r.name);
+									if (r.description !== before) await ed.setSectionDescription(path, { name: r.name, line: ref.line }, r.description);
+								});
+							}),
+					);
+					menu.addSeparator();
+					menu.addItem((i) =>
+						i
+							.setTitle(t("section.delete"))
+							.setIcon("trash-2")
+							.onClick(() => {
+								if (window.confirm(t("section.delete.confirm"))) void ed.run(() => ed.deleteSection(path, ref));
+							}),
+					);
+					menu.showAtMouseEvent(e);
+				});
+			}
 			ctx.owner.registerDomEvent(head, "click", () => {
 				if (collapsed.has(key)) collapsed.delete(key);
 				else collapsed.add(key);
@@ -26,19 +95,107 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 		}
 		const body = section.createDiv({ cls: "tdt-group-body" });
 		body.toggleClass("is-collapsed", !!g.label && collapsed.has(key));
-		for (const task of g.tasks) renderTaskTree(body, task, ctx);
+
+		// section description (plain paragraph under the heading); click to edit
+		if (g.section && ctx.projectPath) {
+			const path = ctx.projectPath;
+			const ref = refOf(g)!;
+			const descEl = body.createDiv({ cls: "tdt-section-desc" });
+			const show = () => {
+				descEl.empty();
+				descEl.removeClass("is-editing");
+				const lines = g.section!.description;
+				descEl.toggleClass("is-empty", !lines?.length);
+				if (lines?.length) renderInline(descEl, lines.join(" "), ctx.app, path, ctx.owner);
+			};
+			editDescription = () => {
+				descEl.empty();
+				descEl.addClass("is-editing");
+				descEl.removeClass("is-empty");
+				const ta = descEl.createEl("textarea", { cls: "tdt-detail-desc", attr: { rows: "2", placeholder: t("task.desc.ph") } });
+				ta.value = (g.section!.description ?? []).join("\n");
+				ta.focus();
+				let cancelled = false;
+				const save = () => {
+					if (cancelled) return;
+					const v = ta.value.trim();
+					if (v === (g.section!.description ?? []).join("\n")) return show();
+					void ed.run(() => ed.setSectionDescription(path, ref, v));
+				};
+				ta.addEventListener("blur", save);
+				ta.addEventListener("keydown", (e) => {
+					if (e.key === "Escape") {
+						e.stopPropagation();
+						cancelled = true;
+						show();
+					} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+						e.preventDefault();
+						ta.blur();
+					}
+				});
+			};
+			show();
+			ctx.owner.registerDomEvent(descEl, "click", () => {
+				if (!descEl.hasClass("is-editing")) editDescription?.();
+			});
+		}
+		for (const task of g.tasks) renderTaskTree(body, task, ctx, 0, { draggable: ctx.nav.type !== "completed" });
 
 		if (g.id !== "done" && g.id !== "overdue" && ctx.nav.type !== "completed") {
 			const add = body.createEl("button", { cls: "tdt-add-inline", type: "button" });
 			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
 			add.createSpan({ text: t("addTask") });
-			ctx.owner.registerDomEvent(add, "click", () => {
-				ctx.quickAdd({
-					due: g.date ?? (ctx.nav.type === "today" && g.id !== "nodate" ? ctx.todayS : undefined),
-					project: ctx.nav.type === "project" ? ctx.nav.name : undefined,
-					label: ctx.nav.type === "label" ? ctx.nav.name : undefined,
-				});
+			ctx.owner.registerDomEvent(add, "click", addTask);
+		}
+
+		// drag a sub-task onto empty space to promote it to a top-level task
+		if (!(hasSections && isSectionGroup) && ctx.nav.type !== "completed") {
+			ctx.owner.registerDomEvent(section, "dragover", (e) => {
+				if (!row.currentDrag?.parent) return;
+				e.preventDefault();
+				section.addClass("is-drop");
+			});
+			ctx.owner.registerDomEvent(section, "dragleave", (e) => {
+				if (!section.contains(e.relatedTarget as Node)) section.removeClass("is-drop");
+			});
+			ctx.owner.registerDomEvent(section, "drop", (e) => {
+				section.removeClass("is-drop");
+				const task = row.currentDrag;
+				if (!task?.parent) return;
+				e.preventDefault();
+				void ed.run(() => ed.unnestTask(task));
 			});
 		}
+
+		// drag a task onto a section to move it there
+		if (hasSections && isSectionGroup) {
+			ctx.owner.registerDomEvent(section, "dragover", (e) => {
+				if (!e.dataTransfer?.types.includes("text/tdt-task")) return;
+				e.preventDefault();
+				section.addClass("is-drop");
+			});
+			ctx.owner.registerDomEvent(section, "dragleave", (e) => {
+				if (!section.contains(e.relatedTarget as Node)) section.removeClass("is-drop");
+			});
+			ctx.owner.registerDomEvent(section, "drop", (e) => {
+				section.removeClass("is-drop");
+				const k = e.dataTransfer?.getData("text/tdt-task");
+				const task = k ? ctx.plugin.index.all.find((x) => x.key === k) : undefined;
+				if (!task) return;
+				e.preventDefault();
+				void ed.run(() => ed.moveToSection(task, refOf(g)));
+			});
+		}
+	}
+
+	if (inProject && ctx.nav.type === "project") {
+		const project = ctx.nav.name;
+		const btn = list.createEl("button", { cls: "tdt-link-btn tdt-add-section", type: "button" });
+		setIcon(btn.createSpan({ cls: "tdt-ico" }), "plus");
+		btn.createSpan({ text: t("section.add") });
+		ctx.owner.registerDomEvent(btn, "click", async () => {
+			const r = await promptSection(ctx.app, t("section.add"));
+			if (r) void ed.run(() => ed.addSection(project, r.name, r.description));
+		});
 	}
 }

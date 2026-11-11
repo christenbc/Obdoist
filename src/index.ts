@@ -1,7 +1,7 @@
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
-import { parseFileTasks } from "./codec";
+import { parseFileSections, parseFileTasks } from "./codec";
 import { linkDependencies } from "./deps";
-import type { Task } from "./model";
+import type { Section, Task } from "./model";
 import type { Settings } from "./settings";
 
 /**
@@ -13,6 +13,7 @@ import type { Settings } from "./settings";
  */
 export class TaskIndex extends Events {
 	private files = new Map<string, Task[]>();
+	private sections = new Map<string, Section[]>();
 	all: Task[] = [];
 	byId = new Map<string, Task>();
 	duplicateIds: string[] = [];
@@ -36,12 +37,14 @@ export class TaskIndex extends Events {
 		plugin.registerEvent(
 			vault.on("delete", (f: TAbstractFile) => {
 				if (!this.built) return;
+				this.sections.delete(f.path);
 				if (this.files.delete(f.path)) this.relink();
 			}),
 		);
 		plugin.registerEvent(
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
 				if (!this.built) return;
+				this.sections.delete(oldPath);
 				const had = this.files.delete(oldPath);
 				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path)) {
 					const content = await vault.cachedRead(f);
@@ -74,13 +77,15 @@ export class TaskIndex extends Events {
 		const tasks = parseFileTasks(path, content, { projectOf: this.projectOf });
 		if (tasks.length) this.files.set(path, tasks);
 		else this.files.delete(path);
+		if (this.projectOf(path)) this.sections.set(path, parseFileSections(content));
+		else this.sections.delete(path);
 	}
 
 	private applyContent(file: TFile, data: string): void {
 		if (this.isExcluded(file.path)) return;
 		const had = this.files.has(file.path);
 		this.setFile(file.path, data);
-		if (had || this.files.has(file.path)) this.relink();
+		if (had || this.files.has(file.path) || this.projectOf(file.path)) this.relink();
 	}
 
 	async reindexPath(path: string): Promise<void> {
@@ -106,8 +111,10 @@ export class TaskIndex extends Events {
 	private async scan(): Promise<void> {
 		const { vault, metadataCache } = this.app;
 		this.files.clear();
+		this.sections.clear();
 		const candidates = vault.getMarkdownFiles().filter((f) => {
 			if (this.isExcluded(f.path)) return false;
+			if (this.projectOf(f.path)) return true; // project notes may hold only sections
 			const cache = metadataCache.getFileCache(f);
 			return !cache || !!cache.listItems?.some((li) => li.task !== undefined);
 		});
@@ -131,6 +138,11 @@ export class TaskIndex extends Events {
 		this.byId = byId;
 		this.duplicateIds = duplicates;
 		this.emitChanged();
+	}
+
+	/** Sections (headings) of a project note, in file order. */
+	sectionsOf(path: string): Section[] {
+		return this.sections.get(path) ?? [];
 	}
 
 	/** Names of project notes (also the ones without tasks yet). */

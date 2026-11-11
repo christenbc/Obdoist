@@ -3,7 +3,8 @@ import { formatDateLabel, addDays, diffDays } from "../dates";
 import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
-import type { NavTarget, Task, ViewState } from "../model";
+import type { NavTarget, Section, Task, ViewState } from "../model";
+import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
 
 export interface UICtx {
@@ -14,8 +15,11 @@ export interface UICtx {
 	nav: NavTarget;
 	view: ViewState;
 	visible: Set<Task>;
+	/** project view only: sections of the note and its path */
+	sections?: Section[];
+	projectPath?: string;
 	openDetail(task: Task): void;
-	quickAdd(opts?: { due?: string; time?: string; project?: string; label?: string }): void;
+	quickAdd(opts?: { due?: string; time?: string; project?: string; label?: string; section?: SectionRef | null }): void;
 	setView(patch: Partial<ViewState>): void;
 }
 
@@ -96,6 +100,9 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	if (ev instanceof MouseEvent) menu.showAtMouseEvent(ev);
 	else menu.showAtPosition(ev);
 }
+
+/** Task currently being dragged (dataTransfer cannot be read during dragover). */
+export let currentDrag: Task | null = null;
 
 /** Collapsed parents (session only), keyed so it survives re-indexing. */
 const collapsed = new Set<string>();
@@ -229,11 +236,38 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	if (opts.draggable) {
 		row.draggable = true;
 		ctx.owner.registerDomEvent(row, "dragstart", (e) => {
+			e.stopPropagation();
+			currentDrag = task;
 			e.dataTransfer?.setData("text/tdt-task", task.key);
 			e.dataTransfer?.setData("text/plain", task.title);
 			row.addClass("is-dragging");
 		});
-		ctx.owner.registerDomEvent(row, "dragend", () => row.removeClass("is-dragging"));
+		ctx.owner.registerDomEvent(row, "dragend", () => {
+			currentDrag = null;
+			row.removeClass("is-dragging");
+			document.querySelectorAll(".is-nest-target").forEach((el) => el.removeClass("is-nest-target"));
+		});
+
+		// dropping a task onto another one nests it as a sub-task
+		ctx.owner.registerDomEvent(row, "dragover", (e) => {
+			if (!currentDrag || !e.dataTransfer?.types.includes("text/tdt-task")) return;
+			if (!TaskEditor.canNest(currentDrag, task)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			row.addClass("is-nest-target");
+		});
+		ctx.owner.registerDomEvent(row, "dragleave", (e) => {
+			if (!row.contains(e.relatedTarget as Node)) row.removeClass("is-nest-target");
+		});
+		ctx.owner.registerDomEvent(row, "drop", (e) => {
+			row.removeClass("is-nest-target");
+			const dragged = currentDrag;
+			if (!dragged || !TaskEditor.canNest(dragged, task)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			currentDrag = null;
+			void ctx.plugin.editor.run(() => ctx.plugin.editor.nestTask(dragged, task));
+		});
 	}
 	return row;
 }

@@ -5,7 +5,7 @@
  * model: it patches the raw string so unknown tokens (⏱️ time tracking, ➕, …)
  * survive untouched.
  */
-import type { ChildKind, ChildLine, Priority, Task } from "./model";
+import type { ChildKind, ChildLine, Priority, Section, Task } from "./model";
 
 const VS = "\\uFE0F?";
 const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
@@ -255,6 +255,67 @@ export function blockEnd(lines: string[], i: number, baseWidth: number): number 
 	return end;
 }
 
+export function frontmatterEnd(lines: string[]): number {
+	if (lines[0]?.trim() !== "---") return 0;
+	for (let j = 1; j < lines.length; j++) {
+		if (lines[j].trim() === "---" || lines[j].trim() === "...") return j + 1;
+	}
+	return 0;
+}
+
+export interface Heading {
+	line: number;
+	level: number;
+	text: string;
+}
+
+const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+
+/** All markdown headings of a file (frontmatter and code fences excluded). */
+export function scanHeadings(lines: string[]): Heading[] {
+	const out: Heading[] = [];
+	let fence: string | null = null;
+	for (let i = frontmatterEnd(lines); i < lines.length; i++) {
+		const f = /^\s*(```+|~~~+)/.exec(lines[i]);
+		if (f) {
+			if (fence === null) fence = f[1][0];
+			else if (f[1][0] === fence) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const m = HEADING_RE.exec(lines[i]);
+		if (m) out.push({ line: i, level: m[1].length, text: m[2] });
+	}
+	return out;
+}
+
+export const plainTextLine = (l: string) =>
+	!BULLET_RE.test(l) && !/^\s*#{1,6}\s/.test(l) && !/^\s*(```|~~~)/.test(l) && !/^\s*\|/.test(l) && !/^\s*>\s*\[!/.test(l);
+
+/**
+ * The description of a section: the paragraph (plain text lines) right under
+ * its heading, optionally after blank lines. Returns [firstLine, lastLine].
+ */
+export function sectionDescriptionRange(lines: string[], headingLine: number): [number, number] | null {
+	let i = headingLine + 1;
+	while (i < lines.length && lines[i].trim() === "") i++;
+	const start = i;
+	while (i < lines.length && lines[i].trim() !== "" && plainTextLine(lines[i])) i++;
+	return i > start ? [start, i - 1] : null;
+}
+
+/** Sections of a project note: every heading of level 2 or deeper, in file order. */
+export function parseFileSections(content: string): Section[] {
+	const lines = content.split(/\r?\n/);
+	return scanHeadings(lines)
+		.filter((h) => h.level >= 2 && h.text)
+		.map((h) => {
+			const r = sectionDescriptionRange(lines, h.line);
+			const description = r ? lines.slice(r[0], r[1] + 1).map((l) => l.trim()) : [];
+			return { name: h.text, line: h.line, level: h.level, ...(description.length ? { description } : {}) };
+		});
+}
+
 export interface ParseOptions {
 	projectOf?: (path: string) => string | undefined;
 }
@@ -276,6 +337,8 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 	const stack: Task[] = [];
 	let fence: string | null = null;
 	let heading: string | undefined;
+	let section: string | undefined;
+	let sectionLine: number | undefined;
 
 	for (; i < lines.length; i++) {
 		const line = lines[i];
@@ -286,9 +349,16 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			continue;
 		}
 		if (fence !== null) continue;
-		const hm = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+		const hm = HEADING_RE.exec(line);
 		if (hm) {
-			heading = hm[1];
+			heading = hm[2];
+			if (hm[1].length >= 2 && hm[2]) {
+				section = hm[2];
+				sectionLine = i;
+			} else {
+				section = undefined;
+				sectionLine = undefined;
+			}
 			stack.length = 0;
 			continue;
 		}
@@ -323,6 +393,8 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			labels: p.labels,
 			project,
 			heading,
+			section,
+			sectionLine,
 			subtasks: [],
 			children: [],
 			description: [],

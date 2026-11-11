@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { TFile } from "obsidian";
-import { parseFileTasks } from "../src/codec";
+import { parseFileSections, parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { BlockedError, CycleError, TaskEditor } from "../src/editor";
+import { BlockedError, CycleError, NestError, TaskEditor } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
@@ -208,5 +208,169 @@ describe("TaskEditor against an in-memory vault", () => {
 		await ctx.ed.addTask({ title: "new sub", parent: ctx.find("one") });
 		const t = ctx.find("one");
 		expect(t.subtasks.map((s) => s.title)).toEqual(["sub", "new sub"]);
+	});
+});
+
+describe("project sections", () => {
+	const NOTE = [
+		"---",
+		"status: wip",
+		"---",
+		"# Tasks",
+		"- [ ] top one",
+		"## Todo",
+		"- [ ] t1",
+		"- [ ] t2",
+		"\t- > desc",
+		"",
+		"## Done",
+		"- [ ] d1",
+		"",
+	].join("\n");
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({ "projects/s.md": NOTE });
+	});
+	const note = () => ctx.vault.files.get("projects/s.md")!;
+
+	it("parses sections from headings (H1 is the container, not a section)", () => {
+		const tasks = parseFileTasks("projects/s.md", NOTE);
+		expect(tasks.map((t) => [t.title, t.section ?? null])).toEqual([
+			["top one", null],
+			["t1", "Todo"],
+			["t2", "Todo"],
+			["d1", "Done"],
+		]);
+		expect(parseFileSections(NOTE)).toEqual([
+			{ name: "Todo", line: 5, level: 2 },
+			{ name: "Done", line: 10, level: 2 },
+		]);
+	});
+
+	it("adds a task at the end of its section, before the next heading", async () => {
+		await ctx.ed.addTask({ title: "new in todo", project: "s", section: { name: "Todo", line: 5 } });
+		const lines = note().split("\n");
+		const i = lines.findIndex((l) => l.startsWith("- [ ] new in todo"));
+		expect(lines[i - 1]).toBe("\t- > desc"); // after t2's block
+		expect(lines[i + 1]).toBe(""); // blank line before ## Done preserved
+		expect(lines[i + 2]).toBe("## Done");
+		expect(ctx.find("new in todo").section).toBe("Todo");
+	});
+
+	it("adds a task without section above the first section, and keeps hint-line tolerance", async () => {
+		await ctx.ed.addTask({ title: "loose", project: "s", section: null });
+		expect(note()).toContain("- [ ] top one\n- [ ] loose");
+		expect(ctx.find("loose").section).toBeUndefined();
+		// stale line hint: heading moved, text still found
+		ctx.vault.files.set("projects/s.md", "intro\n\n" + NOTE);
+		await ctx.ed.addTask({ title: "shifted", project: "s", section: { name: "Done", line: 10 } });
+		expect(ctx.find("shifted").section).toBe("Done");
+	});
+
+	it("rejects a section that no longer exists", async () => {
+		await expect(ctx.ed.addTask({ title: "x", project: "s", section: { name: "Gone", line: 3 } })).rejects.toThrow();
+		expect(note()).toBe(NOTE);
+	});
+
+	it("moves a task block between sections", async () => {
+		await ctx.ed.moveToSection(ctx.find("t2"), { name: "Done", line: 10 });
+		const t2 = ctx.find("t2");
+		expect(t2.section).toBe("Done");
+		expect(t2.description).toEqual(["desc"]);
+		expect(ctx.find("t1").section).toBe("Todo");
+		await ctx.ed.moveToSection(ctx.find("d1"), null);
+		expect(ctx.find("d1").section).toBeUndefined();
+	});
+
+	it("renames and deletes sections, and adds new ones", async () => {
+		await ctx.ed.renameSection("projects/s.md", { name: "Todo", line: 5 }, "In progress");
+		expect(note()).toContain("## In progress\n- [ ] t1");
+		await ctx.ed.deleteSection("projects/s.md", { name: "In progress", line: 5 });
+		expect(note()).not.toContain("In progress");
+		expect(ctx.find("t1").section).toBeUndefined();
+		await ctx.ed.addSection("s", "Later");
+		expect(note().endsWith("- [ ] d1\n\n## Later\n")).toBe(true);
+		await ctx.ed.addTask({ title: "to later", project: "s", section: { name: "Later", line: 0 } });
+		expect(ctx.find("to later").section).toBe("Later");
+	});
+
+	it("creates a section with a description and keeps tasks separate from it", async () => {
+		await ctx.ed.addSection("s", "Backlog", "Ideas for later\nnot urgent");
+		expect(note().endsWith("- [ ] d1\n\n## Backlog\nIdeas for later\nnot urgent\n\n")).toBe(true);
+		await ctx.ed.addTask({ title: "idea", project: "s", section: { name: "Backlog", line: 0 } });
+		expect(note().endsWith("not urgent\n\n- [ ] idea" + (note().endsWith("\n") ? "\n" : "")) || note().includes("not urgent\n\n- [ ] idea")).toBe(true);
+		const sec = parseFileSections(note()).find((x) => x.name === "Backlog")!;
+		expect(sec.description).toEqual(["Ideas for later", "not urgent"]);
+		expect(ctx.find("idea").section).toBe("Backlog");
+	});
+});
+
+describe("section descriptions", () => {
+	const NOTE = ["# Tasks", "## One", "Plain text", "second line", "", "- [ ] a", "", "## Two", "", "after a blank", "- [ ] b", "## Three", "- [ ] c", "text after a task"].join("\n");
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({ "projects/d.md": NOTE });
+	});
+	const note = () => ctx.vault.files.get("projects/d.md")!;
+
+	it("reads descriptions only when the paragraph sits right under the heading", () => {
+		const s = parseFileSections(NOTE);
+		expect(s.map((x) => [x.name, x.description ?? null])).toEqual([
+			["One", ["Plain text", "second line"]],
+			["Two", ["after a blank"]],
+			["Three", null], // a task comes first, so trailing text is not a description
+		]);
+	});
+
+	it("sets, replaces and clears a description without breaking the layout", async () => {
+		const one = { name: "One", line: 1 };
+		await ctx.ed.setSectionDescription("projects/d.md", one, "New desc");
+		expect(note()).toContain("## One\nNew desc\n\n- [ ] a");
+		await ctx.ed.setSectionDescription("projects/d.md", { name: "Three", line: 11 }, "Fresh");
+		expect(note()).toContain("## Three\nFresh\n\n- [ ] c");
+		await ctx.ed.setSectionDescription("projects/d.md", one, "");
+		expect(note()).toContain("## One\n\n- [ ] a");
+		await ctx.ed.setSectionDescription("projects/d.md", { name: "Two", line: 7 }, "");
+		expect(note()).toContain("## Two\n\n- [ ] b"); // the blank line the user had is kept
+		expect(parseFileSections(note()).map((x) => x.description ?? null)).toEqual([null, null, ["Fresh"]]);
+	});
+});
+
+describe("nesting by drag and drop", () => {
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({
+			"a.md": ["- [ ] parent", "\t- > pdesc", "- [ ] mover", "\t- > mdesc", "\t- [ ] mover child", "- [ ] last"].join("\n"),
+			"b.md": ["- [ ] other file task", "\t- > odesc"].join("\n"),
+		});
+	});
+	const a = () => ctx.vault.files.get("a.md")!;
+
+	it("nests a task (with its children) under another in the same note", async () => {
+		const [mover, parent] = ctx.findMany("mover", "parent");
+		await ctx.ed.nestTask(mover, parent);
+		expect(a()).toBe(["- [ ] parent", "\t- > pdesc", "\t- [ ] mover", "\t\t- > mdesc", "\t\t- [ ] mover child", "- [ ] last"].join("\n"));
+		expect(ctx.find("mover").parent?.title).toBe("parent");
+		expect(ctx.find("mover child").parent?.title).toBe("mover");
+	});
+
+	it("nests across notes without leaving a copy behind", async () => {
+		const [other, parent] = [ctx.find("other file task"), ctx.find("parent")];
+		await ctx.ed.nestTask(other, parent);
+		expect(ctx.vault.files.get("b.md")).toBe("");
+		expect(a()).toContain("- [ ] parent\n\t- > pdesc\n\t- [ ] other file task\n\t\t- > odesc\n- [ ] mover");
+	});
+
+	it("refuses to nest a task into itself or into its own descendants", async () => {
+		const [mover, child] = ctx.findMany("mover", "mover child");
+		await expect(ctx.ed.nestTask(mover, child)).rejects.toBeInstanceOf(NestError);
+		await expect(ctx.ed.nestTask(mover, mover)).rejects.toBeInstanceOf(NestError);
+		expect(a()).toContain("- [ ] mover\n\t- > mdesc");
+	});
+
+	it("promotes a sub-task to a sibling placed after its parent", async () => {
+		await ctx.ed.unnestTask(ctx.find("mover child"));
+		expect(a()).toBe(["- [ ] parent", "\t- > pdesc", "- [ ] mover", "\t- > mdesc", "- [ ] mover child", "- [ ] last"].join("\n"));
+		expect(ctx.find("mover child").parent).toBeUndefined();
 	});
 });

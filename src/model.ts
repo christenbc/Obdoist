@@ -1,5 +1,15 @@
 export type Priority = 1 | 2 | 3 | 4;
 
+/** A project section = a markdown heading (level 2+) inside the project note. */
+export interface Section {
+	name: string;
+	/** 0-based line of the heading */
+	line: number;
+	level: number;
+	/** plain paragraph lines right under the heading (shown as the section description) */
+	description?: string[];
+}
+
 export type ChildKind = "desc" | "comment" | "task" | "opaque";
 
 export interface ChildLine {
@@ -43,6 +53,9 @@ export interface Task {
 	labels: string[];
 	project?: string;
 	heading?: string;
+	/** section (heading level 2+) the task sits under, if any */
+	section?: string;
+	sectionLine?: number;
 
 	parent?: Task;
 	subtasks: Task[];

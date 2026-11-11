@@ -1,6 +1,6 @@
 import { ItemView, Platform, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
-import { clearRecentlyDone, countOpen, groupTasks, selectTasks, taskDate } from "../filters";
+import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate } from "../filters";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { navKey, type NavTarget, type Task, type ViewState } from "../model";
@@ -368,7 +368,11 @@ export class TasksView extends ItemView {
 	}
 
 	private makeCtx(view: ViewState, visible: Set<Task>): UICtx {
+		const nav = this.nav;
+		const projectPath = nav.type === "project" ? `${this.plugin.settings.projectsFolder}/${nav.name}.md` : undefined;
 		return {
+			sections: projectPath ? this.plugin.index.sectionsOf(projectPath) : undefined,
+			projectPath,
 			app: this.app,
 			plugin: this.plugin,
 			owner: this,
@@ -399,17 +403,24 @@ export class TasksView extends ItemView {
 			renderCalendar(el, tasks, ctx, () => this.renderContent());
 			return;
 		}
-		if (!tasks.length) {
+		const sections = ctx.sections ?? [];
+		if (!tasks.length && !(nav.type === "project" && sections.length)) {
 			this.renderEmpty(el, nav);
 			return;
 		}
+		// projects: headings of the note are sections (like Todoist), unless the user groups by something else
+		const useSections = nav.type === "project" && view.groupBy === "none" && sections.length > 0;
 		if (view.mode === "board" && nav.type !== "completed") {
+			if (useSections) {
+				renderBoard(el, sectionGroups(nav, tasks, sections, todayS, view), ctx, "section");
+				return;
+			}
 			const eff = view.groupBy !== "none" ? view.groupBy : nav.type === "today" || nav.type === "upcoming" ? "date" : "priority";
 			const groups = groupTasks(nav, tasks, todayS, { ...view, groupBy: eff });
 			renderBoard(el, groups, ctx, eff);
 			return;
 		}
-		renderList(el, groupTasks(nav, tasks, todayS, view), ctx);
+		renderList(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view), ctx);
 		this.renderCompletedToggle(el, nav, view, todayS);
 	}
 

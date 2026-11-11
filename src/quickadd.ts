@@ -2,6 +2,7 @@ import { App, Modal, Notice, setIcon } from "obsidian";
 import { parseNatural } from "./dates";
 import { t } from "./i18n";
 import type ObdoistPlugin from "./main";
+import type { SectionRef } from "./editor";
 import type { Priority } from "./model";
 
 export interface QuickAddPrefill {
@@ -10,6 +11,7 @@ export interface QuickAddPrefill {
 	project?: string;
 	label?: string;
 	parentTitle?: string;
+	section?: SectionRef | null;
 }
 
 interface Parsed {
@@ -163,6 +165,7 @@ export class QuickAddModal extends Modal {
 				recurrence: e.recurrence,
 				description: this.descEl.value.trim() || undefined,
 				project: e.project,
+				section: e.project && e.project === this.prefill.project ? this.prefill.section : undefined,
 			}),
 		);
 		if (path) {

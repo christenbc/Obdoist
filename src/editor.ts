@@ -1,5 +1,5 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, directChildren, indentWidth, isDoneStatus, parseLine, patchLine, setLabelsInTitle, type LinePatch } from "./codec";
+import { blockEnd, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, setLabelsInTitle, type LinePatch } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
@@ -9,8 +9,52 @@ import { nextOccurrence } from "./recurrence";
 import type { Settings } from "./settings";
 
 export class StaleError extends Error {}
+
+/** Reference to a project section (a heading). `line` is only a hint: the heading text is what is verified. */
+export interface SectionRef {
+	name: string;
+	line: number;
+}
+
+/** Insert a block at `at`, adding a blank line first when it would butt against a description paragraph. */
+function insertBlock(lines: string[], at: number, block: string[]): void {
+	const prev = lines[at - 1];
+	const needBlank = prev !== undefined && prev.trim() !== "" && plainTextLine(prev);
+	lines.splice(at, 0, ...(needBlank ? ["", ...block] : block));
+}
+
+/** Locate a section heading, tolerating line shifts. -1 when it is gone. */
+export function findSectionHeading(lines: string[], ref: SectionRef): number {
+	const heads = scanHeadings(lines).filter((h) => h.level >= 2 && h.text === ref.name);
+	if (!heads.length) return -1;
+	return heads.reduce((a, b) => (Math.abs(a.line - ref.line) <= Math.abs(b.line - ref.line) ? a : b)).line;
+}
+
+/**
+ * Where a new task/block goes: at the end of a section (before the next
+ * heading, ignoring trailing blank lines), or - with `null` - at the end of
+ * the zone above the first section.
+ */
+export function sectionInsertionIndex(lines: string[], ref: SectionRef | null): number {
+	const heads = scanHeadings(lines);
+	let start: number;
+	let end: number;
+	if (ref) {
+		const h = findSectionHeading(lines, ref);
+		if (h < 0) throw new StaleError();
+		start = h + 1;
+		end = heads.find((x) => x.line > h)?.line ?? lines.length;
+	} else {
+		start = frontmatterEnd(lines);
+		end = heads.find((x) => x.level >= 2)?.line ?? lines.length;
+	}
+	let at = end;
+	while (at > start && lines[at - 1].trim() === "") at--;
+	return at;
+}
 export class CycleError extends Error {}
 export class BlockedError extends Error {}
+export class NestError extends Error {}
 
 export interface NewTask {
 	/** raw title (tags allowed) */
@@ -23,6 +67,8 @@ export interface NewTask {
 	/** project note name; undefined → inbox file */
 	project?: string;
 	parent?: Task;
+	/** with `project`: a section ref, or null for the zone above the first section; undefined appends at the end */
+	section?: SectionRef | null;
 }
 
 /** Find the current index of a task's line, tolerating shifts caused by other edits. */
@@ -88,6 +134,7 @@ export class TaskEditor {
 			if (e instanceof StaleError) new Notice(t("task.stale"));
 			else if (e instanceof CycleError) new Notice(t("task.dep.cycle"));
 			else if (e instanceof BlockedError) new Notice(t("task.completeBlocked"));
+			else if (e instanceof NestError) new Notice(t("task.nest.invalid"));
 			else {
 				console.error("[obdoist]", e);
 				new Notice(t("notice.writeFailed") + (e instanceof Error ? e.message : String(e)));
@@ -264,6 +311,15 @@ export class TaskEditor {
 		const line = this.buildLine(n, "");
 		const out = [line];
 		if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`\t- > ${l}`);
+		if (n.project && n.section !== undefined) {
+			await this.app.vault.process(file, (data) => {
+				const eol = data.includes("\r\n") ? "\r\n" : "\n";
+				const lines = data.split(/\r?\n/);
+				insertBlock(lines, sectionInsertionIndex(lines, n.section ?? null), out);
+				return lines.join(eol);
+			});
+			return path;
+		}
 		await this.app.vault.process(file, (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const base = data.length && !data.endsWith("\n") ? data + eol : data;
@@ -291,5 +347,164 @@ export class TaskEditor {
 		// remove from the source only after the copy succeeded
 		await this.delete(task);
 		new Notice(t("task.moved"));
+	}
+
+	// ----------------------------------------------------------------- nesting
+
+	/** Can `task` become a sub-task of `target`? (not itself, not under itself, not already its child) */
+	static canNest(task: Task, target: Task): boolean {
+		if (task === target || task.parent === target) return false;
+		for (let p: Task | undefined = target; p; p = p.parent) if (p === task) return false;
+		return true;
+	}
+
+	/** Re-indent a block whose first line had indent `from` so it starts at indent `to`. */
+	private static reindent(block: string[], from: string, to: string): string[] {
+		return block.map((l) => (l.startsWith(from) ? to + l.slice(from.length) : l));
+	}
+
+	/**
+	 * Make `task` a sub-task of `parent` (last child). Works across notes: the
+	 * block is copied first and removed from the source only afterwards.
+	 */
+	async nestTask(task: Task, parent: Task): Promise<void> {
+		if (!TaskEditor.canNest(task, parent)) throw new NestError();
+		if (task.path !== parent.path) {
+			let block: string[] = [];
+			await this.mutate(task, (lines, i, end) => {
+				block = lines.slice(i, end + 1);
+			});
+			await this.mutate(parent, (lines, i, end) => {
+				const ci = this.childIndent(lines, i, end);
+				lines.splice(end + 1, 0, ...TaskEditor.reindent(block, task.indent, ci));
+			});
+			await this.delete(task);
+			return;
+		}
+		await this.relocateInFile(task, parent, "child");
+	}
+
+	/** Promote a sub-task to a sibling placed right after its parent. */
+	async unnestTask(task: Task): Promise<void> {
+		if (!task.parent) return;
+		await this.relocateInFile(task, task.parent, "sibling");
+	}
+
+	private async relocateInFile(task: Task, anchor: Task, mode: "child" | "sibling"): Promise<void> {
+		let stale = false;
+		await this.app.vault.process(this.file(task.path), (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const lines = data.split(/\r?\n/);
+			const ti = locate(lines, task);
+			const ai0 = locate(lines, anchor);
+			if (ti < 0 || ai0 < 0) {
+				stale = true;
+				return data;
+			}
+			const te = blockEnd(lines, ti, indentWidth(/^\s*/.exec(lines[ti])![0]));
+			if (ai0 >= ti && ai0 <= te) throw new NestError(); // anchor lives inside the moved block
+			const block = lines.splice(ti, te - ti + 1);
+			const ai = locate(lines, anchor);
+			if (ai < 0) {
+				stale = true;
+				return data;
+			}
+			const ae = blockEnd(lines, ai, indentWidth(/^\s*/.exec(lines[ai])![0]));
+			const indent = mode === "child" ? this.childIndent(lines, ai, ae) : /^\s*/.exec(lines[ai])![0];
+			lines.splice(ae + 1, 0, ...TaskEditor.reindent(block, task.indent, indent));
+			return lines.join(eol);
+		});
+		if (stale) {
+			void this.index.reindexPath(task.path);
+			throw new StaleError();
+		}
+	}
+
+	// ---------------------------------------------------------------- sections
+
+	/** Move a task block to the end of a section (null = zone above the first section) of its own note. */
+	async moveToSection(task: Task, ref: SectionRef | null): Promise<void> {
+		if ((task.sectionLine ?? null) === (ref?.line ?? null)) return;
+		await this.mutate(task, (lines, i, end) => {
+			const strip = /^\s*/.exec(lines[i])![0];
+			const block = lines.splice(i, end - i + 1).map((l) => (strip && l.startsWith(strip) ? l.slice(strip.length) : l));
+			insertBlock(lines, sectionInsertionIndex(lines, ref), block);
+		});
+	}
+
+	private async editHeading(path: string, ref: SectionRef, fn: (lines: string[], at: number) => void): Promise<void> {
+		let stale = false;
+		await this.app.vault.process(this.file(path), (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const lines = data.split(/\r?\n/);
+			const at = findSectionHeading(lines, ref);
+			if (at < 0) {
+				stale = true;
+				return data;
+			}
+			fn(lines, at);
+			return lines.join(eol);
+		});
+		if (stale) {
+			void this.index.reindexPath(path);
+			throw new StaleError();
+		}
+	}
+
+	renameSection(path: string, ref: SectionRef, name: string): Promise<void> {
+		const clean = name.replace(/\s+/g, " ").trim();
+		if (!clean) return Promise.resolve();
+		return this.editHeading(path, ref, (lines, at) => {
+			const m = /^(#{1,6})\s+/.exec(lines[at])!;
+			lines[at] = `${m[1]} ${clean}`;
+		});
+	}
+
+	/** Set (or clear, with empty text) the paragraph that describes a section, right under its heading. */
+	setSectionDescription(path: string, ref: SectionRef, text: string): Promise<void> {
+		const fresh = text
+			.split(/\r?\n/)
+			.map((l) => l.trim())
+			.filter(Boolean);
+		return this.editHeading(path, ref, (lines, at) => {
+			const r = sectionDescriptionRange(lines, at);
+			let insertAt = at + 1;
+			if (r) {
+				lines.splice(r[0], r[1] - r[0] + 1);
+				insertAt = r[0];
+			}
+			if (fresh.length) {
+				lines.splice(insertAt, 0, ...fresh);
+				const next = lines[insertAt + fresh.length];
+				if (next !== undefined && next.trim() !== "") lines.splice(insertAt + fresh.length, 0, "");
+			} else if (r && lines[insertAt - 1]?.trim() === "" && lines[insertAt]?.trim() === "") {
+				lines.splice(insertAt, 1); // avoid a doubled blank gap
+			}
+		});
+	}
+
+	/** Removes only the heading line; its tasks stay in the note (they join the previous section). */
+	deleteSection(path: string, ref: SectionRef): Promise<void> {
+		return this.editHeading(path, ref, (lines, at) => {
+			lines.splice(at, 1);
+		});
+	}
+
+	/** Append a new `## name` section at the end of a project note (created if missing). */
+	async addSection(project: string, name: string, description = ""): Promise<void> {
+		const clean = name.replace(/\s+/g, " ").trim();
+		if (!clean) return;
+		const desc = description
+			.split(/\r?\n/)
+			.map((l) => l.trim())
+			.filter(Boolean);
+		const file = await this.ensureFile(this.targetPath(project));
+		await this.app.vault.process(file, (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const base = data.replace(/\s+$/, "");
+			// description right under the heading, then a blank line so tasks added later stay separate
+			const block = [`## ${clean}`, ...desc, ...(desc.length ? [""] : [])].join(eol);
+			return `${base}${base ? eol + eol : ""}${block}${eol}`;
+		});
 	}
 }

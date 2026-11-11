@@ -9,7 +9,7 @@ export function renderBoard(
 	parent: HTMLElement,
 	groups: Group[],
 	ctx: UICtx,
-	groupBy: "date" | "project" | "priority" | "label" | "none",
+	groupBy: "date" | "project" | "priority" | "label" | "section" | "none",
 ): void {
 	const board = parent.createDiv({ cls: "tdt-board" });
 	const find = (key: string): Task | undefined => ctx.plugin.index.all.find((x) => x.key === key);
@@ -18,8 +18,9 @@ export function renderBoard(
 		const col = board.createDiv({ cls: "tdt-col" });
 		if (g.overdue) col.addClass("is-overdue");
 		const head = col.createDiv({ cls: "tdt-col-head" });
-		head.createSpan({ cls: "tdt-group-title", text: g.label || t("board.noGroup") });
+		head.createSpan({ cls: "tdt-group-title", text: g.label || (groupBy === "section" ? t("section.none") : t("board.noGroup")) });
 		head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
+		if (g.section?.description?.length) col.createDiv({ cls: "tdt-section-desc is-readonly", text: g.section.description.join(" ") });
 		const body = col.createDiv({ cls: "tdt-col-body" });
 		for (const task of g.tasks) renderRow(body, task, ctx, { card: true, draggable: true, showProject: groupBy !== "project" });
 
@@ -30,6 +31,7 @@ export function renderBoard(
 			ctx.quickAdd({
 				due: g.date,
 				project: groupBy === "project" && g.id !== "·inbox" ? g.id : ctx.nav.type === "project" ? ctx.nav.name : undefined,
+				section: groupBy === "section" ? (g.section ? { name: g.section.name, line: g.section.line } : null) : undefined,
 			}),
 		);
 
@@ -59,6 +61,9 @@ export function renderBoard(
 					break;
 				case "project":
 					void ed.run(() => ed.moveTask(task, g.id === "·inbox" ? undefined : g.id));
+					break;
+				case "section":
+					void ed.run(() => ed.moveToSection(task, g.section ? { name: g.section.name, line: g.section.line } : null));
 					break;
 				case "label": {
 					if (g.id === "·none") break;

@@ -1,6 +1,6 @@
 import { formatDateLabel } from "./dates";
 import { locale, t } from "./i18n";
-import type { NavTarget, Task, ViewState } from "./model";
+import type { NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
 
 export interface Group {
@@ -8,6 +8,8 @@ export interface Group {
 	label: string;
 	date?: string;
 	overdue?: boolean;
+	/** set for project sections (heading groups) */
+	section?: Section;
 	tasks: Task[];
 }
 
@@ -216,6 +218,22 @@ export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState):
 }
 
 export { isTop };
+
+/** Project view: tasks split by the note's headings, in file order (empty sections included). */
+export function sectionGroups(nav: NavTarget, tasks: Task[], sections: Section[], todayS: string, view: ViewState): Group[] {
+	const base = groupTasks(nav, tasks, todayS, { ...view, groupBy: "none" });
+	const open = base.find((g) => g.id === "all")?.tasks ?? [];
+	const done = base.find((g) => g.id === "done");
+	const known = new Set(sections.map((s) => s.line));
+	const groups: Group[] = [
+		{ id: "sec:none", label: "", tasks: open.filter((x) => x.sectionLine === undefined || !known.has(x.sectionLine)) },
+	];
+	for (const s of sections) {
+		groups.push({ id: `sec:${s.line}`, label: s.name, section: s, tasks: open.filter((x) => x.sectionLine === s.line) });
+	}
+	if (done) groups.push(done);
+	return groups;
+}
 
 const COMPLETED_LIMIT = 300;
 
