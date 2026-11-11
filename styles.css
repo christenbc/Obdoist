@@ -246,10 +246,9 @@ button.tdt-add-inline:hover { color: var(--tdt-accent); background: transparent;
 .tdt-board {
 	display: flex; gap: 12px; align-items: flex-start;
 	overflow-x: auto; padding: 4px 2px 16px; margin: 0 -28px; padding-inline: 28px;
-	scroll-snap-type: x proximity;
 }
 .tdt-col {
-	flex: 0 0 280px; scroll-snap-align: start;
+	flex: 0 0 280px;
 	background: var(--background-secondary); border-radius: 10px; padding: 8px; min-height: 120px;
 	border: 1px solid transparent;
 }
@@ -390,7 +389,10 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 .tdt-root.is-compact .tdt-content { padding: 2px 12px calc(80px + env(safe-area-inset-bottom)); }
 .tdt-root.is-compact .tdt-more { opacity: 1; }
 .tdt-root.is-compact .tdt-board { margin: 0 -12px; padding-inline: 12px; }
-.tdt-root.is-compact .tdt-col { flex-basis: 84%; }
+.tdt-root.is-compact .tdt-col { flex-basis: 84%; scroll-snap-align: start; }
+/* snapping only on touch-size layouts, honouring the side padding, and never onto the first column */
+.tdt-root.is-compact .tdt-board { scroll-snap-type: x proximity; scroll-padding-inline: 12px; }
+.tdt-root.is-compact .tdt-col:first-child { scroll-snap-align: none; }
 .tdt-root.is-compact .tdt-cal-cell { min-height: 54px; text-align: center; }
 .tdt-root.is-compact .tdt-cal-chips { display: none; }
 .tdt-root.is-compact .tdt-cal-dots { display: flex; }

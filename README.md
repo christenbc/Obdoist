@@ -15,6 +15,22 @@ npm run dev     # watch mode (pair with the Hot Reload plugin)
 
 Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obdoist/`.
 
+## Task syntax
+
+| Token | Meaning | Defined by |
+| --- | --- | --- |
+| `📅` `⏳` `🛫` `✅` `❌` `➕` | due, scheduled, start, done, cancelled, created date | Tasks |
+| `🔺` `⏫` `🔼` `🔽` `⏬` | priority (P1, P2, P3, none, none) | Tasks |
+| `🔁` | recurrence (`every day`, `every 2 weeks`, `every monday`…) | Tasks |
+| `🆔` `⛔` | task id, blocked by | Tasks |
+| `🏁` | on completion | Tasks (preserved, not interpreted) |
+| `⏰ 19:20` | time of day | Abyss Tasks (not in Tasks) |
+| `⏱️ 1h30m` | planned duration | Abyss Tasks (not in Tasks) |
+| `- > text` | description, as an indented child line | Abyss Tasks |
+| `- 2026-11-11T10:00:00+01:00: text` | comment, as an indented child line | Abyss Tasks |
+
+`⏰` and `⏱️` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
+
 ## Archiving projects
 
 A project is a note in the projects folder. Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.

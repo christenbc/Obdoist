@@ -10,6 +10,8 @@ import type { ChildKind, ChildLine, Priority, Section, Task } from "./model";
 const VS = "\\uFE0F?";
 const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
 const MARKER_RE = new RegExp(`(?:${MARKERS})`, "u");
+/** Markers the Tasks plugin knows (everything but ⏰ time and ⏱ duration). */
+const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "")})`, "u");
 const PRIORITY_RE = new RegExp(`\\s*(?:🔺|⏫|🔼|🔽|⏬)${VS}`, "gu");
 const BLOCK_ID_RE = /\s\^[A-Za-z0-9-]+$/;
 const TASK_LINE_RE = /^(\s*)([-*+])\s+\[(.)\](?:\s+(.*))?$/;
@@ -163,11 +165,25 @@ function removeToken(body: string, re: RegExp): string {
 	return body.replace(new RegExp(`\\s*${src}`, "u"), "");
 }
 
-function setToken(body: string, emoji: string, re: RegExp, value: string | null): string {
+function setToken(body: string, emoji: string, re: RegExp, value: string | null, place: "end" | "afterTitle" | ((b: string, text: string) => string) = "end"): string {
 	if (value === null) return removeToken(body, re);
 	const text = `${emoji} ${value}`;
 	if (re.test(body)) return body.replace(re, text);
+	if (typeof place === "function") return place(body, text);
+	if (place === "afterTitle") return insertAfterTitle(body, text);
 	return `${body} ${text}`.replace(/^\s+/, "");
+}
+
+/**
+ * Put a token right after the title. Used for the non-Tasks tokens (⏰ time,
+ * ⏱️ duration): the Tasks plugin reads fields from the END of the line and
+ * stops at text it does not know, so these must not trail the standard fields.
+ */
+function insertAfterTitle(body: string, text: string): string {
+	const idx = body.search(MARKER_RE);
+	if (idx === -1) return `${body} ${text}`.replace(/^\s+/, "");
+	const head = body.slice(0, idx).trimEnd();
+	return `${head ? head + " " : ""}${text} ${body.slice(idx)}`;
 }
 
 export function patchLine(line: string, patch: LinePatch): string {
@@ -199,8 +215,12 @@ export function patchLine(line: string, patch: LinePatch): string {
 		if (v !== undefined) body = setToken(body, DATE_EMOJI[f], DATE_RE[f], v);
 	}
 	if (patch.created !== undefined) body = setToken(body, "➕", RE.created, patch.created);
-	if (patch.time !== undefined) body = setToken(body, "⏰", RE.time, patch.time);
-	if (patch.duration !== undefined) body = setToken(body, "⏱️", RE.duration, patch.duration === null ? null : formatDuration(patch.duration));
+	if (patch.time !== undefined) body = setToken(body, "⏰", RE.time, patch.time, "afterTitle");
+	if (patch.duration !== undefined) {
+		// keep ⏱️ next to ⏰ (Abyss writes them as a pair), else right after the title
+		const afterTime = (b: string, text: string) => (RE.time.test(b) ? b.replace(RE.time, (m) => `${m} ${text}`) : insertAfterTitle(b, text));
+		body = setToken(body, "⏱️", RE.duration, patch.duration === null ? null : formatDuration(patch.duration), afterTime);
+	}
 	if (patch.recurrence !== undefined) body = setToken(body, "🔁", RE.recurrence, patch.recurrence);
 	if (patch.id !== undefined) body = setToken(body, "🆔", RE.id, patch.id);
 	if (patch.blockedBy !== undefined) {
@@ -211,7 +231,8 @@ export function patchLine(line: string, patch: LinePatch): string {
 		body = body.replace(PRIORITY_RE, "");
 		const mark = PRIORITY_MARK[patch.priority];
 		if (mark) {
-			const idx = body.search(MARKER_RE);
+			// after any ⏰/⏱️ (Abyss pairs), before the first Tasks field: `x ⏰ 10:00 ⏫ 📅 …`
+			const idx = body.search(STANDARD_MARKER_RE);
 			body = idx === -1 ? `${body} ${mark}` : `${body.slice(0, idx).trimEnd()} ${mark} ${body.slice(idx)}`;
 			body = body.replace(/^\s+/, "");
 		}

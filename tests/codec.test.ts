@@ -44,6 +44,22 @@ describe("parseLine", () => {
 	});
 });
 
+describe("token placement (Tasks plugin reads fields from the end of the line)", () => {
+	it("writes ⏰ and ⏱️ right after the title, never after the standard fields", () => {
+		expect(patchLine("- [ ] x 📅 2026-01-02", { time: "10:00" })).toBe("- [ ] x ⏰ 10:00 📅 2026-01-02");
+		expect(patchLine("- [ ] x #a 🔺 📅 2026-01-02 ➕ 2026-01-01", { time: "09:30", duration: 45 })).toBe("- [ ] x #a ⏰ 09:30 ⏱️ 45m 🔺 📅 2026-01-02 ➕ 2026-01-01");
+		expect(patchLine("- [ ] x ⏰ 10:00 📅 2026-01-02", { duration: 60 })).toBe("- [ ] x ⏰ 10:00 ⏱️ 1h 📅 2026-01-02");
+		expect(patchLine("- [ ] x 📅 2026-01-02", { duration: 30 })).toBe("- [ ] x ⏱️ 30m 📅 2026-01-02");
+		expect(patchLine("- [ ] x", { time: "08:00" })).toBe("- [ ] x ⏰ 08:00");
+		// priority goes after ⏰/⏱️, so every Tasks field stays readable from the end of the line
+		expect(patchLine("- [ ] x ⏰ 10:00 ⏱️ 1h 📅 2026-01-02", { priority: 2 })).toBe("- [ ] x ⏰ 10:00 ⏱️ 1h ⏫ 📅 2026-01-02");
+		expect(patchLine("- [ ] x ⏫ 📅 2026-01-02", { time: "10:00" })).toBe("- [ ] x ⏰ 10:00 ⏫ 📅 2026-01-02");
+		expect(patchLine("- [ ] x ⏰ 10:00", { priority: 1 })).toBe("- [ ] x ⏰ 10:00 🔺");
+		// changing an existing one keeps its place
+		expect(patchLine("- [ ] x ⏰ 10:00 ⏱️ 1h 📅 2026-01-02", { time: "11:15" })).toBe("- [ ] x ⏰ 11:15 ⏱️ 1h 📅 2026-01-02");
+	});
+});
+
 describe("duration", () => {
 	it("parses and patches ⏱️ durations", () => {
 		expect(parseLine(REAL_LINES[3])!.duration).toBe(155);

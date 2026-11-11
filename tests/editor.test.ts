@@ -194,6 +194,8 @@ describe("TaskEditor against an in-memory vault", () => {
 		const inbox = ctx.vault.files.get("tasks/active.md")!.split("\n");
 		expect(inbox[0]).toBe("- [ ] inbox one");
 		for (const part of ["buy milk #lidl", "⏰ 10:30", "⏫", "📅 2026-02-03", "➕ "]) expect(inbox[1]).toContain(part);
+		// the non-Tasks ⏰ sits right after the title, so the Tasks plugin can still read the fields after it
+		expect(inbox[1].startsWith("- [ ] buy milk #lidl ⏰ 10:30")).toBe(true);
 		expect(inbox[2]).toBe("\t- > 2 liters");
 		const bought = ctx.find("buy milk");
 		expect(bought).toMatchObject({ priority: 2, due: "2026-02-03", time: "10:30", labels: ["lidl"] });
