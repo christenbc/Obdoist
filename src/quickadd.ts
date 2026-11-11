@@ -7,7 +7,6 @@ import { findMember, type Member } from "./members";
 import { attachLinkSuggest } from "./views/LinkSuggest";
 import { renderPriorityPicker, type PriorityPicker } from "./views/PriorityPicker";
 import { attachRepeatPicker } from "./views/RepeatPicker";
-import { keyboardAware } from "./views/keyboard";
 import { attachTagSuggest } from "./views/TagSuggest";
 import type { Priority } from "./model";
 
@@ -104,7 +103,6 @@ export class QuickAddModal extends Modal {
 	onOpen(): void {
 		const { contentEl } = this;
 		this.modalEl.addClass("tdt-modal", "tdt-quickadd");
-		keyboardAware(this.modalEl);
 		contentEl.empty();
 
 		this.input = contentEl.createEl("input", { cls: "tdt-qa-title", type: "text", attr: { placeholder: t("task.title.ph"), enterkeyhint: "done" } });

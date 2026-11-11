@@ -4,7 +4,6 @@ import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { nextOccurrence, ordinal, parseRecurrence, repeatSuggestions, ruleToText, typedSuggestions, weekdayName } from "../recurrence";
 import type { RepeatOption, Rule } from "../recurrence";
-import { keyboardAware } from "./keyboard";
 
 type Item = ({ kind: "rule" } & RepeatOption) | { kind: "custom" } | { kind: "none" };
 
@@ -137,7 +136,6 @@ class RepeatDialog extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("tdt-modal", "tdt-repeat-dialog");
-		keyboardAware(this.modalEl);
 		this.render();
 	}
 

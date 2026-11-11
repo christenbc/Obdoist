@@ -1,7 +1,6 @@
 import { App, Modal } from "obsidian";
 import { t } from "../i18n";
 import { attachLinkSuggest } from "./LinkSuggest";
-import { keyboardAware } from "./keyboard";
 
 export interface SectionInput {
 	name: string;
@@ -29,7 +28,6 @@ class SectionDialog extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("tdt-modal", "tdt-prompt");
-		keyboardAware(this.modalEl);
 		this.contentEl.createEl("h3", { text: this.title });
 		const name = this.contentEl.createEl("input", {
 			type: "text",
