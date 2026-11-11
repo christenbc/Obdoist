@@ -17,6 +17,36 @@ const tasks = parseFileTasks(
 const sel = (nav: Parameters<typeof selectTasks>[0], showCompleted = false) =>
 	selectTasks(nav, tasks, TODAY, DEFAULT_SETTINGS, { ...DEFAULT_VIEW, showCompleted }).map((t) => t.title);
 
+describe("custom filters", () => {
+	const settings = {
+		...DEFAULT_SETTINGS,
+		filters: [
+			{ id: "f1", name: "Urgent", query: "p1 & (hoy | vencidas)", sidebar: false },
+			{ id: "f2", name: "Broken", query: "p1 &", sidebar: false },
+		],
+	};
+	const t = parseFileTasks("p.md", ["- [ ] a 🔺 📅 2026-11-11", "- [ ] b 🔺 📅 2026-11-20", "- [ ] c ⏫ 📅 2026-11-11", "- [x] d 🔺 📅 2026-11-11 ✅ 2026-11-11"].join("\n"));
+	it("selects tasks with the saved query, open ones only", () => {
+		expect(selectTasks({ type: "custom", id: "f1" }, t, TODAY, settings, DEFAULT_VIEW).map((x) => x.title)).toEqual(["a"]);
+	});
+	it("an invalid or missing filter selects nothing", () => {
+		expect(selectTasks({ type: "custom", id: "f2" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
+		expect(selectTasks({ type: "custom", id: "nope" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
+	});
+});
+
+describe("priority filters", () => {
+	it("select open tasks by priority", () => {
+		const t = parseFileTasks("p.md", ["- [ ] a 🔺", "- [ ] b ⏫", "- [ ] c 🔼", "- [ ] d", "- [x] e 🔺 ✅ 2026-11-10"].join("\n"));
+		const by = (id: "p1" | "p2" | "p3" | "p4") =>
+			selectTasks({ type: "filter", id }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title);
+		expect(by("p1")).toEqual(["a"]);
+		expect(by("p2")).toEqual(["b"]);
+		expect(by("p3")).toEqual(["c"]);
+		expect(by("p4")).toEqual(["d"]);
+	});
+});
+
 describe("completed tasks", () => {
 	beforeEach(() => clearRecentlyDone());
 

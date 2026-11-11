@@ -56,6 +56,19 @@ describe("duration", () => {
 	});
 });
 
+describe("labels anywhere on the line", () => {
+	it("reads tags that follow the emoji tokens", () => {
+		const p = parseLine("- [ ] ship 🔺 📅 2026-11-13 #trabajo #urgente")!;
+		expect(p.labels).toEqual(["trabajo", "urgente"]);
+		expect(p.title).toBe("ship");
+	});
+	it("replaces tags wherever they are, keeping the other tokens", () => {
+		expect(patchLine("- [ ] ship #old 🔺 📅 2026-11-13 #trabajo", { labels: ["new"] })).toBe("- [ ] ship #new 🔺 📅 2026-11-13");
+		expect(patchLine("- [ ] ship 📅 2026-11-13 #a", { labels: [] })).toBe("- [ ] ship 📅 2026-11-13");
+		expect(patchLine("- [ ] [[nota#sec]] 📅 2026-11-13", { labels: ["x"] })).toBe("- [ ] [[nota#sec]] #x 📅 2026-11-13");
+	});
+});
+
 describe("patchLine", () => {
 	it("is a no-op for empty patch", () => {
 		for (const l of REAL_LINES) expect(patchLine(l, {})).toBe(l);

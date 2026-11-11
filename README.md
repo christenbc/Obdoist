@@ -15,6 +15,23 @@ npm run dev     # watch mode (pair with the Hot Reload plugin)
 
 Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obdoist/`.
 
+## Custom filters
+
+Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. Spanish and English keywords are both accepted.
+
+| Kind | Terms |
+| --- | --- |
+| Dates | `today`/`hoy`, `tomorrow`/`mañana`, `overdue`/`vencidas`, `no date`/`sin fecha`, `7 days`/`7 días`, `date:`, `before:`, `after:` (ISO or natural language) |
+| Priority | `p1` … `p4` |
+| Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox` |
+| State | `blocked`, `recurring`, `subtask`, `time`, `description`, `completed` |
+| Text | `"a phrase"`, `search: word` |
+| Operators | `&` (and), `\|` (or), `!` (not), parentheses |
+
+Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `7 days & p1 | p2` (AND binds tighter than OR).
+
+Filters only return open tasks unless the query contains `completed`. They are stored in the plugin's `data.json`.
+
 ## Disclaimer
 
 Obdoist is an independent project. It is inspired by the way Todoist organizes tasks, but it is not affiliated with, endorsed by or sponsored by Doist or Todoist. "Todoist" is a trademark of its respective owner and is mentioned here only to describe the inspiration. This plugin contains no Todoist code, logos or other assets.

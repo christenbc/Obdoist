@@ -1,0 +1,323 @@
+/**
+ * Filter query language (Todoist-like), e.g.
+ *   p1 & (hoy | vencidas) & #trabajo & !bloqueadas
+ *
+ * Pure module: no Obsidian imports. Spanish and English keywords are always
+ * accepted, whatever the UI language.
+ */
+import { addDays, parseNatural, parseYmd } from "./dates";
+import { t } from "./i18n";
+import type { Task } from "./model";
+
+export interface QueryError {
+	message: string;
+	/** [pos, end) range of the offending text in the query */
+	pos: number;
+	end: number;
+}
+
+export type Compiled =
+	| { ok: true; test: (task: Task) => boolean; includesDone: boolean }
+	| { ok: false; error: QueryError };
+
+class QErr extends Error {
+	constructor(message: string, public pos: number, public end: number) {
+		super(message);
+	}
+}
+
+// ------------------------------------------------------------------ lexer
+
+type TokType = "lp" | "rp" | "and" | "or" | "not" | "word" | "quoted" | "tag" | "proj";
+interface Tok {
+	type: TokType;
+	text: string;
+	pos: number;
+	end: number;
+}
+
+export const norm = (s: string): string =>
+	s
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[̀-ͯ]/g, "");
+
+const SPECIAL = new Set(["(", ")", "&", "|", "!", '"']);
+
+function readQuoted(q: string, i: number): { text: string; next: number } {
+	// q[i] is the opening quote
+	let j = i + 1;
+	let out = "";
+	while (j < q.length && q[j] !== '"') out += q[j++];
+	if (j >= q.length) throw new QErr(t("query.err.quote"), i, q.length);
+	return { text: out, next: j + 1 };
+}
+
+function lex(q: string): Tok[] {
+	const toks: Tok[] = [];
+	let i = 0;
+	while (i < q.length) {
+		const c = q[i];
+		if (/\s/.test(c)) {
+			i++;
+			continue;
+		}
+		if (c === "(") toks.push({ type: "lp", text: c, pos: i, end: ++i });
+		else if (c === ")") toks.push({ type: "rp", text: c, pos: i, end: ++i });
+		else if (c === "&") toks.push({ type: "and", text: c, pos: i, end: ++i });
+		else if (c === "|") toks.push({ type: "or", text: c, pos: i, end: ++i });
+		else if (c === "!") toks.push({ type: "not", text: c, pos: i, end: ++i });
+		else if (c === '"') {
+			const { text, next } = readQuoted(q, i);
+			toks.push({ type: "quoted", text, pos: i, end: next });
+			i = next;
+		} else if ((c === "#" || c === "/") && q[i + 1] === '"') {
+			const { text, next } = readQuoted(q, i + 1);
+			toks.push({ type: c === "#" ? "tag" : "proj", text, pos: i, end: next });
+			i = next;
+		} else {
+			let j = i;
+			while (j < q.length && !/\s/.test(q[j]) && !SPECIAL.has(q[j])) j++;
+			const raw = q.slice(i, j);
+			const lower = norm(raw);
+			if (raw[0] === "#" && raw.length > 1) toks.push({ type: "tag", text: raw.slice(1), pos: i, end: j });
+			else if (raw[0] === "/" && raw.length > 1) toks.push({ type: "proj", text: raw.slice(1), pos: i, end: j });
+			else if (lower === "and" || lower === "y") toks.push({ type: "and", text: raw, pos: i, end: j });
+			else if (lower === "or" || lower === "o") toks.push({ type: "or", text: raw, pos: i, end: j });
+			else if (lower === "not") toks.push({ type: "not", text: raw, pos: i, end: j });
+			else toks.push({ type: "word", text: raw, pos: i, end: j });
+			i = j;
+		}
+	}
+	return toks;
+}
+
+// ----------------------------------------------------------------- parser
+
+type Test = (task: Task) => boolean;
+
+const date = (x: Task): string | undefined => x.due ?? x.scheduled;
+
+const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean }[] = [
+	{ words: ["today"], make: (d) => (x) => date(x) === d },
+	{ words: ["hoy"], make: (d) => (x) => date(x) === d },
+	{ words: ["tomorrow"], make: (d) => (x) => date(x) === addDays(d, 1) },
+	{ words: ["manana"], make: (d) => (x) => date(x) === addDays(d, 1) },
+	...["overdue", "vencida", "vencidas", "vencido", "vencidos"].map((w) => ({
+		words: [w],
+		make: (d: string) => (x: Task) => !!date(x) && date(x)! < d,
+	})),
+	{ words: ["no", "date"], make: () => (x) => !date(x) },
+	{ words: ["sin", "fecha"], make: () => (x) => !date(x) },
+	{ words: ["nodate"], make: () => (x) => !date(x) },
+	...["blocked", "bloqueada", "bloqueadas"].map((w) => ({ words: [w], make: () => (x: Task) => x.isBlocked })),
+	...["recurring", "repetitiva", "repetitivas"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.recurrence })),
+	...["subtask", "subtasks", "subtarea", "subtareas"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.parent })),
+	{ words: ["time"], make: () => (x) => !!x.time },
+	{ words: ["con", "hora"], make: () => (x) => !!x.time },
+	{ words: ["description"], make: () => (x) => x.description.length > 0 },
+	{ words: ["con", "descripcion"], make: () => (x) => x.description.length > 0 },
+	...["completed", "completada", "completadas"].map((w) => ({ words: [w], make: () => (x: Task) => x.done, done: true })),
+];
+// longest phrases first so "no date" wins over a hypothetical "no"
+SIMPLE.sort((a, b) => b.words.length - a.words.length);
+
+const KEYED: Record<string, "date" | "before" | "after" | "search"> = {
+	"date:": "date",
+	"fecha:": "date",
+	"before:": "before",
+	"antes:": "before",
+	"after:": "after",
+	"despues:": "after",
+	"search:": "search",
+	"buscar:": "search",
+};
+
+const PREFIX = new Set(["next", "proximos", "proximo", "proxima", "proximas"]);
+const DAY_UNIT = new Set(["day", "days", "dia", "dias"]);
+
+function matchWildcard(value: string | undefined, pattern: string): boolean {
+	if (value === undefined) return false;
+	const v = norm(value);
+	const p = norm(pattern);
+	return p.endsWith("*") ? v.startsWith(p.slice(0, -1)) : v === p;
+}
+
+function textTest(needle: string): Test {
+	const n = norm(needle);
+	return (x) =>
+		norm(x.title).includes(n) ||
+		x.labels.some((l) => norm(l).includes(n)) ||
+		x.description.some((d) => norm(d).includes(n)) ||
+		norm(x.project ?? "").includes(n);
+}
+
+class Parser {
+	private i = 0;
+	includesDone = false;
+
+	constructor(private toks: Tok[], private todayS: string) {}
+
+	private peek(): Tok | undefined {
+		return this.toks[this.i];
+	}
+
+	parse(): Test {
+		const test = this.parseOr();
+		const tok = this.peek();
+		if (tok) {
+			if (tok.type === "rp") throw new QErr(t("query.err.unopened"), tok.pos, tok.end);
+			throw new QErr(t("query.err.missingOp"), tok.pos, tok.end);
+		}
+		return test;
+	}
+
+	private parseOr(): Test {
+		const parts = [this.parseAnd()];
+		while (this.peek()?.type === "or") {
+			this.i++;
+			parts.push(this.parseAnd());
+		}
+		return parts.length === 1 ? parts[0] : (x) => parts.some((p) => p(x));
+	}
+
+	private parseAnd(): Test {
+		const parts = [this.parseNot()];
+		while (this.peek()?.type === "and") {
+			this.i++;
+			parts.push(this.parseNot());
+		}
+		return parts.length === 1 ? parts[0] : (x) => parts.every((p) => p(x));
+	}
+
+	private parseNot(): Test {
+		const tok = this.peek();
+		if (tok?.type === "not") {
+			this.i++;
+			const inner = this.parseNot();
+			return (x) => !inner(x);
+		}
+		return this.parseAtom();
+	}
+
+	private parseAtom(): Test {
+		const tok = this.peek();
+		if (!tok || tok.type === "rp" || tok.type === "and" || tok.type === "or") {
+			const prev = this.toks[this.i - 1];
+			if (prev) throw new QErr(t("query.err.expected", prev.text), prev.pos, prev.end);
+			throw new QErr(t("query.err.term"), tok?.pos ?? 0, tok?.end ?? 0);
+		}
+		if (tok.type === "lp") {
+			this.i++;
+			const inner = this.parseOr();
+			const close = this.peek();
+			if (close?.type !== "rp") throw new QErr(t("query.err.unclosed"), tok.pos, tok.end);
+			this.i++;
+			return inner;
+		}
+		if (tok.type === "tag") {
+			this.i++;
+			return (x) => x.labels.some((l) => matchWildcard(l, tok.text));
+		}
+		if (tok.type === "proj") {
+			this.i++;
+			const n = norm(tok.text);
+			if (n === "inbox" || n === "bandeja") return (x) => !x.project;
+			return (x) => matchWildcard(x.project, tok.text);
+		}
+		if (tok.type === "quoted") {
+			this.i++;
+			return textTest(tok.text);
+		}
+		if (tok.type === "word") return this.parseWord(tok);
+		throw new QErr(t("query.err.expected", tok.text), tok.pos, tok.end);
+	}
+
+	private words(from: number, max: number): Tok[] {
+		const out: Tok[] = [];
+		for (let k = from; k < this.toks.length && out.length < max; k++) {
+			if (this.toks[k].type !== "word") break;
+			out.push(this.toks[k]);
+		}
+		return out;
+	}
+
+	private parseWord(tok: Tok): Test {
+		const w = norm(tok.text);
+
+		// key: value  (date: / before: / after: / search:)
+		const kind = KEYED[w];
+		if (kind) {
+			this.i++;
+			const first = this.peek();
+			if (!first || (first.type !== "word" && first.type !== "quoted")) throw new QErr(t("query.err.value", tok.text), tok.pos, tok.end);
+			if (kind === "search") {
+				this.i++;
+				return textTest(first.text);
+			}
+			let text = first.text;
+			let end = first.end;
+			this.i++;
+			if (first.type === "word") {
+				// dates may span several words ("15 dic", "next monday")
+				while (this.peek()?.type === "word" && !KEYED[norm(this.peek()!.text)]) {
+					const nxt = this.peek()!;
+					text += " " + nxt.text;
+					end = nxt.end;
+					this.i++;
+				}
+			}
+			const parsed = parseNatural(text, parseYmd(this.todayS));
+			if (!parsed.due || parsed.text.trim()) throw new QErr(t("query.err.date", text), first.pos, end);
+			const d = parsed.due;
+			if (kind === "date") return (x) => date(x) === d;
+			if (kind === "before") return (x) => !!date(x) && date(x)! < d;
+			return (x) => !!date(x) && date(x)! > d;
+		}
+
+		// p1..p4
+		const pm = /^p([1-4])$/.exec(w);
+		if (pm) {
+			this.i++;
+			const p = Number(pm[1]);
+			return (x) => x.priority === p;
+		}
+
+		// "7 days", "next 7 days", "proximos 7 dias"
+		const ws = this.words(this.i, 3).map((x) => norm(x.text));
+		let k = 0;
+		if (PREFIX.has(ws[k] ?? "")) k++;
+		if (/^\d+$/.test(ws[k] ?? "") && DAY_UNIT.has(ws[k + 1] ?? "")) {
+			const n = Number(ws[k]);
+			this.i += k + 2;
+			const today = this.todayS;
+			const last = addDays(today, n);
+			return (x) => !!date(x) && date(x)! >= today && date(x)! <= last;
+		}
+
+		// fixed keywords (longest phrase first)
+		for (const s of SIMPLE) {
+			if (s.words.length > ws.length) continue;
+			if (s.words.every((sw, idx) => ws[idx] === sw)) {
+				this.i += s.words.length;
+				if (s.done) this.includesDone = true;
+				return s.make(this.todayS);
+			}
+		}
+
+		throw new QErr(t("query.err.unknown", tok.text), tok.pos, tok.end);
+	}
+}
+
+/** Compile a query. `todayS` is the local `YYYY-MM-DD` used by the date terms. */
+export function compileFilter(query: string, todayS: string): Compiled {
+	try {
+		if (!query.trim()) return { ok: false, error: { message: t("query.err.empty"), pos: 0, end: 0 } };
+		const parser = new Parser(lex(query), todayS);
+		const test = parser.parse();
+		return { ok: true, test, includesDone: parser.includesDone };
+	} catch (e) {
+		if (e instanceof QErr) return { ok: false, error: { message: e.message, pos: e.pos, end: e.end } };
+		throw e;
+	}
+}

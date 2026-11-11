@@ -59,7 +59,6 @@ export class TaskIndex extends Events {
 		const s = this.getSettings();
 		if (!path.endsWith(".md")) return true;
 		if (path.startsWith(".obsidian/")) return true;
-		if (s.archiveFile && path === s.archiveFile) return true;
 		const ex = s.excludeFolders
 			.split(",")
 			.map((x) => x.trim().replace(/\/$/, ""))

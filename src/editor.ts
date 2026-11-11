@@ -1,5 +1,5 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, setLabelsInTitle, type LinePatch } from "./codec";
+import { blockEnd, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
@@ -153,8 +153,7 @@ export class TaskEditor {
 
 	setLabels(task: Task, labels: string[]): Promise<void> {
 		return this.mutate(task, (lines, i) => {
-			const p = parseLine(lines[i]);
-			if (p) lines[i] = patchLine(lines[i], { title: setLabelsInTitle(p.titleRaw, labels) });
+			lines[i] = patchLine(lines[i], { labels });
 		});
 	}
 
@@ -273,7 +272,11 @@ export class TaskEditor {
 		const existing = this.app.vault.getAbstractFileByPath(p);
 		if (existing instanceof TFile) return existing;
 		const dir = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
-		if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+		let acc = "";
+		for (const part of dir ? dir.split("/") : []) {
+			acc = acc ? `${acc}/${part}` : part;
+			if (!this.app.vault.getAbstractFileByPath(acc)) await this.app.vault.createFolder(acc);
+		}
 		return this.app.vault.create(p, "");
 	}
 

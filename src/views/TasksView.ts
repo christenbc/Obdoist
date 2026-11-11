@@ -1,11 +1,14 @@
-import { ItemView, Platform, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Platform, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate } from "../filters";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
-import { navKey, type NavTarget, type Task, type ViewState } from "../model";
+import { navKey, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
+import { compileFilter } from "../query";
+import { genId } from "../deps";
 import { DEFAULT_VIEW } from "../settings";
 import { renderBoard } from "./BoardView";
+import { FilterDialog } from "./FilterDialog";
 import { renderCalendar } from "./CalendarView";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
@@ -21,6 +24,7 @@ export function parseNav(key: string | undefined): NavTarget {
 	if (!key) return { type: "today" };
 	if (key.startsWith("project:")) return { type: "project", name: key.slice(8) };
 	if (key.startsWith("label:")) return { type: "label", name: key.slice(6) };
+	if (key.startsWith("custom:")) return { type: "custom", id: key.slice(7) };
 	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
 	if (key === "inbox" || key === "today" || key === "upcoming" || key === "filters" || key === "completed") return { type: key };
 	if (key === "search") return { type: "search", query: "" };
@@ -38,6 +42,7 @@ export class TasksView extends ItemView {
 	private backBtn?: HTMLButtonElement;
 	private fwdBtn?: HTMLButtonElement;
 	private projectsOpen = true;
+	private filtersOpen = true;
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
 
@@ -204,6 +209,22 @@ export class TasksView extends ItemView {
 		});
 	}
 
+	private customFilter(id: string): CustomFilter | undefined {
+		return this.plugin.settings.filters.find((f) => f.id === id);
+	}
+
+	private sortedFilters(): CustomFilter[] {
+		return [...this.plugin.settings.filters].sort((a, b) => a.name.localeCompare(b.name));
+	}
+
+	private customCount(f: CustomFilter): number {
+		const c = compileFilter(f.query, today());
+		if (!c.ok) return 0;
+		let n = 0;
+		for (const x of this.plugin.index.all) if ((c.includesDone || !x.done) && c.test(x)) n++;
+		return n;
+	}
+
 	private renderSidebar(): void {
 		const sb = this.sidebarEl;
 		sb.empty();
@@ -236,6 +257,25 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
+
+		const pinned = this.sortedFilters().filter((f) => f.sidebar);
+		if (pinned.length && idx.built) {
+			const fsec = sb.createDiv({ cls: "tdt-nav-section" });
+			const fhead = fsec.createDiv({ cls: "tdt-nav-section-head" });
+			fhead.createSpan({ text: t("filter.my") });
+			const fchev = fhead.createSpan({ cls: "tdt-chev" });
+			setIcon(fchev, this.filtersOpen ? "chevron-down" : "chevron-right");
+			const flist = fsec.createDiv({ cls: "tdt-nav" });
+			flist.toggleClass("is-collapsed", !this.filtersOpen);
+			this.registerDomEvent(fhead, "click", () => {
+				this.filtersOpen = !this.filtersOpen;
+				flist.toggleClass("is-collapsed", !this.filtersOpen);
+				setIcon(fchev, this.filtersOpen ? "chevron-down" : "chevron-right");
+			});
+			for (const f of pinned) {
+				this.navItem(flist, "filter", f.name, { type: "custom", id: f.id }, this.customCount(f), `tdt-fcolor-${f.color || "accent"}`);
+			}
+		}
 
 		const sec = sb.createDiv({ cls: "tdt-nav-section" });
 		const head2 = sec.createDiv({ cls: "tdt-nav-section-head" });
@@ -285,7 +325,13 @@ export class TasksView extends ItemView {
 		row.createDiv({ cls: "tdt-toprow-spacer" });
 
 		const n = this.nav;
-		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed") {
+		if (n.type === "custom" && this.customFilter(n.id)) {
+			const f = this.customFilter(n.id)!;
+			const edit = row.createEl("button", { cls: "clickable-icon tdt-filter-edit", attr: { "aria-label": t("filter.edit"), type: "button" } });
+			setIcon(edit, "pencil");
+			this.registerDomEvent(edit, "click", () => new FilterDialog(this.plugin, f).open());
+		}
+		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
 			btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
@@ -327,12 +373,14 @@ export class TasksView extends ItemView {
 				return t("filters.title");
 			case "completed":
 				return t("nav.completed");
+			case "custom":
+				return this.customFilter(n.id)?.name ?? t("filter.notfound");
 			case "project":
 				return n.name;
 			case "label":
 				return `#${n.name}`;
 			case "filter":
-				return t(n.id === "p1" ? "filters.p1" : n.id === "overdue" ? "filters.overdue" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
+				return t(/^p[1-4]$/.test(n.id) ? `filters.${n.id}` : n.id === "overdue" ? "filters.overdue" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
 			case "search":
 				return t("nav.search");
 		}
@@ -361,6 +409,15 @@ export class TasksView extends ItemView {
 		}
 		if (this.nav.type === "search") {
 			this.renderSearch(el);
+			return;
+		}
+		if (this.nav.type === "custom" && !this.customFilter(this.nav.id)) {
+			const box = el.createDiv({ cls: "tdt-empty" });
+			box.createEl("h3", { text: t("filter.notfound") });
+			const b = box.createEl("button", { cls: "tdt-link-btn", type: "button" });
+			setIcon(b.createSpan({ cls: "tdt-ico" }), "layout-grid");
+			b.createSpan({ text: t("nav.filters") });
+			this.registerDomEvent(b, "click", () => this.go({ type: "filters" }));
 			return;
 		}
 		this.renderTasks(el, this.nav);
@@ -448,7 +505,7 @@ export class TasksView extends ItemView {
 		const key = ["today", "inbox", "upcoming", "completed"].includes(nav.type) ? nav.type : "generic";
 		box.createEl("h3", { text: t(`empty.${key}.title`) });
 		box.createEl("p", { text: t(`empty.${key}.desc`) });
-		if (nav.type !== "filter" && nav.type !== "completed") {
+		if (nav.type !== "filter" && nav.type !== "completed" && nav.type !== "custom") {
 			const b = box.createEl("button", { cls: "tdt-add-task is-inline", type: "button" });
 			setIcon(b.createSpan({ cls: "tdt-add-ico" }), "plus");
 			b.createSpan({ text: t("addTask") });
@@ -474,8 +531,63 @@ export class TasksView extends ItemView {
 				if (e.key === "Enter") this.go(nav);
 			});
 		};
+		// --- my filters ---------------------------------------------------
+		const mine = wrap.createDiv({ cls: "tdt-filters-titlerow" });
+		mine.createSpan({ cls: "tdt-filters-title", text: t("filter.my") });
+		const addBtn = mine.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("filter.add"), type: "button" } });
+		setIcon(addBtn, "plus");
+		this.registerDomEvent(addBtn, "click", () => new FilterDialog(this.plugin).open());
+		const mylist = wrap.createDiv({ cls: "tdt-filters-list" });
+		const custom = this.sortedFilters();
+		if (!custom.length) mylist.createDiv({ cls: "tdt-muted", text: t("filter.empty") });
+		for (const cf of custom) {
+			const nav: NavTarget = { type: "custom", id: cf.id };
+			const r = mylist.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
+			setIcon(r.createSpan({ cls: `tdt-ico tdt-fcolor-${cf.color || "accent"}` }), "filter");
+			r.createSpan({ cls: "tdt-filters-label", text: cf.name });
+			r.createSpan({ cls: "tdt-nav-count", text: String(this.customCount(cf)) });
+			const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": "More", type: "button" } });
+			setIcon(more, "more-horizontal");
+			this.registerDomEvent(more, "click", (e) => {
+				e.stopPropagation();
+				const menu = new Menu();
+				menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, cf).open()));
+				menu.addItem((i) =>
+					i
+						.setTitle(t("filter.duplicate"))
+						.setIcon("copy")
+						.onClick(async () => {
+							this.plugin.settings.filters.push({ ...cf, id: genId(new Set(this.plugin.settings.filters.map((x) => x.id))), name: `${cf.name} ${t("filter.copy")}` });
+							await this.plugin.saveSettings();
+							this.render();
+						}),
+				);
+				menu.addSeparator();
+				menu.addItem((i) =>
+					i
+						.setTitle(t("filter.delete"))
+						.setIcon("trash-2")
+						.onClick(async () => {
+							if (!window.confirm(t("filter.delete.confirm"))) return;
+							const fl = this.plugin.settings.filters;
+							fl.splice(fl.findIndex((x) => x.id === cf.id), 1);
+							delete this.plugin.settings.views[`custom:${cf.id}`];
+							await this.plugin.saveSettings();
+							this.render();
+						}),
+				);
+				menu.showAtMouseEvent(e);
+			});
+			this.registerDomEvent(r, "click", () => this.go(nav));
+			this.registerDomEvent(r, "keydown", (e) => {
+				if (e.key === "Enter") this.go(nav);
+			});
+		}
+
 		const f = section(t("filters.builtin"));
-		row(f, "flame", t("filters.p1"), countOpen(idx.all, (x) => x.priority === 1), { type: "filter", id: "p1" }, "p1");
+		for (const p of [1, 2, 3, 4] as const) {
+			row(f, "flag", t(`filters.p${p}`), countOpen(idx.all, (x) => x.priority === p), { type: "filter", id: `p${p}` }, `p${p}`);
+		}
 		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.all, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
 		row(f, "lock", t("filters.blocked"), countOpen(idx.all, (x) => x.isBlocked), { type: "filter", id: "blocked" });
 		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.all, (x) => !taskDate(x)), { type: "filter", id: "nodate" });

@@ -69,6 +69,17 @@ export interface Task {
 	missingDeps: string[];
 }
 
+/** A user-defined filter: a name plus a query (see query.ts). */
+export interface CustomFilter {
+	id: string;
+	name: string;
+	query: string;
+	/** "" = vault accent, or p1 | p2 | p3 | gray */
+	color?: string;
+	/** also list it in the sidebar */
+	sidebar: boolean;
+}
+
 export type ViewMode = "list" | "board" | "calendar";
 export type CalRange = "month" | "week" | "3days" | "day";
 export type GroupBy = "none" | "date" | "project" | "priority" | "label";
@@ -94,7 +105,8 @@ export type NavTarget =
 	| { type: "completed" }
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }
-	| { type: "filter"; id: "p1" | "overdue" | "blocked" | "nodate" }
+	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "blocked" | "nodate" }
+	| { type: "custom"; id: string }
 	| { type: "search"; query: string };
 
 export function navKey(n: NavTarget): string {
@@ -104,6 +116,8 @@ export function navKey(n: NavTarget): string {
 			return `${n.type}:${n.name}`;
 		case "filter":
 			return `filter:${n.id}`;
+		case "custom":
+			return `custom:${n.id}`;
 		case "search":
 			return "search";
 		default:

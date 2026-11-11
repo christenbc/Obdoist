@@ -1,5 +1,6 @@
 import { formatDateLabel } from "./dates";
 import { locale, t } from "./i18n";
+import { compileFilter } from "./query";
 import type { NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
 
@@ -78,7 +79,10 @@ export function selectTasks(
 				if (isDone(x)) return false;
 				switch (nav.id) {
 					case "p1":
-						return x.priority === 1;
+					case "p2":
+					case "p3":
+					case "p4":
+						return x.priority === Number(nav.id.slice(1));
 					case "overdue":
 						return !!taskDate(x) && taskDate(x)! < todayS;
 					case "blocked":
@@ -88,6 +92,12 @@ export function selectTasks(
 				}
 			});
 			break;
+		case "custom": {
+			const f = settings.filters.find((x) => x.id === nav.id);
+			const c = f ? compileFilter(f.query, todayS) : null;
+			list = c && c.ok ? all.filter((x) => (c.includesDone || !isDone(x)) && c.test(x)) : [];
+			break;
+		}
 		case "search": {
 			const q = nav.query.trim().toLowerCase();
 			list = q

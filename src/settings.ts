@@ -1,11 +1,10 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type ObdoistPlugin from "./main";
-import type { ViewState } from "./model";
+import type { CustomFilter, ViewState } from "./model";
 import { t } from "./i18n";
 
 export interface Settings {
 	inboxFile: string;
-	archiveFile: string;
 	projectsFolder: string;
 	inboxScope: "all" | "file";
 	language: "auto" | "es" | "en";
@@ -14,12 +13,12 @@ export interface Settings {
 	lastNav: string;
 	sidebarCollapsed: boolean;
 	views: Record<string, ViewState>;
+	filters: CustomFilter[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-	inboxFile: "tasks/active.md",
-	archiveFile: "tasks/archive.md",
-	projectsFolder: "projects",
+	inboxFile: "Obdoist/inbox.md",
+	projectsFolder: "Obdoist/projects",
 	inboxScope: "all",
 	language: "auto",
 	weekStart: 1,
@@ -27,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	lastNav: "today",
 	sidebarCollapsed: false,
 	views: {},
+	filters: [],
 };
 
 export const DEFAULT_VIEW: ViewState = {
@@ -73,10 +73,6 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			.setName(t("set.projects"))
 			.setDesc(t("set.projects.desc"))
 			.addText((x) => x.setValue(s.projectsFolder).onChange(async (v) => { s.projectsFolder = v.trim().replace(/\/$/, ""); await save(true); }));
-		new Setting(el)
-			.setName(t("set.archive"))
-			.setDesc(t("set.archive.desc"))
-			.addText((x) => x.setValue(s.archiveFile).onChange(async (v) => { s.archiveFile = v.trim(); await save(true); }));
 		new Setting(el)
 			.setName(t("set.exclude"))
 			.setDesc(t("set.exclude.desc"))

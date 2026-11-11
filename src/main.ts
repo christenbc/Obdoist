@@ -16,6 +16,10 @@ export default class ObdoistPlugin extends Plugin {
 		// lazily the first time a view is opened.
 		const saved = (await this.loadData()) as Partial<Settings> | null;
 		this.settings = { ...DEFAULT_SETTINGS, ...(saved ?? {}), views: { ...(saved?.views ?? {}) } };
+		delete (this.settings as unknown as Record<string, unknown>).archiveFile; // removed setting
+		this.settings.filters = (Array.isArray(saved?.filters) ? saved.filters : []).filter(
+			(f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.query === "string",
+		);
 		setLanguage(this.settings.language);
 
 		this.index = new TaskIndex(this.app, () => this.settings);

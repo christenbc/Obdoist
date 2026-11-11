@@ -5,7 +5,9 @@ import { parseFileSections, parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
 import { BlockedError, CycleError, NestError, TaskEditor } from "../src/editor";
 import { today, addDays } from "../src/dates";
-import { DEFAULT_SETTINGS } from "../src/settings";
+import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
+
+const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects" };
 
 class MemVault {
 	files = new Map<string, string>();
@@ -372,5 +374,13 @@ describe("nesting by drag and drop", () => {
 		await ctx.ed.unnestTask(ctx.find("mover child"));
 		expect(a()).toBe(["- [ ] parent", "\t- > pdesc", "- [ ] mover", "\t- > mdesc", "- [ ] mover child", "- [ ] last"].join("\n"));
 		expect(ctx.find("mover child").parent).toBeUndefined();
+	});
+});
+
+describe("defaults", () => {
+	it("keep inbox and projects under the Obdoist folder", () => {
+		expect(DEFAULTS.inboxFile).toBe("Obdoist/inbox.md");
+		expect(DEFAULTS.projectsFolder).toBe("Obdoist/projects");
+		expect("archiveFile" in DEFAULTS).toBe(false);
 	});
 });

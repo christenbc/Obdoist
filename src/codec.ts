@@ -129,7 +129,7 @@ export function parseLine(line: string): ParsedLine | null {
 		recurrence: g(RE.recurrence)?.trim(),
 		id: g(RE.id),
 		blockedBy: blocked ? blocked.split(",").filter(Boolean) : [],
-		labels: extractLabels(titleRaw),
+		labels: extractLabels(body),
 	};
 }
 
@@ -154,6 +154,8 @@ export interface LinePatch {
 	id?: string | null;
 	blockedBy?: string[] | null;
 	created?: string | null;
+	/** replace every #tag of the line (wherever it sits) by these */
+	labels?: string[];
 }
 
 function removeToken(body: string, re: RegExp): string {
@@ -178,6 +180,14 @@ export function patchLine(line: string, patch: LinePatch): string {
 
 	if (patch.status !== undefined) newStatus = patch.status;
 
+	if (patch.labels !== undefined) {
+		body = stripLabels(body);
+		const idx = body.search(MARKER_RE);
+		const head = (idx === -1 ? body : body.slice(0, idx)).trim();
+		const tail = idx === -1 ? "" : body.slice(idx);
+		const newHead = [head, ...patch.labels.map((l) => `#${l.replace(/^#/, "")}`)].filter(Boolean).join(" ");
+		body = tail ? `${newHead} ${tail}`.trim() : newHead;
+	}
 	if (patch.title !== undefined) {
 		const idx = body.search(MARKER_RE);
 		const tail = idx === -1 ? "" : body.slice(idx);
