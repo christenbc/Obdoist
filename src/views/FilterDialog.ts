@@ -9,20 +9,22 @@ import { compileFilter } from "../query";
 export const FILTER_COLORS = ["", "p1", "p2", "p3", "gray"] as const;
 
 /** Terms offered as one-click chips (inserted at the caret). */
-const CHIPS: { text: string; label?: string; op?: boolean }[] = [
-	{ text: "hoy" },
-	{ text: "mañana" },
-	{ text: "vencidas" },
-	{ text: "7 días" },
-	{ text: "sin fecha" },
+const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
+	{ text: "today", label: () => t("chip.today") },
+	{ text: "tomorrow", label: () => t("chip.tomorrow") },
+	{ text: "overdue", label: () => t("chip.overdue") },
+	{ text: "7 days", label: () => t("chip.days") },
+	{ text: "no date", label: () => t("chip.nodate") },
+	{ text: "with deadline", label: () => t("chip.deadline") },
+	{ text: "overdue deadline", label: () => t("chip.overdueDeadline") },
 	{ text: "p1" },
 	{ text: "p2" },
-	{ text: "#", label: "#etiqueta" },
-	{ text: "/", label: "/proyecto" },
-	{ text: "bloqueadas" },
-	{ text: "repetitivas" },
-	{ text: "con hora" },
-	{ text: "completadas" },
+	{ text: "#", label: () => t("chip.label") },
+	{ text: "/", label: () => t("chip.project") },
+	{ text: "blocked", label: () => t("chip.blocked") },
+	{ text: "recurring", label: () => t("chip.recurring") },
+	{ text: "time", label: () => t("chip.time") },
+	{ text: "completed", label: () => t("chip.completed") },
 	{ text: "&", op: true },
 	{ text: "|", op: true },
 	{ text: "!", op: true },
@@ -64,13 +66,13 @@ export class FilterDialog extends Modal {
 
 		const chips = el.createDiv({ cls: "tdt-query-chips" });
 		for (const c of CHIPS) {
-			const b = chips.createEl("button", { cls: `tdt-query-chip${c.op ? " is-op" : ""}`, text: c.label ?? c.text, type: "button" });
+			const b = chips.createEl("button", { cls: `tdt-query-chip${c.op ? " is-op" : ""}`, text: c.label ? c.label() : c.text, type: "button" });
 			b.addEventListener("click", () => this.insert(c.text, !!c.op));
 		}
 
 		const help = el.createEl("details", { cls: "tdt-query-help" });
 		help.createEl("summary", { text: t("filter.syntax") });
-		for (const k of ["dates", "prio", "names", "state", "text", "ops", "examples"]) help.createEl("p", { text: t(`filter.help.${k}`) });
+		for (const k of ["dates", "deadline", "prio", "names", "state", "text", "ops", "examples"]) help.createEl("p", { text: t(`filter.help.${k}`) });
 
 		const f3 = el.createDiv({ cls: "tdt-field" });
 		f3.createEl("label", { text: t("filter.color") });

@@ -60,6 +60,8 @@ export interface NewTask {
 	/** raw title (tags allowed) */
 	title: string;
 	due?: string;
+	/** deadline, written as 📅 (the task's date `due` is written as ⏳) */
+	deadline?: string;
 	time?: string;
 	priority?: Priority;
 	recurrence?: string;
@@ -172,7 +174,7 @@ export class TaskEditor {
 			lines[i] = patchLine(original, { status: "x", doneDate: todayS });
 			if (!p.recurrence) return;
 
-			const base = p.due ?? p.scheduled ?? p.start;
+			const base = p.scheduled ?? p.due ?? p.start;
 			const next = nextOccurrence(p.recurrence, base, todayS);
 			if (!next) return;
 			const patch: LinePatch = { status: " ", doneDate: null, id: null };
@@ -330,7 +332,8 @@ export class TaskEditor {
 		let line = `${indent}- [ ] ${n.title.trim()}`;
 		line = patchLine(line, {
 			time: n.time ?? undefined,
-			due: n.due ?? undefined,
+			scheduled: n.due ?? undefined, // NewTask.due is the task's date: written as ⏳
+			due: n.deadline ?? undefined,
 			recurrence: n.recurrence ?? undefined,
 			priority: n.priority && n.priority < 4 ? n.priority : undefined,
 			created: today(),

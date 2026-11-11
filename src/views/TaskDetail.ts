@@ -5,6 +5,7 @@ import { renderInline, titleNoteLink } from "../inline";
 import type ObdoistPlugin from "../main";
 import type { LinePatch } from "../codec";
 import type { ChildLine, Priority, Task } from "../model";
+import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
 
@@ -38,6 +39,7 @@ function formatTs(ts: string | undefined): string {
 interface Draft {
 	title: string;
 	date: string;
+	deadline: string;
 	time: string;
 	priority: Priority;
 	project: string;
@@ -46,12 +48,13 @@ interface Draft {
 	description: string;
 }
 
-const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "time", "priority", "project", "recurrence", "labels", "description"];
+const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "deadline", "time", "priority", "project", "recurrence", "labels", "description"];
 
 function snapshot(task: Task): Draft {
 	return {
 		title: task.title,
-		date: task.due ?? task.scheduled ?? "",
+		date: taskDate(task) ?? "",
+		deadline: taskDeadline(task) ?? "",
 		time: task.time ?? "",
 		priority: task.priority,
 		project: task.project ?? "",
@@ -181,10 +184,7 @@ export class TaskDetailModal extends Modal {
 		if (d.title !== b.title) patch.title = d.title.trim();
 		// the title field holds the text without #tags: re-attach the tags whenever it changes
 		if (labelsChanged || d.title !== b.title) patch.labels = parseLabels(d.labels);
-		if (d.date !== b.date) {
-			patch.due = d.date || null;
-			if (!d.date) patch.scheduled = null;
-		}
+		Object.assign(patch, detailDatePatch(this.task, d, b));
 		if (d.time !== b.time) patch.time = d.time || null;
 		if (d.priority !== b.priority) patch.priority = d.priority;
 		if (d.recurrence.trim() !== b.recurrence) patch.recurrence = d.recurrence.trim() || null;
@@ -260,6 +260,11 @@ export class TaskDetailModal extends Modal {
 		const date = field(t("task.date")).createEl("input", { type: "date", value: d.date });
 		date.addEventListener("input", () => {
 			d.date = date.value;
+			this.updateButtons();
+		});
+		const deadline = field(t("task.deadline")).createEl("input", { type: "date", value: d.deadline });
+		deadline.addEventListener("input", () => {
+			d.deadline = deadline.value;
 			this.updateButtons();
 		});
 		const time = field(t("task.time")).createEl("input", { type: "time", value: d.time });

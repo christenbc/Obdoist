@@ -3,6 +3,7 @@ import { formatDateLabel, addDays, diffDays } from "../dates";
 import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
+import { datePatch, taskDate, taskDeadline } from "../taskdates";
 import type { NavTarget, Section, Task, ViewState } from "../model";
 import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
@@ -58,14 +59,12 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	const menu = new Menu();
 	menu.addItem((i) => i.setTitle(t("task.edit")).setIcon("pencil").onClick(() => ctx.openDetail(task)));
 	menu.addSeparator();
-	const setDue = (date: string | null) => void ed.run(() => ed.update(task, { due: date }));
+	const setDue = (date: string | null) => void ed.run(() => ed.update(task, datePatch(task, date)));
 	menu.addItem((i) => i.setTitle(t("today")).setIcon("calendar").onClick(() => setDue(ctx.todayS)));
 	menu.addItem((i) => i.setTitle(t("tomorrow")).setIcon("sunrise").onClick(() => setDue(addDays(ctx.todayS, 1))));
 	menu.addItem((i) => i.setTitle("+7").setIcon("calendar-plus").onClick(() => setDue(addDays(ctx.todayS, 7))));
-	if (task.due || task.scheduled)
-		menu.addItem((i) =>
-			i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => void ed.run(() => ed.update(task, { due: null, scheduled: null }))),
-		);
+	if (taskDate(task))
+		menu.addItem((i) => i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => setDue(null)));
 	menu.addSeparator();
 	for (const p of [1, 2, 3, 4] as const) {
 		menu.addItem((i) =>
@@ -157,15 +156,22 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 			ctx.openDetail(parent);
 		});
 	}
-	const date = task.due ?? task.scheduled;
+	const date = taskDate(task);
 	if (date) {
 		const chip = meta.createSpan({ cls: `tdt-chip tdt-date ${task.done ? "" : dateClass(date, ctx.todayS)}` });
-		setIcon(chip.createSpan({ cls: "tdt-ico" }), task.due ? "calendar" : "hourglass");
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "calendar");
 		chip.createSpan({ text: dateLabel(date, ctx.todayS) + (task.time ? ` ${task.time}` : "") });
 	} else if (task.time) {
 		const chip = meta.createSpan({ cls: "tdt-chip" });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "clock");
 		chip.createSpan({ text: task.time });
+	}
+	const deadline = taskDeadline(task);
+	if (deadline) {
+		const late = !task.done && deadline < ctx.todayS;
+		const chip = meta.createSpan({ cls: `tdt-chip tdt-deadline${late ? " is-overdue" : ""}`, attr: { "aria-label": `${t("task.deadline")}: ${deadline}` } });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "target");
+		chip.createSpan({ text: dateLabel(deadline, ctx.todayS) });
 	}
 	if (task.recurrence) {
 		const chip = meta.createSpan({ cls: "tdt-chip tdt-ico-only", attr: { "aria-label": task.recurrence } });

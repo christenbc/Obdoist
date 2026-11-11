@@ -25,7 +25,8 @@ export const unmarkRecentlyDone = (x: Task) => void recentDone.delete(rkey(x));
 export const clearRecentlyDone = () => recentDone.clear();
 const isDone = (x: Task) => x.done && !recentDone.has(rkey(x));
 
-export const taskDate = (task: Task): string | undefined => task.due ?? task.scheduled;
+import { taskDate, taskDeadline } from "./taskdates";
+export { taskDate };
 
 const isTop = (task: Task) => !task.parent;
 
@@ -85,6 +86,8 @@ export function selectTasks(
 						return x.priority === Number(nav.id.slice(1));
 					case "overdue":
 						return !!taskDate(x) && taskDate(x)! < todayS;
+					case "deadline":
+						return !!taskDeadline(x);
 					case "blocked":
 						return x.isBlocked;
 					case "nodate":

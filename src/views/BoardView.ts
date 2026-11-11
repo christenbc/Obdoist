@@ -2,6 +2,7 @@ import { setIcon } from "obsidian";
 import type { Group } from "../filters";
 import { t } from "../i18n";
 import type { Priority, Task } from "../model";
+import { datePatch } from "../taskdates";
 import { renderRow, type UICtx } from "./TaskRow";
 
 /** Kanban-style columns; cards can be dragged between columns (mouse only). */
@@ -54,7 +55,7 @@ export function renderBoard(
 			switch (groupBy) {
 				case "date":
 					if (g.overdue) return;
-					void ed.run(() => ed.update(task, { due: g.date ?? null, ...(g.date ? {} : { scheduled: null }) }));
+					void ed.run(() => ed.update(task, datePatch(task, g.date ?? null)));
 					break;
 				case "priority":
 					void ed.run(() => ed.update(task, { priority: Number(g.id.slice(1)) as Priority }));

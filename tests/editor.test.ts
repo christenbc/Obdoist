@@ -193,12 +193,13 @@ describe("TaskEditor against an in-memory vault", () => {
 		await ctx.ed.addTask({ title: "buy milk #lidl", due: "2026-02-03", time: "10:30", priority: 2, description: "2 liters" });
 		const inbox = ctx.vault.files.get("tasks/active.md")!.split("\n");
 		expect(inbox[0]).toBe("- [ ] inbox one");
-		for (const part of ["buy milk #lidl", "⏰ 10:30", "⏫", "📅 2026-02-03", "➕ "]) expect(inbox[1]).toContain(part);
+		for (const part of ["buy milk #lidl", "⏰ 10:30", "⏫", "⏳ 2026-02-03", "➕ "]) expect(inbox[1]).toContain(part);
+		expect(inbox[1]).not.toContain("📅"); // a new task's date is ⏳; 📅 is reserved for deadlines
 		// the non-Tasks ⏰ sits right after the title, so the Tasks plugin can still read the fields after it
 		expect(inbox[1].startsWith("- [ ] buy milk #lidl ⏰ 10:30")).toBe(true);
 		expect(inbox[2]).toBe("\t- > 2 liters");
 		const bought = ctx.find("buy milk");
-		expect(bought).toMatchObject({ priority: 2, due: "2026-02-03", time: "10:30", labels: ["lidl"] });
+		expect(bought).toMatchObject({ priority: 2, scheduled: "2026-02-03", time: "10:30", labels: ["lidl"] });
 		expect(bought.description).toEqual(["2 liters"]);
 		await ctx.ed.addTask({ title: "p task", project: "p" });
 		expect(ctx.vault.files.get("projects/p.md")).toMatch(/# Tasks\n- \[ \] in project\n- \[ \] p task ➕ /);
@@ -415,5 +416,27 @@ describe("saveDetails (detail dialog Save)", () => {
 		await ctx.ed.saveDetails(ctx.find("solo"), { project: null });
 		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] first\n- [ ] solo\n");
 		expect(ctx.vault.files.get("projects/s.md")).toBe("# Tasks");
+	});
+});
+
+describe("new tasks with a date and a deadline", () => {
+	it("writes the date as ⏳ and the deadline as 📅", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		await ctx.ed.addTask({ title: "Ship it", due: "2026-11-20", deadline: "2026-11-25", priority: 1 });
+		const line = ctx.vault.files.get("tasks/active.md")!.split("\n")[0];
+		expect(line).toContain("⏳ 2026-11-20");
+		expect(line).toContain("📅 2026-11-25");
+		expect(ctx.find("Ship it")).toMatchObject({ scheduled: "2026-11-20", due: "2026-11-25" });
+		await ctx.ed.addTask({ title: "No deadline", due: "2026-11-20" });
+		expect(ctx.find("No deadline").due).toBeUndefined();
+	});
+});
+
+describe("recurring tasks follow the ⏳ date", () => {
+	it("shifts ⏳ and keeps the 📅 deadline distance", async () => {
+		const ctx = setup({ "a.md": "- [ ] weekly 🔁 every week ⏳ 2026-11-09 📅 2026-11-12" });
+		await ctx.ed.toggle(ctx.find("weekly"));
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[1]).toBe("- [ ] weekly 🔁 every week ⏳ 2026-11-16 📅 2026-11-19");
 	});
 });

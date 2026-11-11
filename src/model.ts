@@ -105,7 +105,7 @@ export type NavTarget =
 	| { type: "completed" }
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }
-	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "blocked" | "nodate" }
+	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "deadline" | "blocked" | "nodate" }
 	| { type: "custom"; id: string }
 	| { type: "search"; query: string };
 

@@ -21,7 +21,7 @@ describe("custom filters", () => {
 	const settings = {
 		...DEFAULT_SETTINGS,
 		filters: [
-			{ id: "f1", name: "Urgent", query: "p1 & (hoy | vencidas)", sidebar: false },
+			{ id: "f1", name: "Urgent", query: "p1 & (today | overdue)", sidebar: false },
 			{ id: "f2", name: "Broken", query: "p1 &", sidebar: false },
 		],
 	};
@@ -32,6 +32,14 @@ describe("custom filters", () => {
 	it("an invalid or missing filter selects nothing", () => {
 		expect(selectTasks({ type: "custom", id: "f2" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
 		expect(selectTasks({ type: "custom", id: "nope" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
+	});
+});
+
+describe("deadline filter", () => {
+	it("selects open tasks that have both a date and a deadline", () => {
+		const t = parseFileTasks("p.md", ["- [ ] a ⏳ 2026-11-11 📅 2026-11-15", "- [ ] b 📅 2026-11-15", "- [ ] c ⏳ 2026-11-11", "- [x] d ⏳ 2026-11-11 📅 2026-11-12 ✅ 2026-11-11"].join("\n"));
+		const r = selectTasks({ type: "filter", id: "deadline" }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title);
+		expect(r).toEqual(["a"]);
 	});
 });
 

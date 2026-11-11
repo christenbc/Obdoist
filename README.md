@@ -19,7 +19,9 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 
 | Token | Meaning | Defined by |
 | --- | --- | --- |
-| `📅` `⏳` `🛫` `✅` `❌` `➕` | due, scheduled, start, done, cancelled, created date | Tasks |
+| `⏳` | **date**: when you plan to do the task (what Today, Upcoming and the calendar use) | Tasks (scheduled) |
+| `📅` | **deadline**: the date it must be done by, shown as a separate chip | Tasks (due) |
+| `🛫` `✅` `❌` `➕` | start, done, cancelled, created date | Tasks |
 | `🔺` `⏫` `🔼` `🔽` `⏬` | priority (P1, P2, P3, none, none) | Tasks |
 | `🔁` | recurrence (`every day`, `every 2 weeks`, `every monday`…) | Tasks |
 | `🆔` `⛔` | task id, blocked by | Tasks |
@@ -29,6 +31,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `- > text` | description, as an indented child line | Abyss Tasks |
 | `- 2026-11-11T10:00:00+01:00: text` | comment, as an indented child line | Abyss Tasks |
 
+Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
+
 `⏰` and `⏱️` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
 
 ## Archiving projects
@@ -37,20 +41,21 @@ A project is a note in the projects folder. Set `status: done` or `status: archi
 
 ## Custom filters
 
-Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. Spanish and English keywords are both accepted.
+Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
 
 | Kind | Terms |
 | --- | --- |
-| Dates | `today`/`hoy`, `tomorrow`/`mañana`, `overdue`/`vencidas`, `no date`/`sin fecha`, `7 days`/`7 días`, `date:`, `before:`, `after:` (ISO or natural language) |
+| Date (`⏳`) | `today`, `tomorrow`, `overdue`, `no date`, `7 days` (or `next 7 days`), `date:`, `before:`, `after:` (ISO or natural language) |
+| Deadline (`📅`) | `deadline` (or `with deadline`), `no deadline`, `overdue deadline`, `deadline:`, `deadline-before:`, `deadline-after:` |
 | Priority | `p1` … `p4` |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox` |
-| State | `blocked`, `recurring`, `subtask`, `time`, `description`, `completed` |
+| State | `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed` |
 | Text | `"a phrase"`, `search: word` |
-| Operators | `&` (and), `\|` (or), `!` (not), parentheses |
+| Operators | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses |
 
-Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `7 days & p1 | p2` (AND binds tighter than OR).
+Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `deadline & overdue deadline` · `7 days & p1 | p2` (AND binds tighter than OR).
 
-Filters only return open tasks unless the query contains `completed`. They are stored in the plugin's `data.json`.
+Filters only return open tasks unless the query contains `completed`. They are stored in the plugin's `data.json`. Filters saved with the earlier Spanish keywords are upgraded automatically.
 
 ## Disclaimer
 

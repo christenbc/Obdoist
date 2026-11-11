@@ -2,6 +2,7 @@ import { Plugin, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
 import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
+import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { DEFAULT_SETTINGS, ObdoistSettingTab, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
@@ -20,6 +21,16 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.filters = (Array.isArray(saved?.filters) ? saved.filters : []).filter(
 			(f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.query === "string",
 		);
+		// queries are English-only now: upgrade any saved with the old Spanish keywords
+		let upgraded = false;
+		for (const f of this.settings.filters) {
+			const q = translateLegacyQuery(f.query);
+			if (q !== f.query) {
+				f.query = q;
+				upgraded = true;
+			}
+		}
+		if (upgraded) void this.saveSettings();
 		setLanguage(this.settings.language);
 
 		this.index = new TaskIndex(this.app, () => this.settings);

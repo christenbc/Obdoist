@@ -1,6 +1,7 @@
 import { ItemView, Menu, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate } from "../filters";
+import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { navKey, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
@@ -409,7 +410,7 @@ export class TasksView extends ItemView {
 			case "label":
 				return `#${n.name}`;
 			case "filter":
-				return t(/^p[1-4]$/.test(n.id) ? `filters.${n.id}` : n.id === "overdue" ? "filters.overdue" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
+				return t(/^p[1-4]$/.test(n.id) ? `filters.${n.id}` : n.id === "overdue" ? "filters.overdue" : n.id === "deadline" ? "filters.deadline" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
 			case "search":
 				return t("nav.search");
 		}
@@ -649,6 +650,7 @@ export class TasksView extends ItemView {
 			row(f, "flag", t(`filters.p${p}`), countOpen(idx.activeTasks, (x) => x.priority === p), { type: "filter", id: `p${p}` }, `p${p}`);
 		}
 		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
+		row(f, "target", t("filters.deadline"), countOpen(idx.activeTasks, (x) => !!taskDeadline(x)), { type: "filter", id: "deadline" });
 		row(f, "lock", t("filters.blocked"), countOpen(idx.activeTasks, (x) => x.isBlocked), { type: "filter", id: "blocked" });
 		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.activeTasks, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
 		const labels = [...idx.labelCounts().entries()].sort((a, b) => a[0].localeCompare(b[0]));

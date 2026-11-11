@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { compileFilter } from "../src/query";
 import { linkDependencies } from "../src/deps";
+import { compileFilter, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -24,6 +24,7 @@ const tasks = (() => {
 				"- [ ] parent",
 				"\t- [ ] child",
 				"- [x] finished ✅ 2026-11-10 #trabajo",
+				"- [ ] scheduled with deadline ⏳ 2026-12-30 📅 2027-01-10",
 			].join("\n"),
 		),
 		...parseFileTasks("projects/Lanzamiento web.md", "- [ ] ship it 🔺 📅 2026-11-13", {
@@ -47,21 +48,37 @@ const err = (q: string) => {
 
 describe("query terms", () => {
 	it("dates", () => {
-		expect(run("hoy")).toEqual(["urgent today", "meeting", "habit"]);
-		expect(run("today")).toEqual(run("hoy"));
-		expect(run("mañana")).toEqual(["tomorrow thing"]);
-		expect(run("vencidas")).toEqual(["overdue p2"]);
-		expect(run("overdue")).toEqual(run("vencidas"));
-		expect(run("sin fecha")).toContain("someday");
-		expect(run("no date")).toEqual(run("sin fecha"));
-		expect(run("7 días")).toEqual(["urgent today", "tomorrow thing", "in five days", "meeting", "habit", "ship it"]);
+		expect(run("today")).toEqual(["urgent today", "meeting", "habit"]);
+		expect(run("tomorrow")).toEqual(["tomorrow thing"]);
+		expect(run("overdue")).toEqual(["overdue p2"]);
+		expect(run("no date")).toContain("someday");
+		expect(run("nodate")).toEqual(run("no date"));
+		expect(run("7 days")).toEqual(["urgent today", "tomorrow thing", "in five days", "meeting", "habit", "ship it"]);
 		expect(run("next 3 days")).toEqual(["urgent today", "tomorrow thing", "meeting", "habit", "ship it"]);
 		expect(run("date: 2026-11-16")).toEqual(["in five days"]);
 		expect(run("before: 2026-11-11")).toEqual(["overdue p2"]);
-		expect(run("after: viernes")).toContain("in five days");
-		expect(run("after: viernes")).not.toContain("tomorrow thing");
-		expect(run("before: 15 dic")).toContain("in five days");
-		expect(run("before: 15 dic")).not.toContain("far away");
+		expect(run("after: friday")).toContain("in five days");
+		expect(run("after: friday")).not.toContain("tomorrow thing");
+		expect(run("before: 15 dec")).toContain("in five days");
+		expect(run("before: 15 dec")).not.toContain("far away");
+	});
+
+	it("dates use ⏳ first; 📅 is a deadline when both exist", () => {
+		expect(run("date: 2026-12-30")).toEqual(["scheduled with deadline"]);
+		expect(run("date: 2027-01-10")).toEqual([]); // the deadline is not the date
+		expect(run("after: 2026-12-01")).toContain("scheduled with deadline");
+		expect(run("deadline")).toEqual(["scheduled with deadline"]);
+		expect(run("with deadline")).toEqual(["scheduled with deadline"]);
+		expect(run("no deadline")).not.toContain("scheduled with deadline");
+		expect(run("deadline: 2027-01-10")).toEqual(["scheduled with deadline"]);
+		expect(run("deadline-before: 2027-02-01")).toEqual(["scheduled with deadline"]);
+		expect(run("deadline-after: 2027-01-10")).toEqual([]);
+		expect(run("deadline-after: 2026-12-31")).toEqual(["scheduled with deadline"]);
+		expect(run("deadline overdue")).toEqual([]); // its deadline is in the future
+		expect(run("overdue deadline")).toEqual([]);
+		// a task with only 📅 keeps using it as its date, and is not a "deadline" task
+		expect(run("today")).toContain("urgent today");
+		expect(run("deadline")).not.toContain("urgent today");
 	});
 
 	it("priority, labels, projects", () => {
@@ -76,37 +93,81 @@ describe("query terms", () => {
 	});
 
 	it("states and text", () => {
-		expect(run("bloqueadas")).toEqual(["waiting"]);
 		expect(run("blocked")).toEqual(["waiting"]);
-		expect(run("repetitivas")).toEqual(["habit"]);
-		expect(run("subtareas")).toEqual(["child"]);
-		expect(run("con hora")).toEqual(["meeting"]);
-		expect(run("con descripción")).toEqual(["with desc"]);
+		expect(run("recurring")).toEqual(["habit"]);
+		expect(run("subtask")).toEqual(["child"]);
+		expect(run("subtasks")).toEqual(["child"]);
+		expect(run("time")).toEqual(["meeting"]);
+		expect(run("description")).toEqual(["with desc"]);
 		expect(run("search: secret")).toEqual(["with desc"]);
 		expect(run('"five days"')).toEqual(["in five days"]);
 	});
 
 	it("completed tasks are excluded unless the query asks for them", () => {
 		expect(run("#trabajo")).not.toContain("finished");
-		expect(run("completadas")).toEqual(["finished"]);
+		expect(run("completed")).toEqual(["finished"]);
 		expect(run("completed & #trabajo")).toEqual(["finished"]);
-		expect(compileFilter("completadas", TODAY)).toMatchObject({ ok: true, includesDone: true });
-		expect(compileFilter("hoy", TODAY)).toMatchObject({ ok: true, includesDone: false });
+		expect(compileFilter("completed", TODAY)).toMatchObject({ ok: true, includesDone: true });
+		expect(compileFilter("today", TODAY)).toMatchObject({ ok: true, includesDone: false });
 	});
 });
 
 describe("query operators", () => {
 	it("AND, OR, NOT, parentheses and precedence", () => {
-		expect(run("p1 & hoy")).toEqual(["urgent today"]);
-		expect(run("p1 y hoy")).toEqual(["urgent today"]);
+		expect(run("p1 & today")).toEqual(["urgent today"]);
+		expect(run("p1 and today")).toEqual(["urgent today"]);
 		expect(run("p1 | p2")).toEqual(["urgent today", "overdue p2", "ship it"]);
-		expect(run("p1 o p2")).toEqual(run("p1 | p2"));
-		expect(run("hoy & !p1")).toEqual(["meeting", "habit"]);
-		expect(run("hoy & not p1")).toEqual(run("hoy & !p1"));
-		// AND binds tighter than OR:  vencidas | (p1 & hoy)
-		expect(run("vencidas | p1 & hoy")).toEqual(["urgent today", "overdue p2"]);
-		expect(run("(vencidas | p1) & #hogar")).toEqual(["overdue p2"]);
+		expect(run("p1 or p2")).toEqual(run("p1 | p2"));
+		expect(run("today & !p1")).toEqual(["meeting", "habit"]);
+		expect(run("today & not p1")).toEqual(run("today & !p1"));
+		// AND binds tighter than OR:  overdue | (p1 & today)
+		expect(run("overdue | p1 & today")).toEqual(["urgent today", "overdue p2"]);
+		expect(run("(overdue | p1) & #hogar")).toEqual(["overdue p2"]);
 		expect(run("!(p1 | p2) & #trabajo")).toEqual(["in five days"]);
+	});
+});
+
+describe("keywords are English only", () => {
+	it("rejects the old Spanish keywords", () => {
+		for (const q of ["hoy", "mañana", "vencidas", "sin fecha", "bloqueadas", "completadas", "con límite", "p1 y hoy", "p1 o p2", "fecha: 2026-11-11", "7 días"]) {
+			expect(compileFilter(q, TODAY).ok, q).toBe(false);
+		}
+	});
+});
+
+describe("legacy Spanish queries are upgraded", () => {
+	it("translates keywords, operators and keyed terms", () => {
+		const cases: [string, string][] = [
+			["hoy", "today"],
+			["p1 y (hoy o vencidas)", "p1 & (today | overdue)"],
+			["sin fecha", "no date"],
+			["mañana & !bloqueadas", "tomorrow & !blocked"],
+			["con hora | con descripción", "time | description"],
+			["repetitivas & subtareas & completadas", "recurring & subtasks & completed"],
+			["con límite", "deadline"],
+			["sin límite", "no deadline"],
+			["límite vencido", "overdue deadline"],
+			["próximos 7 días", "7 days"],
+			["7 dias", "7 days"],
+			["fecha: 2026-11-11 & antes: viernes", "date: 2026-11-11 & before: viernes"],
+			["límite-antes: 2026-12-01", "deadline-before: 2026-12-01"],
+			["buscar: hoy", "search: hoy"], // the value of search: is data
+			['"sin fecha" & #hoy & /vencidas', '"sin fecha" & #hoy & /vencidas'], // quotes, tags and projects untouched
+		];
+		for (const [from, to] of cases) expect(translateLegacyQuery(from), from).toBe(to);
+	});
+
+	it("is idempotent and leaves English queries alone", () => {
+		for (const q of ["p1 & (today | overdue) & #work", "no date", "deadline-after: 2026-01-01", "7 days", "search: hoy"]) {
+			expect(translateLegacyQuery(q)).toBe(q);
+			expect(translateLegacyQuery(translateLegacyQuery(q))).toBe(q);
+		}
+	});
+
+	it("upgraded queries compile", () => {
+		for (const q of ["p1 y (hoy o vencidas)", "sin fecha", "con límite & !bloqueadas", "próximos 7 días"]) {
+			expect(compileFilter(translateLegacyQuery(q), TODAY).ok, q).toBe(true);
+		}
 	});
 });
 
@@ -119,12 +180,12 @@ describe("query errors", () => {
 	});
 	it("detects structural problems", () => {
 		expect(err("").message).toBeTruthy();
-		expect(err("p1 hoy").pos).toBe(3); // missing operator
-		expect(err("(p1 & hoy").pos).toBe(0); // unclosed
-		expect(err("p1 & hoy)").pos).toBe(8); // unopened
+		expect(err("p1 today").pos).toBe(3); // missing operator
+		expect(err("(p1 & today").pos).toBe(0); // unclosed
+		expect(err("p1 & today)").pos).toBe(10); // unopened
 		expect(err("p1 &").message).toBeTruthy(); // dangling operator
-		const dangling = err("p1 & (hoy | )");
-		expect([dangling.pos, dangling.end]).toEqual([10, 11]); // points at the dangling "|"
+		const dangling = err("p1 & (today | )");
+		expect([dangling.pos, dangling.end]).toEqual([12, 13]); // points at the dangling "|"
 		expect(err("& p1").pos).toBe(0);
 		expect(err('"abc').message).toBeTruthy(); // unterminated quote
 		expect(err("before:").message).toBeTruthy();

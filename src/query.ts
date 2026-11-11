@@ -1,13 +1,16 @@
 /**
  * Filter query language (Todoist-like), e.g.
- *   p1 & (hoy | vencidas) & #trabajo & !bloqueadas
+ *   p1 & (today | overdue) & #work & !blocked
  *
- * Pure module: no Obsidian imports. Spanish and English keywords are always
- * accepted, whatever the UI language.
+ * Pure module: no Obsidian imports. The keywords are English only, whatever
+ * the UI language (the dialog's suggestion chips are localized but insert
+ * these English terms). `translateLegacyQuery` upgrades queries written with
+ * the earlier Spanish keywords.
  */
 import { addDays, parseNatural, parseYmd } from "./dates";
 import { t } from "./i18n";
 import type { Task } from "./model";
+import { taskDate, taskDeadline } from "./taskdates";
 
 export interface QueryError {
 	message: string;
@@ -82,8 +85,8 @@ function lex(q: string): Tok[] {
 			const lower = norm(raw);
 			if (raw[0] === "#" && raw.length > 1) toks.push({ type: "tag", text: raw.slice(1), pos: i, end: j });
 			else if (raw[0] === "/" && raw.length > 1) toks.push({ type: "proj", text: raw.slice(1), pos: i, end: j });
-			else if (lower === "and" || lower === "y") toks.push({ type: "and", text: raw, pos: i, end: j });
-			else if (lower === "or" || lower === "o") toks.push({ type: "or", text: raw, pos: i, end: j });
+			else if (lower === "and") toks.push({ type: "and", text: raw, pos: i, end: j });
+			else if (lower === "or") toks.push({ type: "or", text: raw, pos: i, end: j });
 			else if (lower === "not") toks.push({ type: "not", text: raw, pos: i, end: j });
 			else toks.push({ type: "word", text: raw, pos: i, end: j });
 			i = j;
@@ -96,45 +99,43 @@ function lex(q: string): Tok[] {
 
 type Test = (task: Task) => boolean;
 
-const date = (x: Task): string | undefined => x.due ?? x.scheduled;
+const date = (x: Task): string | undefined => taskDate(x);
 
 const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean }[] = [
 	{ words: ["today"], make: (d) => (x) => date(x) === d },
-	{ words: ["hoy"], make: (d) => (x) => date(x) === d },
 	{ words: ["tomorrow"], make: (d) => (x) => date(x) === addDays(d, 1) },
-	{ words: ["manana"], make: (d) => (x) => date(x) === addDays(d, 1) },
-	...["overdue", "vencida", "vencidas", "vencido", "vencidos"].map((w) => ({
-		words: [w],
-		make: (d: string) => (x: Task) => !!date(x) && date(x)! < d,
-	})),
+	{ words: ["overdue"], make: (d) => (x) => !!date(x) && date(x)! < d },
 	{ words: ["no", "date"], make: () => (x) => !date(x) },
-	{ words: ["sin", "fecha"], make: () => (x) => !date(x) },
 	{ words: ["nodate"], make: () => (x) => !date(x) },
-	...["blocked", "bloqueada", "bloqueadas"].map((w) => ({ words: [w], make: () => (x: Task) => x.isBlocked })),
-	...["recurring", "repetitiva", "repetitivas"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.recurrence })),
-	...["subtask", "subtasks", "subtarea", "subtareas"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.parent })),
+	{ words: ["deadline"], make: () => (x) => !!taskDeadline(x) },
+	{ words: ["with", "deadline"], make: () => (x) => !!taskDeadline(x) },
+	{ words: ["no", "deadline"], make: () => (x) => !taskDeadline(x) },
+	...[["overdue", "deadline"], ["deadline", "overdue"]].map((words) => ({
+		words,
+		make: (d: string) => (x: Task) => !!taskDeadline(x) && taskDeadline(x)! < d,
+	})),
+	{ words: ["blocked"], make: () => (x) => x.isBlocked },
+	{ words: ["recurring"], make: () => (x) => !!x.recurrence },
+	...["subtask", "subtasks"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.parent })),
 	{ words: ["time"], make: () => (x) => !!x.time },
-	{ words: ["con", "hora"], make: () => (x) => !!x.time },
 	{ words: ["description"], make: () => (x) => x.description.length > 0 },
-	{ words: ["con", "descripcion"], make: () => (x) => x.description.length > 0 },
-	...["completed", "completada", "completadas"].map((w) => ({ words: [w], make: () => (x: Task) => x.done, done: true })),
+	{ words: ["completed"], make: () => (x) => x.done, done: true },
 ];
 // longest phrases first so "no date" wins over a hypothetical "no"
 SIMPLE.sort((a, b) => b.words.length - a.words.length);
 
-const KEYED: Record<string, "date" | "before" | "after" | "search"> = {
+const KEYED: Record<string, "date" | "before" | "after" | "search" | "dl" | "dlbefore" | "dlafter"> = {
 	"date:": "date",
-	"fecha:": "date",
 	"before:": "before",
-	"antes:": "before",
 	"after:": "after",
-	"despues:": "after",
 	"search:": "search",
-	"buscar:": "search",
+	"deadline:": "dl",
+	"deadline-before:": "dlbefore",
+	"deadline-after:": "dlafter",
 };
 
-const PREFIX = new Set(["next", "proximos", "proximo", "proxima", "proximas"]);
-const DAY_UNIT = new Set(["day", "days", "dia", "dias"]);
+const PREFIX = new Set(["next"]);
+const DAY_UNIT = new Set(["day", "days"]);
 
 function matchWildcard(value: string | undefined, pattern: string): boolean {
 	if (value === undefined) return false;
@@ -270,9 +271,10 @@ class Parser {
 			const parsed = parseNatural(text, parseYmd(this.todayS));
 			if (!parsed.due || parsed.text.trim()) throw new QErr(t("query.err.date", text), first.pos, end);
 			const d = parsed.due;
-			if (kind === "date") return (x) => date(x) === d;
-			if (kind === "before") return (x) => !!date(x) && date(x)! < d;
-			return (x) => !!date(x) && date(x)! > d;
+			const get = kind.startsWith("dl") ? taskDeadline : date; // deadline terms look at 📅, the rest at ⏳
+			if (kind === "date" || kind === "dl") return (x) => get(x) === d;
+			if (kind === "before" || kind === "dlbefore") return (x) => !!get(x) && get(x)! < d;
+			return (x) => !!get(x) && get(x)! > d;
 		}
 
 		// p1..p4
@@ -320,4 +322,97 @@ export function compileFilter(query: string, todayS: string): Compiled {
 		if (e instanceof QErr) return { ok: false, error: { message: e.message, pos: e.pos, end: e.end } };
 		throw e;
 	}
+}
+
+// ------------------------------------------------------- legacy (Spanish) queries
+
+/** Spanish phrase (normalized words) -> English term. Longest first. */
+const LEGACY_PHRASES: [string[], string][] = (
+	[
+		[["hoy"], "today"],
+		[["manana"], "tomorrow"],
+		[["vencidas"], "overdue"],
+		[["vencida"], "overdue"],
+		[["vencido"], "overdue"],
+		[["vencidos"], "overdue"],
+		[["sin", "fecha"], "no date"],
+		[["con", "hora"], "time"],
+		[["con", "descripcion"], "description"],
+		[["bloqueadas"], "blocked"],
+		[["bloqueada"], "blocked"],
+		[["repetitivas"], "recurring"],
+		[["repetitiva"], "recurring"],
+		[["subtarea"], "subtask"],
+		[["subtareas"], "subtasks"],
+		[["completadas"], "completed"],
+		[["completada"], "completed"],
+		[["con", "limite"], "deadline"],
+		[["sin", "limite"], "no deadline"],
+		[["limite", "vencido"], "overdue deadline"],
+		[["limite", "vencida"], "overdue deadline"],
+		[["vencido", "limite"], "overdue deadline"],
+		[["limite"], "deadline"],
+	] as [string[], string][]
+).sort((a, b) => b[0].length - a[0].length);
+
+const LEGACY_KEYED: Record<string, string> = {
+	"fecha:": "date:",
+	"antes:": "before:",
+	"despues:": "after:",
+	"buscar:": "search:",
+	"limite:": "deadline:",
+	"limite-antes:": "deadline-before:",
+	"limite-despues:": "deadline-after:",
+};
+
+/**
+ * Rewrite a query that uses the old Spanish keywords into the English
+ * syntax. Idempotent; quoted text, #tags, /projects and the values after a
+ * `key:` are left alone.
+ */
+export function translateLegacyQuery(q: string): string {
+	let toks: Tok[];
+	try {
+		toks = lex(q);
+	} catch {
+		return q;
+	}
+	const edits: { pos: number; end: number; text: string }[] = [];
+	const isKeyed = (tok: Tok) => tok.type === "word" && (KEYED[norm(tok.text)] !== undefined || LEGACY_KEYED[norm(tok.text)] !== undefined);
+	let i = 0;
+	while (i < toks.length) {
+		const tok = toks[i];
+		if (tok.type === "word" && norm(tok.text) === "y") edits.push({ pos: tok.pos, end: tok.end, text: "&" });
+		else if (tok.type === "word" && norm(tok.text) === "o") edits.push({ pos: tok.pos, end: tok.end, text: "|" });
+		else if (tok.type === "word") {
+			const w = norm(tok.text);
+			if (isKeyed(tok)) {
+				if (LEGACY_KEYED[w]) edits.push({ pos: tok.pos, end: tok.end, text: LEGACY_KEYED[w] });
+				i++;
+				// the value (a date or a search word) is data: skip it
+				while (i < toks.length && (toks[i].type === "quoted" || (toks[i].type === "word" && !isKeyed(toks[i])))) i++;
+				continue;
+			}
+			// "proximos 7 dias" / "7 dias" -> "7 days"
+			const ws: Tok[] = [];
+			for (let k = i; k < toks.length && ws.length < 3 && toks[k].type === "word"; k++) ws.push(toks[k]);
+			const nw = ws.map((x) => norm(x.text));
+			const lead = ["proximos", "proximo", "proxima", "proximas"].includes(nw[0] ?? "") ? 1 : 0;
+			if (/^\d+$/.test(nw[lead] ?? "") && ["dia", "dias"].includes(nw[lead + 1] ?? "")) {
+				edits.push({ pos: ws[0].pos, end: ws[lead + 1].end, text: `${nw[lead]} days` });
+				i += lead + 2;
+				continue;
+			}
+			const hit = LEGACY_PHRASES.find(([words]) => words.length <= nw.length && words.every((x, idx) => nw[idx] === x));
+			if (hit) {
+				edits.push({ pos: tok.pos, end: toks[i + hit[0].length - 1].end, text: hit[1] });
+				i += hit[0].length;
+				continue;
+			}
+		}
+		i++;
+	}
+	let out = q;
+	for (const e of edits.sort((a, b) => b.pos - a.pos)) out = out.slice(0, e.pos) + e.text + out.slice(e.end);
+	return out;
 }

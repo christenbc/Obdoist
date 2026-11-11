@@ -23,6 +23,8 @@ interface Parsed {
 	recurrence?: string;
 	project?: string;
 	labels: string[];
+	/** deadline (📅): only set from the dialog field */
+	deadline?: string;
 }
 
 export function parseQuick(input: string, projects: string[], now = new Date()): Parsed {
@@ -53,6 +55,7 @@ export class QuickAddModal extends Modal {
 	private descEl!: HTMLTextAreaElement;
 	private chipsEl!: HTMLElement;
 	private dueEl!: HTMLInputElement;
+	private deadlineEl!: HTMLInputElement;
 	private timeEl!: HTMLInputElement;
 	private prioEl!: HTMLSelectElement;
 	private projEl!: HTMLSelectElement;
@@ -70,6 +73,7 @@ export class QuickAddModal extends Modal {
 		return {
 			title: p.title,
 			due: m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due,
+			deadline: m.deadline || undefined,
 			time: m.time !== undefined ? m.time || undefined : p.time ?? this.prefill.time,
 			priority: m.priority !== undefined ? m.priority : p.priority,
 			recurrence: m.recurrence !== undefined ? m.recurrence || undefined : p.recurrence,
@@ -97,6 +101,7 @@ export class QuickAddModal extends Modal {
 			return f;
 		};
 		this.dueEl = field(t("task.date")).createEl("input", { type: "date" });
+		this.deadlineEl = field(t("task.deadline")).createEl("input", { type: "date" });
 		this.timeEl = field(t("task.time")).createEl("input", { type: "time" });
 		this.prioEl = field(t("task.priority")).createEl("select", { cls: "dropdown" });
 		for (const p of [1, 2, 3, 4]) this.prioEl.createEl("option", { value: String(p), text: t(`p${p}`) });
@@ -107,6 +112,7 @@ export class QuickAddModal extends Modal {
 
 		this.input.addEventListener("input", () => this.sync());
 		this.dueEl.addEventListener("change", () => { this.manual.due = this.dueEl.value; this.sync(); });
+		this.deadlineEl.addEventListener("change", () => { this.manual.deadline = this.deadlineEl.value; this.sync(); });
 		this.timeEl.addEventListener("change", () => { this.manual.time = this.timeEl.value; this.sync(); });
 		this.prioEl.addEventListener("change", () => { this.manual.priority = Number(this.prioEl.value) as Priority; this.sync(); });
 		this.projEl.addEventListener("change", () => { this.manual.project = this.projEl.value; this.sync(); });
@@ -137,6 +143,7 @@ export class QuickAddModal extends Modal {
 	private sync(): void {
 		const e = this.effective();
 		if (document.activeElement !== this.dueEl) this.dueEl.value = e.due ?? "";
+		if (document.activeElement !== this.deadlineEl) this.deadlineEl.value = e.deadline ?? "";
 		if (document.activeElement !== this.timeEl) this.timeEl.value = e.time ?? "";
 		this.prioEl.value = String(e.priority ?? 4);
 		this.projEl.value = e.project ?? "";
@@ -149,6 +156,7 @@ export class QuickAddModal extends Modal {
 			c.createSpan({ text });
 		};
 		if (e.due) chip("calendar", e.due + (e.time ? ` ${e.time}` : ""), "is-today");
+		if (e.deadline) chip("target", e.deadline);
 		if (e.recurrence) chip("repeat", e.recurrence);
 		if (e.priority && e.priority < 4) chip("flag", `P${e.priority}`, `p${e.priority}`);
 		if (e.project) chip("folder", e.project);
@@ -166,6 +174,7 @@ export class QuickAddModal extends Modal {
 			ed.addTask({
 				title: e.title,
 				due: e.due,
+				deadline: e.deadline,
 				time: e.time,
 				priority: e.priority,
 				recurrence: e.recurrence,

@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { addDays, addMonths, diffDays, parseYmd, startOfWeek } from "../dates";
 import { taskDate } from "../filters";
+import { datePatch } from "../taskdates";
 import { locale, t } from "../i18n";
 import type { CalRange, Task } from "../model";
 import { renderRow, toggleTask, type UICtx } from "./TaskRow";
@@ -173,7 +174,7 @@ function renderMonth(
 			const task = key ? find(key) : undefined;
 			if (!task) return;
 			e.preventDefault();
-			void ctx.plugin.editor.run(() => ctx.plugin.editor.update(task, { due: date }));
+			void ctx.plugin.editor.run(() => ctx.plugin.editor.update(task, datePatch(task, date)));
 		});
 	}
 
@@ -281,7 +282,7 @@ function renderTimeGrid(
 			if (!task) return;
 			e.preventDefault();
 			const time = withTime(e);
-			void ed.run(() => ed.update(task, { due: date, time }));
+			void ed.run(() => ed.update(task, { ...datePatch(task, date), time }));
 		});
 	};
 	for (const d of days) {
