@@ -1,6 +1,7 @@
 import { formatDateLabel } from "./dates";
 import { locale, t } from "./i18n";
 import { compileFilter } from "./query";
+import { memberKey, type Member } from "./members";
 import type { NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
 
@@ -41,7 +42,7 @@ export function selectTasks(
 	let list: Task[];
 	if (calendar && (nav.type === "today" || nav.type === "upcoming")) {
 		list = all.filter((x) => !!taskDate(x) && (view.showCompleted || !isDone(x)));
-		return applyViewFilters(list, view);
+		return applyViewFilters(list, view, settings.me);
 	}
 	switch (nav.type) {
 		case "today":
@@ -88,6 +89,8 @@ export function selectTasks(
 						return !!taskDate(x) && taskDate(x)! < todayS;
 					case "deadline":
 						return !!taskDeadline(x);
+					case "mine":
+						return !!settings.me && assigneeKey(x) === settings.me;
 					case "blocked":
 						return x.isBlocked;
 					case "nodate":
@@ -97,7 +100,7 @@ export function selectTasks(
 			break;
 		case "custom": {
 			const f = settings.filters.find((x) => x.id === nav.id);
-			const c = f ? compileFilter(f.query, todayS) : null;
+			const c = f ? compileFilter(f.query, todayS, { me: settings.me }) : null;
 			list = c && c.ok ? all.filter((x) => (c.includesDone || !isDone(x)) && c.test(x)) : [];
 			break;
 		}
@@ -118,10 +121,28 @@ export function selectTasks(
 		default:
 			list = [];
 	}
-	return applyViewFilters(list, view);
+	return applyViewFilters(list, view, settings.me);
 }
 
-function applyViewFilters(list: Task[], view: ViewState): Task[] {
+/** Is the task assigned to the member `key`? ("" = unassigned) */
+const assigneeKey = (x: Task): string => (x.assignee ? memberKey(x.assignee) : "");
+
+function applyViewFilters(list: Task[], view: ViewState, me = ""): Task[] {
+	if (view.assignee) {
+		list = list.filter((x) => {
+			const k = assigneeKey(x);
+			switch (view.assignee) {
+				case "me":
+					return !!me && k === me;
+				case "me+none":
+					return !k || (!!me && k === me);
+				case "none":
+					return !k;
+				default:
+					return k === view.assignee;
+			}
+		});
+	}
 	if (view.priority) list = list.filter((x) => x.priority === view.priority);
 	if (view.label) list = list.filter((x) => x.labels.includes(view.label));
 	if (view.hideBlocked) list = list.filter((x) => !x.isBlocked);
@@ -157,7 +178,12 @@ function splitDone(list: Task[]): [Task[], Task[]] {
 	return [list.filter((x) => !isDone(x)), list.filter((x) => isDone(x))];
 }
 
-export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: ViewState): Group[] {
+export interface GroupContext {
+	/** members, so grouping by assignee can name groups and offer empty ones (board columns) */
+	members?: Member[];
+}
+
+export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: ViewState, gctx: GroupContext = {}): Group[] {
 	if (nav.type === "completed") return groupCompleted(tasks, todayS);
 	const sorted = sortTasks(tasks, view);
 	const [open, done] = splitDone(sorted);
@@ -200,6 +226,17 @@ export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: 
 			for (const x of roots) get(`p${x.priority}`, t(`p${x.priority}`)).tasks.push(x);
 			groups.splice(0, groups.length, ...groups.filter((g) => g.tasks.length));
 			break;
+		case "assignee": {
+			const nameOf = (a: string) => gctx.members?.find((m) => m.key === memberKey(a))?.name ?? a;
+			for (const m of gctx.members ?? []) get(m.key, m.name);
+			for (const x of roots) {
+				if (!x.assignee) get("·none", t("assignee.none")).tasks.push(x);
+				else get(memberKey(x.assignee), nameOf(x.assignee)).tasks.push(x);
+			}
+			get("·none", t("assignee.none"));
+			groups.sort((a, b) => (a.id === "·none" ? 1 : b.id === "·none" ? -1 : a.label.localeCompare(b.label)));
+			break;
+		}
 		case "label":
 			for (const x of roots) {
 				if (!x.labels.length) get("·none", t("layout.none")).tasks.push(x);

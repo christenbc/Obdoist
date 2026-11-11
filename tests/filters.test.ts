@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { clearRecentlyDone, groupTasks, markRecentlyDone, selectTasks } from "../src/filters";
+import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
 
 const TODAY = "2026-11-11";
@@ -32,6 +33,40 @@ describe("custom filters", () => {
 	it("an invalid or missing filter selects nothing", () => {
 		expect(selectTasks({ type: "custom", id: "f2" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
 		expect(selectTasks({ type: "custom", id: "nope" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
+	});
+});
+
+describe("assignee filters and grouping", () => {
+	const t = parseFileTasks("p.md", ["- [ ] a 👤 [[Ana López]]", "- [ ] b 👤 [[Carlos Ruiz]]", "- [ ] c", "- [ ] d 👤 [[Ana López]]", "- [ ] e 👤 [[Ghost]]"].join("\n"));
+	const settings = { ...DEFAULT_SETTINGS, me: "ana lopez" };
+	const pick = (assignee: string) =>
+		selectTasks({ type: "inbox" }, t, TODAY, settings, { ...DEFAULT_VIEW, assignee }).map((x) => x.title);
+	it("filters by me, me and unassigned, unassigned or a member", () => {
+		expect(pick("")).toEqual(["a", "b", "c", "d", "e"]);
+		expect(pick("me")).toEqual(["a", "d"]);
+		expect(pick("me+none")).toEqual(["a", "c", "d"]);
+		expect(pick("none")).toEqual(["c"]);
+		expect(pick("carlos ruiz")).toEqual(["b"]);
+	});
+	it("the built-in Assigned to me filter needs a configured me", () => {
+		expect(selectTasks({ type: "filter", id: "mine" }, t, TODAY, settings, DEFAULT_VIEW).map((x) => x.title)).toEqual(["a", "d"]);
+		expect(selectTasks({ type: "filter", id: "mine" }, t, TODAY, { ...settings, me: "" }, DEFAULT_VIEW)).toEqual([]);
+	});
+	it("groups by member, naming and listing every member, unassigned last", () => {
+		const members = [
+			{ key: "ana lopez", name: "Ana López", note: "Ana López", path: "m/Ana López.md" },
+			{ key: "carlos ruiz", name: "Carlos Ruiz", note: "Carlos Ruiz", path: "m/Carlos Ruiz.md" },
+			{ key: "marta vidal", name: "Marta Vidal", note: "Marta Vidal", path: "m/Marta Vidal.md" },
+		];
+		const sel = selectTasks({ type: "inbox" }, t, TODAY, settings, DEFAULT_VIEW);
+		const groups = groupTasks({ type: "inbox" }, sel, TODAY, { ...DEFAULT_VIEW, groupBy: "assignee" }, { members });
+		expect(groups.map((g) => [g.label, g.tasks.map((x) => x.title)])).toEqual([
+			["Ana López", ["a", "d"]],
+			["Carlos Ruiz", ["b"]],
+			["Ghost", ["e"]],
+			["Marta Vidal", []], // empty group: a drop target on the board
+			[tr("assignee.none"), ["c"]],
+		]);
 	});
 });
 

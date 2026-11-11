@@ -11,6 +11,7 @@ import { addDays, parseNatural, parseYmd } from "./dates";
 import { t } from "./i18n";
 import type { Task } from "./model";
 import { taskDate, taskDeadline } from "./taskdates";
+import { memberKey } from "./members";
 
 export interface QueryError {
 	message: string;
@@ -115,6 +116,8 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 		make: (d: string) => (x: Task) => !!taskDeadline(x) && taskDeadline(x)! < d,
 	})),
 	{ words: ["blocked"], make: () => (x) => x.isBlocked },
+	{ words: ["assigned"], make: () => (x) => !!x.assignee },
+	{ words: ["unassigned"], make: () => (x) => !x.assignee },
 	{ words: ["recurring"], make: () => (x) => !!x.recurrence },
 	...["subtask", "subtasks"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.parent })),
 	{ words: ["time"], make: () => (x) => !!x.time },
@@ -124,11 +127,12 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 // longest phrases first so "no date" wins over a hypothetical "no"
 SIMPLE.sort((a, b) => b.words.length - a.words.length);
 
-const KEYED: Record<string, "date" | "before" | "after" | "search" | "dl" | "dlbefore" | "dlafter"> = {
+const KEYED: Record<string, "date" | "before" | "after" | "search" | "dl" | "dlbefore" | "dlafter" | "assigned"> = {
 	"date:": "date",
 	"before:": "before",
 	"after:": "after",
 	"search:": "search",
+	"assigned:": "assigned",
 	"deadline:": "dl",
 	"deadline-before:": "dlbefore",
 	"deadline-after:": "dlafter",
@@ -157,7 +161,7 @@ class Parser {
 	private i = 0;
 	includesDone = false;
 
-	constructor(private toks: Tok[], private todayS: string) {}
+	constructor(private toks: Tok[], private todayS: string, private me = "") {}
 
 	private peek(): Tok | undefined {
 		return this.toks[this.i];
@@ -256,6 +260,16 @@ class Parser {
 				this.i++;
 				return textTest(first.text);
 			}
+			if (kind === "assigned") {
+				this.i++;
+				const wanted = first.type === "word" && norm(first.text) === "me" ? this.me : memberKey(first.text);
+				if (!wanted) return () => false; // "me" without a configured "Me" matches nothing
+				return (x) => {
+					if (!x.assignee) return false;
+					const k = memberKey(x.assignee);
+					return k === wanted || k.startsWith(wanted) || k.split(" ").some((w) => w.startsWith(wanted));
+				};
+			}
 			let text = first.text;
 			let end = first.end;
 			this.i++;
@@ -312,10 +326,10 @@ class Parser {
 }
 
 /** Compile a query. `todayS` is the local `YYYY-MM-DD` used by the date terms. */
-export function compileFilter(query: string, todayS: string): Compiled {
+export function compileFilter(query: string, todayS: string, opts: { me?: string } = {}): Compiled {
 	try {
 		if (!query.trim()) return { ok: false, error: { message: t("query.err.empty"), pos: 0, end: 0 } };
-		const parser = new Parser(lex(query), todayS);
+		const parser = new Parser(lex(query), todayS, opts.me ?? "");
 		const test = parser.parse();
 		return { ok: true, test, includesDone: parser.includesDone };
 	} catch (e) {

@@ -613,3 +613,49 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 .tdt-root.is-compact .tdt-gantt-scroll { max-height: 66vh; }
 .tdt-root.is-compact .tdt-gantt-controls .tdt-cal-seg { order: 0; flex: 1 1 auto; grid-template-columns: repeat(3, 1fr); }
 @media (pointer: coarse) { .tdt-gantt-handle { width: 18px; } .tdt-gantt-handle.is-left { left: -8px; } .tdt-gantt-handle.is-right { right: -8px; } .tdt-gantt-bar { height: 26px; top: 5px; } }
+
+/* ------------------------------------------------- members / assignee */
+.tdt-avatar {
+	--tdt-avatar: var(--text-faint);
+	display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+	width: 22px; height: 22px; border-radius: 50%; background: var(--tdt-avatar); color: #fff;
+	font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; cursor: pointer;
+}
+.tdt-avatar.is-sm { width: 18px; height: 18px; font-size: 9px; }
+.tdt-avatar.is-unknown { background: transparent; color: var(--text-muted); border: 1px dashed var(--text-faint); }
+.tdt-row-avatar { align-self: flex-start; margin-top: 1px; }
+.tdt-comment-author { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tdt-comment-author-name { font-weight: 600; color: var(--text-normal); }
+.tdt-comment-composer { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.tdt-comment-composer .tdt-author-select { min-width: 0; max-width: 55%; }
+.tdt-section > textarea + .tdt-comment-composer { margin-top: 8px; }
+
+/* ------------------------------------------------- priority picker (coloured flags) */
+.tdt-prio-picker { display: flex; flex-wrap: wrap; gap: 4px; }
+button.tdt-prio-btn {
+	height: auto; min-width: 34px; padding: 5px 8px; display: inline-flex; align-items: center; justify-content: center;
+	border-radius: 8px; border: 1px solid var(--background-modifier-border); background: transparent; box-shadow: none; color: var(--tdt-p4);
+}
+button.tdt-prio-btn svg { width: 16px; height: 16px; }
+button.tdt-prio-btn.p1 { color: var(--tdt-p1); }
+button.tdt-prio-btn.p2 { color: var(--tdt-p2); }
+button.tdt-prio-btn.p3 { color: var(--tdt-p3); }
+button.tdt-prio-btn.is-all { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+button.tdt-prio-btn:hover { background: var(--background-modifier-hover); }
+button.tdt-prio-btn.is-selected { background: color-mix(in srgb, currentColor 14%, transparent); border-color: currentColor; }
+button.tdt-prio-btn.is-selected svg { fill: currentColor; }
+button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
+.tdt-pop-cell .tdt-prio-picker { justify-content: flex-end; }
+/* the row menu lives outside the plugin containers, so its flag colours are spelled out */
+.tdt-menu-p1 .menu-item-icon { color: #d1453b; }
+.tdt-menu-p2 .menu-item-icon { color: #eb8909; }
+.tdt-menu-p3 .menu-item-icon { color: #246fe0; }
+.theme-dark .tdt-menu-p1 .menu-item-icon { color: #ff7066; }
+.theme-dark .tdt-menu-p2 .menu-item-icon { color: #ff9a14; }
+.theme-dark .tdt-menu-p3 .menu-item-icon { color: #5297ff; }
+
+/* the task dialog only writes on Save: pending items are marked */
+.tdt-comment.is-pending, .tdt-sub.is-pending { background: color-mix(in srgb, var(--tdt-accent) 7%, transparent); border-radius: 6px; }
+.tdt-comment.is-pending .tdt-comment-time { font-style: italic; }
+.tdt-comment-actions.is-visible { opacity: 1; }
+.tdt-sub.is-new .tdt-check.is-new-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed var(--text-faint); box-sizing: border-box; }

@@ -8,10 +8,10 @@
 import type { ChildKind, ChildLine, Priority, Section, Task } from "./model";
 
 const VS = "\\uFE0F?";
-const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
+const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
 const MARKER_RE = new RegExp(`(?:${MARKERS})`, "u");
-/** Markers the Tasks plugin knows (everything but ⏰ time and ⏱ duration). */
-const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "")})`, "u");
+/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration and 👤 assignee). */
+const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "")})`, "u");
 const PRIORITY_RE = new RegExp(`\\s*(?:🔺|⏫|🔼|🔽|⏬)${VS}`, "gu");
 const BLOCK_ID_RE = /\s\^[A-Za-z0-9-]+$/;
 const TASK_LINE_RE = /^(\s*)([-*+])\s+\[(.)\](?:\s+(.*))?$/;
@@ -30,6 +30,7 @@ const RE = {
 	time: tok("⏰", "(\\d{1,2}:\\d{2})"),
 	duration: tok("⏱", "(\\d+h\\d+m|\\d+h|\\d+m)"),
 	id: tok("🆔", "([A-Za-z0-9_-]+)"),
+	assignee: new RegExp(`👤${VS}\\s*(?:\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|[^\\]]*)?\\]\\]|([^\\s]+))`, "u"),
 	blockedBy: tok("⛔", "([A-Za-z0-9_,-]+)"),
 	recurrence: new RegExp(`🔁${VS}\\s*((?:(?!${MARKERS}).)+)`, "u"),
 };
@@ -51,6 +52,19 @@ export function indentWidth(s: string): number {
 	return w;
 }
 
+/** `[[folder/Ana López.md#x]]` -> `Ana López` */
+export function linkName(target: string): string {
+	const base = target.trim().split("/").pop() ?? target;
+	return base.replace(/\.md$/i, "").trim();
+}
+
+function parseAssignee(body: string): string | undefined {
+	const m = RE.assignee.exec(body);
+	if (!m) return undefined;
+	const name = m[1] !== undefined ? linkName(m[1]) : m[2];
+	return name || undefined;
+}
+
 export interface ParsedLine {
 	indent: string;
 	status: string;
@@ -67,6 +81,7 @@ export interface ParsedLine {
 	recurrence?: string;
 	id?: string;
 	blockedBy: string[];
+	assignee?: string;
 	labels: string[];
 }
 
@@ -131,6 +146,7 @@ export function parseLine(line: string): ParsedLine | null {
 		recurrence: g(RE.recurrence)?.trim(),
 		id: g(RE.id),
 		blockedBy: blocked ? blocked.split(",").filter(Boolean) : [],
+		assignee: parseAssignee(body),
 		labels: extractLabels(body),
 	};
 }
@@ -155,6 +171,8 @@ export interface LinePatch {
 	recurrence?: string | null;
 	id?: string | null;
 	blockedBy?: string[] | null;
+	/** member note name; null removes */
+	assignee?: string | null;
 	created?: string | null;
 	/** replace every #tag of the line (wherever it sits) by these */
 	labels?: string[];
@@ -168,7 +186,7 @@ function removeToken(body: string, re: RegExp): string {
 function setToken(body: string, emoji: string, re: RegExp, value: string | null, place: "end" | "afterTitle" | ((b: string, text: string) => string) = "end"): string {
 	if (value === null) return removeToken(body, re);
 	const text = `${emoji} ${value}`;
-	if (re.test(body)) return body.replace(re, text);
+	if (re.test(body)) return body.replace(re, () => text);
 	if (typeof place === "function") return place(body, text);
 	if (place === "afterTitle") return insertAfterTitle(body, text);
 	return `${body} ${text}`.replace(/^\s+/, "");
@@ -222,6 +240,17 @@ export function patchLine(line: string, patch: LinePatch): string {
 		body = setToken(body, "⏱️", RE.duration, patch.duration === null ? null : formatDuration(patch.duration), afterTime);
 	}
 	if (patch.recurrence !== undefined) body = setToken(body, "🔁", RE.recurrence, patch.recurrence);
+	if (patch.assignee !== undefined) {
+		// Obdoist extension: after ⏱️/⏰ if present, else right after the title (before the Tasks fields)
+		const afterTimes = (b: string, text: string) =>
+			RE.duration.test(b)
+				? b.replace(RE.duration, (m) => `${m} ${text}`)
+				: RE.time.test(b)
+					? b.replace(RE.time, (m) => `${m} ${text}`)
+					: insertAfterTitle(b, text);
+		const name = patch.assignee ? linkName(patch.assignee) : "";
+		body = setToken(body, "👤", RE.assignee, name ? `[[${name}]]` : null, afterTimes);
+	}
 	if (patch.id !== undefined) body = setToken(body, "🆔", RE.id, patch.id);
 	if (patch.blockedBy !== undefined) {
 		const v = patch.blockedBy && patch.blockedBy.length ? patch.blockedBy.join(",") : null;
@@ -249,14 +278,21 @@ export function setLabelsInTitle(titleRaw: string, labels: string[]): string {
 
 // ---------------------------------------------------------------- children
 
-export function classifyChild(raw: string): { kind: ChildKind; text: string; ts?: string } {
+const COMMENT_AUTHOR_RE = /^👤\uFE0F?\s*\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]\s?(.*)$/u;
+
+export function classifyChild(raw: string): { kind: ChildKind; text: string; ts?: string; author?: string; authorRaw?: string } {
 	const m = BULLET_RE.exec(raw);
 	if (!m) return { kind: "opaque", text: raw.trim() };
 	const content = m[2];
 	if (/^\[.\]/.test(content)) return { kind: "task", text: content };
 	if (content.startsWith("> ") || content === ">") return { kind: "desc", text: content.slice(2) };
 	const ts = TS_RE.exec(content);
-	if (ts) return { kind: "comment", text: ts[2], ts: ts[1] };
+	if (ts) {
+		// a comment may start with its author: `- <ts>: 👤 [[Ana López]] text`
+		const a = COMMENT_AUTHOR_RE.exec(ts[2]);
+		if (a) return { kind: "comment", text: a[2], ts: ts[1], author: linkName(a[1]), authorRaw: a[1].trim() };
+		return { kind: "comment", text: ts[2], ts: ts[1] };
+	}
 	return { kind: "opaque", text: content };
 }
 
@@ -268,7 +304,7 @@ export function directChildren(lines: string[], i: number, endLine: number): Chi
 		if (childWidth === -1) childWidth = w;
 		if (w > childWidth) continue; // nested deeper → belongs to a child
 		const c = classifyChild(lines[j]);
-		out.push({ line: j, kind: c.kind, raw: lines[j], text: c.text, ts: c.ts });
+		out.push({ line: j, kind: c.kind, raw: lines[j], text: c.text, ts: c.ts, author: c.author, authorRaw: c.authorRaw });
 	}
 	return out;
 }
@@ -435,6 +471,7 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			recurrence: p.recurrence,
 			id: p.id,
 			blockedBy: p.blockedBy,
+			assignee: p.assignee,
 			labels: p.labels,
 			project,
 			heading,

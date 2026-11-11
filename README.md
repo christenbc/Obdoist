@@ -34,12 +34,20 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `🏁` | on completion | Tasks (preserved, not interpreted) |
 | `⏰ 19:20` | time of day | Abyss Tasks (not in Tasks) |
 | `⏱️ 1h30m` | planned duration | Abyss Tasks (not in Tasks) |
+| `👤 [[Ana López]]` | assignee: a member note | Obdoist (not in Tasks) |
 | `- > text` | description, as an indented child line | Abyss Tasks |
 | `- 2026-11-11T10:00:00+01:00: text` | comment, as an indented child line | Abyss Tasks |
+| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
 
 Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
 
-`⏰` and `⏱️` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
+`⏰`, `⏱️` and `👤` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
+
+## Members and assignees
+
+A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`). Assign a task to one with `👤 [[Member]]`, from the task dialog, the row menu, quick add (`+carlos`), or by dragging a card between assignee columns on the board. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
+
+In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`.
 
 ## Archiving projects
 
@@ -55,6 +63,7 @@ Create your own filters from **Filters & Labels → My filters → +**, with a T
 | Deadline (`📅`) | `deadline` (or `with deadline`), `no deadline`, `overdue deadline`, `deadline:`, `deadline-before:`, `deadline-after:` |
 | Priority | `p1` … `p4` |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox` |
+| People | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me` |
 | State | `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed` |
 | Text | `"a phrase"`, `search: word` |
 | Operators | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses |

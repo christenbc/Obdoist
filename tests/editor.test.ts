@@ -7,7 +7,7 @@ import { BlockedError, CycleError, NestError, TaskEditor } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
 
-const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects" };
+const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members" };
 
 class MemVault {
 	files = new Map<string, string>();
@@ -55,6 +55,8 @@ function setup(files: Record<string, string>) {
 			return load().byId;
 		},
 		reindexPath: async () => {},
+		members: [] as unknown[],
+		refreshMembers: () => {},
 	};
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const ed = new TaskEditor({ vault } as any, index as any, () => DEFAULT_SETTINGS);
@@ -452,5 +454,132 @@ describe("creating projects", () => {
 		expect(await ctx.ed.createProject("Casa")).toBe("Casa");
 		expect(ctx.vault.files.get("projects/Casa.md")).toBe("# Tasks\n- [ ] keep");
 		expect(await ctx.ed.createProject("  ///  ")).toBeUndefined();
+	});
+});
+
+describe("members and comment authors", () => {
+	it("creates a member note, sanitizing the name, and reuses an existing one", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		const m = await ctx.ed.createMember("Ana: López/Díaz?");
+		expect(m).toMatchObject({ name: "Ana López Díaz", note: "Ana López Díaz", key: "ana lopez diaz", path: "members/Ana López Díaz.md" });
+		expect(ctx.vault.files.get("members/Ana López Díaz.md")).toBe("---\nname: Ana López Díaz\n---\n");
+		ctx.vault.files.set("members/Ana López Díaz.md", "---\nname: Ana L.\nemail: a@x.org\n---\nnotes");
+		await ctx.ed.createMember("Ana López Díaz");
+		expect(ctx.vault.files.get("members/Ana López Díaz.md")).toContain("notes"); // untouched
+		expect(await ctx.ed.createMember("  ///  ")).toBeUndefined();
+	});
+
+	it("writes and keeps comment authors", async () => {
+		const ctx = setup({ "a.md": "- [ ] t" });
+		await ctx.ed.addComment(ctx.find("t"), "first", "Ana López");
+		await ctx.ed.addComment(ctx.find("t"), "second");
+		let t = ctx.find("t");
+		expect(t.comments.map((c) => [c.author ?? null, c.text])).toEqual([["Ana López", "first"], [null, "second"]]);
+		expect(ctx.vault.files.get("a.md")).toMatch(/\t- \d{4}-\d{2}-\d{2}T[\d:+-]+: 👤 \[\[Ana López\]\] first\n/);
+		await ctx.ed.editComment(t, t.comments[0], "first, edited");
+		t = ctx.find("t");
+		expect(t.comments[0]).toMatchObject({ author: "Ana López", text: "first, edited" });
+		await ctx.ed.deleteComment(t, t.comments[0]);
+		expect(ctx.find("t").comments.map((c) => c.text)).toEqual(["second"]);
+	});
+
+	it("assigns and unassigns through update", async () => {
+		const ctx = setup({ "a.md": "- [ ] t ⏳ 2026-11-12" });
+		await ctx.ed.update(ctx.find("t"), { assignee: "Carlos Ruiz" });
+		expect(ctx.vault.files.get("a.md")).toBe("- [ ] t 👤 [[Carlos Ruiz]] ⏳ 2026-11-12");
+		expect(ctx.find("t").assignee).toBe("Carlos Ruiz");
+		await ctx.ed.update(ctx.find("t"), { assignee: null });
+		expect(ctx.vault.files.get("a.md")).toBe("- [ ] t ⏳ 2026-11-12");
+	});
+
+	it("a recurring task keeps its assignee in the next occurrence", async () => {
+		const ctx = setup({ "a.md": "- [ ] weekly 👤 [[Ana]] 🔁 every week ⏳ 2026-11-09" });
+		await ctx.ed.toggle(ctx.find("weekly"));
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[1]).toContain("👤 [[Ana]]");
+		expect(lines[1]).toContain("⏳ 2026-11-16");
+	});
+});
+
+describe("saveDetails applies everything in one write", () => {
+	const SRC = [
+		"- [ ] parent #a ⏳ 2026-11-12",
+		"\t- > old desc",
+		"\t- 2026-11-10T10:00:00+01:00: 👤 [[Ana]] first",
+		"\t- 2026-11-10T11:00:00+01:00: second",
+		"\t- 2026-11-10T12:00:00+01:00: third",
+		"\t- [ ] sub one",
+		"\t- [ ] sub two",
+		"- [ ] after",
+	].join("\n");
+
+	it("fields, description, comments, sub-tasks and completion together", async () => {
+		const ctx = setup({ "a.md": SRC });
+		const parent = ctx.find("parent");
+		await ctx.ed.saveDetails(parent, {
+			patch: { priority: 2 },
+			description: "new desc",
+			commentEdits: [{ raw: "\t- 2026-11-10T10:00:00+01:00: 👤 [[Ana]] first", text: "first, edited" }],
+			commentDeletes: ["\t- 2026-11-10T11:00:00+01:00: second"],
+			commentAdds: [{ text: "brand new", author: "Carlos Ruiz" }, { text: "no author" }],
+			newSubtasks: ["sub three"],
+			subtaskToggles: ["\t- [ ] sub one"],
+			toggleDone: true,
+		});
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toMatch(/^- \[x\] parent #a ⏫ ⏳ 2026-11-12 ✅ \d{4}-\d{2}-\d{2}$/);
+		expect(lines[1]).toBe("\t- > new desc");
+		expect(lines[2]).toBe("\t- 2026-11-10T10:00:00+01:00: 👤 [[Ana]] first, edited"); // author kept
+		expect(lines[3]).toBe("\t- 2026-11-10T12:00:00+01:00: third"); // "second" deleted
+		expect(lines[4]).toMatch(/^\t- \d{4}-[^:]+:\d\d:\d\d[+-]\d\d:\d\d: 👤 \[\[Carlos Ruiz\]\] brand new$/);
+		expect(lines[5]).toMatch(/: no author$/);
+		expect(lines[6]).toMatch(/^\t- \[x\] sub one ✅ /); // toggled
+		expect(lines[7]).toBe("\t- [ ] sub two");
+		expect(lines[8]).toMatch(/^\t- \[ \] sub three ➕ /);
+		expect(lines[9]).toBe("- [ ] after");
+		expect(lines).toHaveLength(10);
+	});
+
+	it("rejects the whole save, writing nothing, when a referenced line is gone", async () => {
+		const ctx = setup({ "a.md": SRC });
+		await expect(
+			ctx.ed.saveDetails(ctx.find("parent"), { patch: { priority: 1 }, commentDeletes: ["\t- 2026-11-10T09:00:00+01:00: vanished"] }),
+		).rejects.toThrow();
+		expect(ctx.vault.files.get("a.md")).toBe(SRC);
+	});
+
+	it("dependencies: adds an id to a new blocker in another note, removes old ones, refuses cycles", async () => {
+		const ctx = setup({
+			"a.md": "- [ ] work ⛔ keep1,gone1",
+			"b.md": "- [ ] blocker one 🆔 keep1\n- [ ] blocker two",
+		});
+		const [work, keep, two] = ctx.findMany("work", "blocker one", "blocker two");
+		// final blockers: keep "blocker one", add "blocker two", drop the unresolved "gone1"
+		await ctx.ed.saveDetails(work, { blockers: { tasks: [keep, two], missing: [] } });
+		const b = ctx.vault.files.get("b.md")!;
+		const id = /blocker two 🆔 (\w{8})/.exec(b)![1];
+		expect(ctx.vault.files.get("a.md")).toBe(`- [ ] work ⛔ keep1,${id}`);
+		// completing it while a blocker is open is refused
+		await expect(ctx.ed.saveDetails(ctx.find("work"), { toggleDone: true })).rejects.toBeInstanceOf(BlockedError);
+		// but not when the same save removes the blockers
+		await ctx.ed.saveDetails(ctx.find("work"), { blockers: { tasks: [], missing: [] }, toggleDone: true });
+		expect(ctx.vault.files.get("a.md")).toMatch(/^- \[x\] work ✅ /);
+	});
+
+	it("a dependency cycle is refused before anything is written", async () => {
+		const ctx = setup({ "a.md": "- [ ] a ⛔ idb\n- [ ] b 🆔 idb ⛔ ida\n- [ ] c" });
+		const src = ctx.vault.files.get("a.md");
+		const [a, b] = ctx.findMany("a", "b");
+		// a is blocked by b; making b blocked by a would be a cycle
+		await expect(ctx.ed.saveDetails(b, { blockers: { tasks: [a], missing: [] } })).rejects.toBeInstanceOf(CycleError);
+		expect(ctx.vault.files.get("a.md")).toBe(src);
+	});
+
+	it("completing a recurring task keeps working through saveDetails", async () => {
+		const ctx = setup({ "a.md": "- [ ] weekly 🔁 every week ⏳ 2026-11-09" });
+		await ctx.ed.saveDetails(ctx.find("weekly"), { toggleDone: true });
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toMatch(/^- \[x\] weekly/);
+		expect(lines[1]).toBe("- [ ] weekly 🔁 every week ⏳ 2026-11-16");
 	});
 });

@@ -10,6 +10,7 @@ import { genId } from "../deps";
 import { DEFAULT_VIEW } from "../settings";
 import { renderBoard } from "./BoardView";
 import { FilterDialog } from "./FilterDialog";
+import { memberKey } from "../members";
 import { promptSection } from "./Prompt";
 import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
@@ -221,7 +222,7 @@ export class TasksView extends ItemView {
 	}
 
 	private customCount(f: CustomFilter): number {
-		const c = compileFilter(f.query, today());
+		const c = compileFilter(f.query, today(), { me: this.plugin.settings.me });
 		if (!c.ok) return 0;
 		let n = 0;
 		for (const x of this.plugin.index.activeTasks) if ((c.includesDone || !x.done) && c.test(x)) n++;
@@ -383,6 +384,8 @@ export class TasksView extends ItemView {
 					anchor: btn,
 					state: this.viewState(),
 					labels: [...this.plugin.index.labelCounts().keys()].sort(),
+					members: this.plugin.index.members,
+					hasMe: !!this.plugin.settings.me,
 					compact: this.compact,
 					onChange: (next) => this.setViewState(next),
 				}),
@@ -423,7 +426,7 @@ export class TasksView extends ItemView {
 			case "label":
 				return `#${n.name}`;
 			case "filter":
-				return t(/^p[1-4]$/.test(n.id) ? `filters.${n.id}` : n.id === "overdue" ? "filters.overdue" : n.id === "deadline" ? "filters.deadline" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
+				return t(/^p[1-4]$/.test(n.id) ? `filters.${n.id}` : n.id === "overdue" ? "filters.overdue" : n.id === "deadline" ? "filters.deadline" : n.id === "mine" ? "filters.mine" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
 			case "search":
 				return t("nav.search");
 		}
@@ -548,17 +551,19 @@ export class TasksView extends ItemView {
 				return;
 			}
 			const eff = view.groupBy !== "none" ? view.groupBy : nav.type === "today" || nav.type === "upcoming" ? "date" : "priority";
-			const groups = groupTasks(nav, tasks, todayS, { ...view, groupBy: eff });
+			const groups = groupTasks(nav, tasks, todayS, { ...view, groupBy: eff }, { members: this.plugin.index.members });
 			renderBoard(el, groups, ctx, eff);
 			return;
 		}
 		if (view.mode === "gantt" && nav.type !== "completed") {
 			// Today/Upcoming would group by date; a Gantt reads better grouped by project
 			const gv = (nav.type === "today" || nav.type === "upcoming") && view.groupBy === "none" ? { ...view, groupBy: "project" as const } : view;
-			renderGantt(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, gv), ctx);
+			renderGantt(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, gv, { members: this.plugin.index.members }), ctx);
 			return;
 		}
-		renderList(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view), ctx);
+		const listGroups = useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view, { members: this.plugin.index.members });
+		// grouping by assignee offers a group per member for the board; the list only shows the used ones
+		renderList(el, view.groupBy === "assignee" ? listGroups.filter((g) => g.tasks.length) : listGroups, ctx);
 		this.renderCompletedToggle(el, nav, view, todayS);
 	}
 
@@ -671,6 +676,7 @@ export class TasksView extends ItemView {
 		}
 		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
 		row(f, "target", t("filters.deadline"), countOpen(idx.activeTasks, (x) => !!taskDeadline(x)), { type: "filter", id: "deadline" });
+		if (this.plugin.settings.me) row(f, "user", t("filters.mine"), countOpen(idx.activeTasks, (x) => !!x.assignee && memberKey(x.assignee) === this.plugin.settings.me), { type: "filter", id: "mine" });
 		row(f, "lock", t("filters.blocked"), countOpen(idx.activeTasks, (x) => x.isBlocked), { type: "filter", id: "blocked" });
 		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.activeTasks, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
 		const labels = [...idx.labelCounts().entries()].sort((a, b) => a[0].localeCompare(b[0]));

@@ -10,7 +10,7 @@ export function renderBoard(
 	parent: HTMLElement,
 	groups: Group[],
 	ctx: UICtx,
-	groupBy: "date" | "project" | "priority" | "label" | "section" | "none",
+	groupBy: "date" | "project" | "priority" | "label" | "section" | "assignee" | "none",
 ): void {
 	const board = parent.createDiv({ cls: "tdt-board" });
 	const find = (key: string): Task | undefined => ctx.plugin.index.all.find((x) => x.key === key);
@@ -63,6 +63,12 @@ export function renderBoard(
 				case "project":
 					void ed.run(() => ed.moveTask(task, g.id === "·inbox" ? undefined : g.id));
 					break;
+				case "assignee": {
+					// the column id is the member key; the member's note name is what gets written
+					const note = ctx.plugin.index.members.find((m) => m.key === g.id)?.note ?? g.label;
+					void ed.run(() => ed.update(task, { assignee: g.id === "·none" ? null : note }));
+					break;
+				}
 				case "section":
 					void ed.run(() => ed.moveToSection(task, g.section ? { name: g.section.name, line: g.section.line } : null));
 					break;

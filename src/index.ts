@@ -1,6 +1,7 @@
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
 import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterStatus } from "./codec";
 import { linkDependencies } from "./deps";
+import { memberFromFile, memberKey, type Member } from "./members";
 import type { Section, Task } from "./model";
 import type { Settings } from "./settings";
 
@@ -19,6 +20,8 @@ export class TaskIndex extends Events {
 	archived = new Set<string>();
 	/** tasks outside archived projects: what Today, Upcoming, filters and counters work on */
 	activeTasks: Task[] = [];
+	/** notes in the members folder */
+	members: Member[] = [];
 	all: Task[] = [];
 	byId = new Map<string, Task>();
 	duplicateIds: string[] = [];
@@ -35,12 +38,14 @@ export class TaskIndex extends Events {
 		const { vault, metadataCache } = this.app;
 		plugin.registerEvent(
 			metadataCache.on("changed", (file, data) => {
+				if (this.isMember(file.path)) this.refreshMembers();
 				if (!this.built) return;
 				this.applyContent(file, data);
 			}),
 		);
 		plugin.registerEvent(
 			vault.on("delete", (f: TAbstractFile) => {
+				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
 				this.sections.delete(f.path);
 				this.statuses.delete(f.path);
@@ -49,6 +54,7 @@ export class TaskIndex extends Events {
 		);
 		plugin.registerEvent(
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
+				if (this.isMember(f.path) || this.isMember(oldPath)) this.refreshMembers();
 				if (!this.built) return;
 				this.sections.delete(oldPath);
 				this.statuses.delete(oldPath);
@@ -60,6 +66,34 @@ export class TaskIndex extends Events {
 				this.relink();
 			}),
 		);
+	}
+
+	private isMember(path: string): boolean {
+		const folder = this.getSettings().membersFolder;
+		return !!folder && path.startsWith(folder + "/") && path.endsWith(".md");
+	}
+
+	/** Re-read the member notes (cheap: a folder listing plus cached frontmatter). */
+	refreshMembers(): void {
+		const folder = this.getSettings().membersFolder;
+		const list: Member[] = [];
+		if (folder) {
+			for (const f of this.app.vault.getMarkdownFiles()) {
+				if (!f.path.startsWith(folder + "/")) continue;
+				const fm = this.app.metadataCache.getFileCache(f)?.frontmatter as Record<string, unknown> | undefined;
+				list.push(memberFromFile(f.path, f.basename, fm));
+			}
+		}
+		list.sort((a, b) => a.name.localeCompare(b.name));
+		this.members = list;
+		this.emitChanged();
+	}
+
+	/** The member a name (a task's `👤` or a comment author) refers to, if any. */
+	memberByName(name: string | undefined): Member | undefined {
+		if (!name) return undefined;
+		const k = memberKey(name);
+		return this.members.find((m) => m.key === k);
 	}
 
 	isExcluded(path: string): boolean {
@@ -142,6 +176,7 @@ export class TaskIndex extends Events {
 		}
 		this.built = true;
 		this.building = null;
+		this.refreshMembers();
 		this.relink();
 	}
 

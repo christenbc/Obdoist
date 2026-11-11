@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { CustomFilter } from "../model";
 import { compileFilter } from "../query";
+import { attachTagSuggest } from "./TagSuggest";
 
 export const FILTER_COLORS = ["", "p1", "p2", "p3", "gray"] as const;
 
@@ -22,6 +23,8 @@ const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
 	{ text: "#", label: () => t("chip.label") },
 	{ text: "/", label: () => t("chip.project") },
 	{ text: "blocked", label: () => t("chip.blocked") },
+	{ text: "assigned", label: () => t("chip.assigned") },
+	{ text: "unassigned", label: () => t("chip.unassigned") },
 	{ text: "recurring", label: () => t("chip.recurring") },
 	{ text: "time", label: () => t("chip.time") },
 	{ text: "completed", label: () => t("chip.completed") },
@@ -62,6 +65,7 @@ export class FilterDialog extends Modal {
 			attr: { rows: "3", placeholder: t("filter.query.ph"), spellcheck: "false", autocapitalize: "off", autocorrect: "off" },
 		});
 		this.queryEl.value = this.existing?.query ?? "";
+		attachTagSuggest(this.plugin, this.queryEl, true);
 		this.statusEl = f2.createDiv({ cls: "tdt-query-status" });
 
 		const chips = el.createDiv({ cls: "tdt-query-chips" });
@@ -72,7 +76,7 @@ export class FilterDialog extends Modal {
 
 		const help = el.createEl("details", { cls: "tdt-query-help" });
 		help.createEl("summary", { text: t("filter.syntax") });
-		for (const k of ["dates", "deadline", "prio", "names", "state", "text", "ops", "examples"]) help.createEl("p", { text: t(`filter.help.${k}`) });
+		for (const k of ["dates", "deadline", "prio", "names", "people", "state", "text", "ops", "examples"]) help.createEl("p", { text: t(`filter.help.${k}`) });
 
 		const f3 = el.createDiv({ cls: "tdt-field" });
 		f3.createEl("label", { text: t("filter.color") });
@@ -155,7 +159,7 @@ export class FilterDialog extends Modal {
 		const status = this.statusEl;
 		status.empty();
 		status.removeClass("is-error");
-		const c = compileFilter(q, today());
+		const c = compileFilter(q, today(), { me: this.plugin.settings.me });
 		const nameOk = !!this.nameEl.value.trim();
 		if (!c.ok) {
 			status.addClass("is-error");

@@ -1,12 +1,17 @@
 import { getIconIds, setIcon } from "obsidian";
 import { DEFAULT_VIEW } from "../settings";
+import { renderPriorityPicker } from "./PriorityPicker";
 import { t } from "../i18n";
+import type { Member } from "../members";
 import type { GroupBy, Priority, SortBy, ViewMode, ViewState } from "../model";
 
 interface Opts {
 	anchor: HTMLElement;
 	state: ViewState;
 	labels: string[];
+	/** people tasks can be assigned to; `hasMe` enables the "Me" options */
+	members: Member[];
+	hasMe: boolean;
 	compact: boolean;
 	onChange(next: ViewState): void;
 }
@@ -91,6 +96,7 @@ export function openLayoutMenu(opts: Opts): void {
 						["project", t("layout.project")],
 						["priority", t("layout.priority")],
 						["label", t("layout.label")],
+						["assignee", t("layout.assignee")],
 					],
 					state.groupBy,
 					(v) => commit({ groupBy: v as GroupBy }),
@@ -130,13 +136,7 @@ export function openLayoutMenu(opts: Opts): void {
 		pop.createDiv({ cls: "tdt-pop-section", text: "Filter" });
 		row(
 			t("layout.priority"),
-			(c) =>
-				select(
-					c,
-					[["0", t("layout.all")], ...([1, 2, 3, 4] as Priority[]).map((p) => [String(p), t(`p${p}`)] as [string, string])],
-					String(state.priority),
-					(v) => commit({ priority: Number(v) as ViewState["priority"] }),
-				),
+			(c) => renderPriorityPicker(c, state.priority, (p) => commit({ priority: p as ViewState["priority"] }), { withAll: true }),
 			state.priority !== 0,
 		);
 		row(
@@ -144,6 +144,13 @@ export function openLayoutMenu(opts: Opts): void {
 			(c) => select(c, [["", t("layout.all")], ...opts.labels.map((l) => [l, `#${l}`] as [string, string])], state.label, (v) => commit({ label: v })),
 			state.label !== "",
 		);
+		const people: [string, string][] = [
+			["", t("layout.all")],
+			...(opts.hasMe ? ([["me", t("assignee.me")], ["me+none", t("assignee.meAndNone")]] as [string, string][]) : []),
+			["none", t("assignee.none")],
+			...opts.members.map((m) => [m.key, m.name] as [string, string]),
+		];
+		row(t("layout.assignee"), (c) => select(c, people, state.assignee, (v) => commit({ assignee: v })), state.assignee !== "");
 		const toggle = (label: string, key: "hideBlocked" | "showCompleted") =>
 			row(
 				label,

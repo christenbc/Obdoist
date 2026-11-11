@@ -2,8 +2,10 @@ import { App, Component, Menu, Notice, setIcon } from "obsidian";
 import { formatDateLabel, addDays, diffDays } from "../dates";
 import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
+import { memberKey } from "../members";
 import { renderInline } from "../inline";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
+import { renderAvatar } from "./Avatar";
 import type { NavTarget, Section, Task, ViewState } from "../model";
 import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
@@ -67,15 +69,31 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 		menu.addItem((i) => i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => setDue(null)));
 	menu.addSeparator();
 	for (const p of [1, 2, 3, 4] as const) {
-		menu.addItem((i) =>
-			i
-				.setTitle(t(`p${p}`))
+		menu.addItem((i) => {
+			i.setTitle(t(`p${p}`))
 				.setIcon("flag")
 				.setChecked(task.priority === p)
-				.onClick(() => void ed.run(() => ed.update(task, { priority: p }))),
-		);
+				.onClick(() => void ed.run(() => ed.update(task, { priority: p })));
+			// colour the flag like the task circles (MenuItem.dom is not in the public typings)
+			(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-p${p}`);
+		});
 	}
 	menu.addSeparator();
+	const members = ctx.plugin.index.members;
+	if (members.length || task.assignee) {
+		const current = task.assignee ? memberKey(task.assignee) : "";
+		menu.addItem((i) => i.setTitle(t("layout.assignee")).setIcon("user").setDisabled(true));
+		for (const m of members) {
+			menu.addItem((i) =>
+				i
+					.setTitle(`   ${m.name}`)
+					.setChecked(m.key === current)
+					.onClick(() => void ed.run(() => ed.update(task, { assignee: m.note }))),
+			);
+		}
+		if (task.assignee) menu.addItem((i) => i.setTitle(`   ${t("assignee.none")}`).onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
+		menu.addSeparator();
+	}
 	menu.addItem((i) => i.setTitle(t("nav.inbox")).setIcon("inbox").onClick(() => void ed.run(() => ed.moveTask(task, undefined))));
 	for (const name of ctx.plugin.index.projectNames()) {
 		if (name === task.project) continue;
@@ -227,6 +245,8 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		chip.createSpan({ text: l });
 	}
 	if (!meta.childElementCount) meta.remove();
+
+	if (task.assignee) renderAvatar(row, ctx, task.assignee).addClass("tdt-row-avatar");
 
 	const more = row.createEl("button", { cls: "tdt-more clickable-icon", attr: { "aria-label": "More", type: "button" } });
 	setIcon(more, "more-horizontal");

@@ -40,3 +40,24 @@ describe("archived projects", () => {
 		expect(back.activeTasks).toHaveLength(1);
 	});
 });
+
+describe("members in the index", () => {
+	it("lists the notes of the members folder with their frontmatter", () => {
+		const settings = { ...DEFAULT_SETTINGS, membersFolder: "Obdoist/members" };
+		const files = [
+			{ path: "Obdoist/members/Marta Vidal.md", basename: "Marta Vidal" },
+			{ path: "Obdoist/members/Ana López.md", basename: "Ana López" },
+			{ path: "Obdoist/projects/Casa.md", basename: "Casa" },
+		];
+		const fm: Record<string, Record<string, unknown>> = { "Obdoist/members/Ana López.md": { name: "Ana López", color: "#0a0" } };
+		const app = { vault: { getMarkdownFiles: () => files }, metadataCache: { getFileCache: (f: { path: string }) => ({ frontmatter: fm[f.path] }) } };
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const idx = new TaskIndex(app as any, () => settings);
+		idx.refreshMembers();
+		expect(idx.members.map((m) => m.name)).toEqual(["Ana López", "Marta Vidal"]);
+		expect(idx.members[0].color).toBe("#0a0");
+		expect(idx.memberByName("ana lopez")?.path).toBe("Obdoist/members/Ana López.md");
+		expect(idx.memberByName("Nobody")).toBeUndefined();
+		expect(idx.memberByName(undefined)).toBeUndefined();
+	});
+});

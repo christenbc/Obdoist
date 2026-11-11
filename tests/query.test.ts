@@ -25,6 +25,8 @@ const tasks = (() => {
 				"\t- [ ] child",
 				"- [x] finished ✅ 2026-11-10 #trabajo",
 				"- [ ] scheduled with deadline ⏳ 2026-12-30 📅 2027-01-10",
+				"- [ ] by ana 👤 [[Ana López]] ⏳ 2026-12-31",
+				"- [ ] by carlos 👤 [[Carlos Ruiz]] ⏳ 2026-12-31",
 			].join("\n"),
 		),
 		...parseFileTasks("projects/Lanzamiento web.md", "- [ ] ship it 🔺 📅 2026-11-13", {
@@ -35,8 +37,8 @@ const tasks = (() => {
 	return all;
 })();
 
-function run(q: string): string[] {
-	const c = compileFilter(q, TODAY);
+function run(q: string, me?: string): string[] {
+	const c = compileFilter(q, TODAY, { me });
 	if (!c.ok) throw new Error(`${q}: ${c.error.message}`);
 	return tasks.filter((x) => (c.includesDone || !x.done) && c.test(x)).map((x) => x.title);
 }
@@ -109,6 +111,23 @@ describe("query terms", () => {
 		expect(run("completed & #trabajo")).toEqual(["finished"]);
 		expect(compileFilter("completed", TODAY)).toMatchObject({ ok: true, includesDone: true });
 		expect(compileFilter("today", TODAY)).toMatchObject({ ok: true, includesDone: false });
+	});
+});
+
+describe("people terms", () => {
+	it("assigned, unassigned and assigned: name", () => {
+		expect(run("assigned")).toEqual(["by ana", "by carlos"]);
+		expect(run("unassigned")).toContain("someday");
+		expect(run("unassigned")).not.toContain("by ana");
+		expect(run("assigned: ana")).toEqual(["by ana"]);
+		expect(run("assigned: lopez")).toEqual(["by ana"]); // any word of the name
+		expect(run('assigned: "Carlos Ruiz"')).toEqual(["by carlos"]);
+		expect(run("assigned: ANA & !completed")).toEqual(["by ana"]);
+		expect(run("assigned: nobody")).toEqual([]);
+	});
+	it("assigned: me uses the configured member", () => {
+		expect(run("assigned: me", "carlos ruiz")).toEqual(["by carlos"]);
+		expect(run("assigned: me")).toEqual([]); // no "Me" configured
 	});
 });
 

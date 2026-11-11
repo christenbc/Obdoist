@@ -20,6 +20,10 @@ export interface ChildLine {
 	text: string;
 	/** comment timestamp (raw) */
 	ts?: string;
+	/** comment author: the member note name (from `👤 [[Name]]` at the start of the comment) */
+	author?: string;
+	/** the author link target exactly as written, to rewrite it unchanged */
+	authorRaw?: string;
 }
 
 export interface Task {
@@ -50,6 +54,8 @@ export interface Task {
 	recurrence?: string;
 	id?: string;
 	blockedBy: string[];
+	/** member the task is assigned to: the note name from `👤 [[Name]]` */
+	assignee?: string;
 	labels: string[];
 	project?: string;
 	heading?: string;
@@ -83,7 +89,7 @@ export interface CustomFilter {
 export type ViewMode = "list" | "board" | "calendar" | "gantt";
 export type GanttZoom = "day" | "week" | "month";
 export type CalRange = "month" | "week" | "3days" | "day";
-export type GroupBy = "none" | "date" | "project" | "priority" | "label";
+export type GroupBy = "none" | "date" | "project" | "priority" | "label" | "assignee";
 export type SortBy = "priority" | "date" | "name";
 
 export interface ViewState {
@@ -95,6 +101,8 @@ export interface ViewState {
 	descending: boolean;
 	priority: Priority | 0;
 	label: string;
+	/** "" all | "me" | "me+none" | "none" | a member key */
+	assignee: string;
 	hideBlocked: boolean;
 	showCompleted: boolean;
 }
@@ -107,7 +115,7 @@ export type NavTarget =
 	| { type: "completed" }
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }
-	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "deadline" | "blocked" | "nodate" }
+	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "deadline" | "blocked" | "nodate" | "mine" }
 	| { type: "custom"; id: string }
 	| { type: "search"; query: string };
 

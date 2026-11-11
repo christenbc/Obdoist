@@ -1,9 +1,10 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch } from "./codec";
+import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
+import { memberFromFile, sanitizeMemberName, type Member } from "./members";
 import type { ChildLine, Priority, Task } from "./model";
 import { nextOccurrence } from "./recurrence";
 import type { Settings } from "./settings";
@@ -56,6 +57,25 @@ export class CycleError extends Error {}
 export class BlockedError extends Error {}
 export class NestError extends Error {}
 
+/** Everything the task detail dialog can change; applied together by `saveDetails`. */
+export interface DetailEdits {
+	patch?: LinePatch;
+	description?: string;
+	/** undefined = unchanged, null = inbox, string = project note */
+	project?: string | null;
+	commentAdds?: { text: string; author?: string }[];
+	/** existing comments by their exact line; an empty text removes the comment */
+	commentEdits?: { raw: string; text: string }[];
+	commentDeletes?: string[];
+	newSubtasks?: string[];
+	/** existing sub-tasks (exact line) to complete or reopen */
+	subtaskToggles?: string[];
+	/** complete or reopen the task itself */
+	toggleDone?: boolean;
+	/** final blockers (existing and new) plus unresolved ids to keep */
+	blockers?: { tasks: Task[]; missing: string[] };
+}
+
 export interface NewTask {
 	/** raw title (tags allowed) */
 	title: string;
@@ -63,6 +83,8 @@ export interface NewTask {
 	/** deadline, written as 📅 (the task's date `due` is written as ⏳) */
 	deadline?: string;
 	time?: string;
+	/** member note name, written as 👤 [[…]] */
+	assignee?: string;
 	priority?: Priority;
 	recurrence?: string;
 	description?: string;
@@ -162,33 +184,37 @@ export class TaskEditor {
 	async toggle(task: Task): Promise<void> {
 		// a task blocked by an unfinished one cannot be completed (it can still be reopened)
 		if (!task.done && task.isBlocked) throw new BlockedError();
-		return this.mutate(task, (lines, i, end) => {
-			const p = parseLine(lines[i]);
-			if (!p) return;
-			const todayS = today();
-			if (isDoneStatus(p.status)) {
-				lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
-				return;
-			}
-			const original = lines[i];
-			lines[i] = patchLine(original, { status: "x", doneDate: todayS });
-			if (!p.recurrence) return;
+		return this.mutate(task, (lines, i) => this.toggleLine(lines, i));
+	}
 
-			const base = p.scheduled ?? p.due ?? p.start;
-			const next = nextOccurrence(p.recurrence, base, todayS);
-			if (!next) return;
-			const patch: LinePatch = { status: " ", doneDate: null, id: null };
-			if (base) {
-				const delta = diffDays(next, base);
-				if (p.due) patch.due = addDays(p.due, delta);
-				if (p.scheduled) patch.scheduled = addDays(p.scheduled, delta);
-				if (p.start) patch.start = addDays(p.start, delta);
-			} else patch.due = next;
-			if (p.created) patch.created = todayS;
-			const copy = [patchLine(original, patch)];
-			for (const c of directChildren(lines, i, end)) if (c.kind === "desc") copy.push(c.raw);
-			lines.splice(end + 1, 0, ...copy);
-		});
+	/** Complete or reopen the task on line `i`; completing a recurring one inserts its next occurrence after its block. */
+	private toggleLine(lines: string[], i: number): void {
+		const p = parseLine(lines[i]);
+		if (!p) return;
+		const end = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
+		const todayS = today();
+		if (isDoneStatus(p.status)) {
+			lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
+			return;
+		}
+		const original = lines[i];
+		lines[i] = patchLine(original, { status: "x", doneDate: todayS });
+		if (!p.recurrence) return;
+
+		const base = p.scheduled ?? p.due ?? p.start;
+		const next = nextOccurrence(p.recurrence, base, todayS);
+		if (!next) return;
+		const patch: LinePatch = { status: " ", doneDate: null, id: null };
+		if (base) {
+			const delta = diffDays(next, base);
+			if (p.due) patch.due = addDays(p.due, delta);
+			if (p.scheduled) patch.scheduled = addDays(p.scheduled, delta);
+			if (p.start) patch.start = addDays(p.start, delta);
+		} else patch.due = next;
+		if (p.created) patch.created = todayS;
+		const copy = [patchLine(original, patch)];
+		for (const c of directChildren(lines, i, end)) if (c.kind === "desc") copy.push(c.raw);
+		lines.splice(end + 1, 0, ...copy);
 	}
 
 	delete(task: Task): Promise<void> {
@@ -218,17 +244,95 @@ export class TaskEditor {
 	}
 
 	/**
-	 * Apply several detail edits as ONE write (so the line is never stale between
-	 * them), then optionally move the task to another project.
-	 * `project`: undefined = unchanged, null = inbox, string = project note.
+	 * Apply EVERYTHING the detail dialog collected as ONE write on the task's block
+	 * (so the lines are never stale between edits), then optionally move the task.
+	 * Sub-tasks and comments are matched by their exact line text.
 	 */
-	async saveDetails(task: Task, opts: { patch?: LinePatch; description?: string; project?: string | null }): Promise<void> {
+	async saveDetails(task: Task, opts: DetailEdits): Promise<void> {
+		const patch: LinePatch = { ...(opts.patch ?? {}) };
+
+		// dependencies: new blockers need an id and must not create a cycle; do that before touching the task
+		let finalBlocked = task.isBlocked;
+		if (opts.blockers) {
+			for (const b of opts.blockers.tasks) if (!task.blockers.includes(b) && wouldCycle(task, b)) throw new CycleError();
+			const taken = new Set(this.index.byId.keys());
+			const ids: string[] = [];
+			for (const b of opts.blockers.tasks) {
+				let id = b.id;
+				if (!id) {
+					id = genId(taken);
+					taken.add(id);
+					await this.update(b, { id });
+				}
+				ids.push(id);
+			}
+			patch.blockedBy = [...ids, ...opts.blockers.missing];
+			finalBlocked = opts.blockers.tasks.some((b) => !b.done);
+		}
+		if (opts.toggleDone && !task.done && finalBlocked) throw new BlockedError();
+
 		let block: string[] = [];
-		await this.mutate(task, (lines, i, end) => {
-			if (opts.patch && Object.keys(opts.patch).length) lines[i] = patchLine(lines[i], opts.patch);
-			if (opts.description !== undefined) this.applyDescription(lines, i, end, opts.description);
-			const e2 = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
-			block = lines.slice(i, e2 + 1);
+		await this.mutate(task, (lines, i, end0) => {
+			const width = indentWidth(/^\s*/.exec(lines[i])![0]);
+			let end = end0;
+			const refresh = () => (end = blockEnd(lines, i, width));
+			const find = (raw: string): number => {
+				for (let j = i + 1; j <= end; j++) if (lines[j] === raw) return j;
+				throw new StaleError();
+			};
+
+			// sub-task toggles and comment edits/deletes touch existing lines: run bottom to top so indices stay valid
+			const ops: { j: number; run: () => void }[] = [];
+			for (const raw of opts.subtaskToggles ?? []) {
+				const j = find(raw);
+				ops.push({ j, run: () => this.toggleLine(lines, j) });
+			}
+			for (const e of opts.commentEdits ?? []) {
+				const j = find(e.raw);
+				ops.push({
+					j,
+					run: () => {
+						const c = classifyChild(lines[j]);
+						const indent = /^\s*/.exec(lines[j])![0];
+						const clean = e.text.replace(/\r?\n+/g, " ").trim();
+						if (!clean) lines.splice(j, 1);
+						else lines[j] = `${indent}- ${c.ts}: ${c.authorRaw ? `👤 [[${c.authorRaw}]] ` : ""}${clean}`;
+					},
+				});
+			}
+			for (const raw of opts.commentDeletes ?? []) {
+				const j = find(raw);
+				ops.push({ j, run: () => lines.splice(j, 1) });
+			}
+			for (const op of ops.sort((a, b) => b.j - a.j)) op.run();
+			refresh();
+
+			if (opts.description !== undefined) {
+				this.applyDescription(lines, i, end, opts.description);
+				refresh();
+			}
+			for (const c of opts.commentAdds ?? []) {
+				const clean = c.text.replace(/\r?\n+/g, " ").trim();
+				if (!clean) continue;
+				const who = c.author ? sanitizeMemberName(c.author) : "";
+				const ci = this.childIndent(lines, i, end);
+				let after = i;
+				for (const k of directChildren(lines, i, end)) if (k.kind === "desc" || k.kind === "comment") after = Math.max(after, k.line);
+				lines.splice(after + 1, 0, `${ci}- ${isoLocal()}: ${who ? `👤 [[${who}]] ` : ""}${clean}`);
+				refresh();
+			}
+			for (const title of opts.newSubtasks ?? []) {
+				const clean = title.trim();
+				if (!clean) continue;
+				const ci = this.childIndent(lines, i, end);
+				lines.splice(end + 1, 0, patchLine(`${ci}- [ ] ${clean}`, { created: today() }));
+				refresh();
+			}
+
+			if (Object.keys(patch).length) lines[i] = patchLine(lines[i], patch);
+			if (opts.toggleDone) this.toggleLine(lines, i); // last: a recurring task adds its next occurrence after the block
+			refresh();
+			block = lines.slice(i, end + 1);
 		});
 		if (opts.project === undefined) return;
 		const project = opts.project ?? undefined;
@@ -255,15 +359,17 @@ export class TaskEditor {
 		});
 	}
 
-	addComment(task: Task, text: string): Promise<void> {
+	/** `author` is a member note name; it is written as `👤 [[Author]]` right after the timestamp. */
+	addComment(task: Task, text: string, author?: string): Promise<void> {
 		const clean = text.replace(/\r?\n+/g, " ").trim();
 		if (!clean) return Promise.resolve();
+		const who = author ? sanitizeMemberName(author) : "";
 		return this.mutate(task, (lines, i, end) => {
 			const ci = this.childIndent(lines, i, end);
 			const kids = directChildren(lines, i, end);
 			let after = i;
 			for (const k of kids) if (k.kind === "desc" || k.kind === "comment") after = Math.max(after, k.line);
-			lines.splice(after + 1, 0, `${ci}- ${isoLocal()}: ${clean}`);
+			lines.splice(after + 1, 0, `${ci}- ${isoLocal()}: ${who ? `👤 [[${who}]] ` : ""}${clean}`);
 		});
 	}
 
@@ -282,7 +388,7 @@ export class TaskEditor {
 				return;
 			}
 			const indent = /^\s*/.exec(lines[idx])![0];
-			lines[idx] = `${indent}- ${child.ts}: ${clean}`;
+			lines[idx] = `${indent}- ${child.ts}: ${child.authorRaw ? `👤 [[${child.authorRaw}]] ` : ""}${clean}`;
 		});
 	}
 
@@ -334,6 +440,7 @@ export class TaskEditor {
 			time: n.time ?? undefined,
 			scheduled: n.due ?? undefined, // NewTask.due is the task's date: written as ⏳
 			due: n.deadline ?? undefined,
+			assignee: n.assignee,
 			recurrence: n.recurrence ?? undefined,
 			priority: n.priority && n.priority < 4 ? n.priority : undefined,
 			created: today(),
@@ -474,6 +581,22 @@ export class TaskEditor {
 		const file = await this.ensureFile(this.targetPath(name));
 		await this.app.vault.process(file, (data) => data || "# Tasks\n");
 		return name;
+	}
+
+	// ----------------------------------------------------------------- members
+
+	/** Create a member note (frontmatter `name`) in the members folder, or reuse the existing one. */
+	async createMember(raw: string): Promise<Member | undefined> {
+		const name = sanitizeMemberName(raw);
+		if (!name) return undefined;
+		const path = normalizePath(`${this.settings().membersFolder}/${name}.md`);
+		const existing = this.app.vault.getAbstractFileByPath(path);
+		if (!(existing instanceof TFile)) {
+			const file = await this.ensureFile(path);
+			await this.app.vault.process(file, (data) => data || `---\nname: ${name}\n---\n`);
+		}
+		this.index.refreshMembers();
+		return memberFromFile(path, name, { name });
 	}
 
 	// ---------------------------------------------------------------- sections

@@ -2,10 +2,15 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import type ObdoistPlugin from "./main";
 import type { CustomFilter, ViewState } from "./model";
 import { t } from "./i18n";
+import { memberKey } from "./members";
 
 export interface Settings {
 	inboxFile: string;
 	projectsFolder: string;
+	/** folder whose notes are the members (people tasks can be assigned to) */
+	membersFolder: string;
+	/** key of the member that means "me" (default author of comments) */
+	me: string;
 	inboxScope: "all" | "file";
 	language: "auto" | "es" | "en";
 	weekStart: number;
@@ -19,6 +24,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
 	inboxFile: "Obdoist/inbox.md",
 	projectsFolder: "Obdoist/projects",
+	membersFolder: "Obdoist/members",
+	me: "",
 	inboxScope: "all",
 	language: "auto",
 	weekStart: 1,
@@ -38,6 +45,7 @@ export const DEFAULT_VIEW: ViewState = {
 	descending: true,
 	priority: 0,
 	label: "",
+	assignee: "",
 	hideBlocked: false,
 	showCompleted: false,
 };
@@ -74,6 +82,38 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			.setName(t("set.projects"))
 			.setDesc(t("set.projects.desc"))
 			.addText((x) => x.setValue(s.projectsFolder).onChange(async (v) => { s.projectsFolder = v.trim().replace(/\/$/, ""); await save(true); }));
+		new Setting(el)
+			.setName(t("set.members"))
+			.setDesc(t("set.members.desc"))
+			.addText((x) => x.setValue(s.membersFolder).onChange(async (v) => { s.membersFolder = v.trim().replace(/\/$/, ""); await save(true); }));
+
+		// "Me": the default member (author of your comments). Typing a new name creates the member note.
+		this.plugin.index.refreshMembers();
+		const meSetting = new Setting(el).setName(t("set.me"));
+		const showMe = () => {
+			const m = this.plugin.index.members.find((x) => x.key === memberKey(s.me));
+			meSetting.setDesc(m ? `${t("set.me.desc")} ${m.name} · ${m.path}` : t("set.me.desc"));
+			return m;
+		};
+		meSetting.addText((x) => {
+			x.setPlaceholder(t("set.me.ph")).setValue(showMe()?.name ?? "");
+			const list = el.createEl("datalist", { attr: { id: "tdt-members-list" } });
+			for (const m of this.plugin.index.members) list.createEl("option", { value: m.name });
+			x.inputEl.setAttr("list", "tdt-members-list");
+			x.inputEl.addEventListener("change", async () => {
+				const v = x.inputEl.value.trim();
+				if (!v) s.me = "";
+				else {
+					const member = await this.plugin.editor.run(() => this.plugin.editor.createMember(v));
+					if (!member) return;
+					s.me = member.key;
+					x.setValue(member.name);
+				}
+				await this.plugin.saveSettings();
+				showMe();
+				this.plugin.refreshViews();
+			});
+		});
 		new Setting(el)
 			.setName(t("set.exclude"))
 			.setDesc(t("set.exclude.desc"))

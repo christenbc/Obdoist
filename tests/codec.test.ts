@@ -209,3 +209,54 @@ describe("project status", () => {
 		expect(["wip", "todo", "inbox", undefined].some(isArchivedStatus)).toBe(false);
 	});
 });
+
+describe("assignee token (👤 [[Member]], an Obdoist extension)", () => {
+	it("reads wikilinks (alias, path, heading) and plain words", () => {
+		expect(parseLine("- [ ] a 👤 [[Ana López]] 📅 2026-01-01")!.assignee).toBe("Ana López");
+		expect(parseLine("- [ ] a 👤 [[Obdoist/members/Ana López.md|Ana]]")!.assignee).toBe("Ana López");
+		expect(parseLine("- [ ] a 👤 [[Ana López#notes]] ⏫")!.assignee).toBe("Ana López");
+		expect(parseLine("- [ ] a 👤 Carlos 🔺")!.assignee).toBe("Carlos");
+		expect(parseLine("- [ ] a")!.assignee).toBeUndefined();
+	});
+	it("does not leak into the title, labels or other fields", () => {
+		const p = parseLine("- [ ] ship it #work ⏰ 10:00 👤 [[Ana López]] ⏫ ⏳ 2026-11-12 📅 2026-11-20")!;
+		expect(p.title).toBe("ship it");
+		expect(p.labels).toEqual(["work"]);
+		expect(p).toMatchObject({ time: "10:00", priority: 2, due: "2026-11-20", scheduled: "2026-11-12", assignee: "Ana López" });
+	});
+	it("is written right after the title (after ⏰ ⏱️), before the Tasks fields", () => {
+		expect(patchLine("- [ ] x ⏳ 2026-11-12", { assignee: "Ana López" })).toBe("- [ ] x 👤 [[Ana López]] ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x ⏰ 10:00 ⏳ 2026-11-12", { assignee: "Ana" })).toBe("- [ ] x ⏰ 10:00 👤 [[Ana]] ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x ⏰ 10:00 ⏱️ 1h ⏳ 2026-11-12", { assignee: "Ana" })).toBe("- [ ] x ⏰ 10:00 ⏱️ 1h 👤 [[Ana]] ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x", { assignee: "Ana" })).toBe("- [ ] x 👤 [[Ana]]");
+		// priority goes after it; time and duration added later go before it
+		expect(patchLine("- [ ] x 👤 [[Ana]] ⏳ 2026-11-12", { priority: 2 })).toBe("- [ ] x 👤 [[Ana]] ⏫ ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x 👤 [[Ana]] ⏳ 2026-11-12", { time: "09:00", duration: 30 })).toBe("- [ ] x ⏰ 09:00 ⏱️ 30m 👤 [[Ana]] ⏳ 2026-11-12");
+	});
+	it("replaces, removes, and tolerates odd names", () => {
+		expect(patchLine("- [ ] x 👤 [[Ana]] ⏳ 2026-11-12", { assignee: "Carlos Ruiz" })).toBe("- [ ] x 👤 [[Carlos Ruiz]] ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x 👤 [[Ana]] ⏳ 2026-11-12", { assignee: null })).toBe("- [ ] x ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x ⏳ 2026-11-12", { assignee: null })).toBe("- [ ] x ⏳ 2026-11-12");
+		expect(patchLine("- [ ] x", { assignee: "Ana $& López" })).toBe("- [ ] x 👤 [[Ana $& López]]");
+		expect(patchLine("- [ ] x", { assignee: "folder/Ana.md" })).toBe("- [ ] x 👤 [[Ana]]");
+	});
+});
+
+describe("comment authors", () => {
+	it("reads the author at the start of a comment and keeps the timestamp prefix", () => {
+		const c = classifyChild("\t- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] vuelos reservados");
+		expect(c).toMatchObject({ kind: "comment", ts: "2026-11-11T10:00:00+01:00", author: "Ana López", authorRaw: "Ana López", text: "vuelos reservados" });
+		expect(classifyChild("\t- 2026-11-11: 👤 [[folder/Ana|A]] hola")).toMatchObject({ author: "Ana", authorRaw: "folder/Ana", text: "hola" });
+	});
+	it("leaves comments without an author as they were", () => {
+		const c = classifyChild("\t- 2026-11-11T00:18:19+01:00: ques es esto");
+		expect(c).toMatchObject({ kind: "comment", text: "ques es esto" });
+		expect(c.author).toBeUndefined();
+		// a 👤 later in the text is just text
+		expect(classifyChild("\t- 2026-11-11: gracias 👤 [[Ana]]")).toMatchObject({ text: "gracias 👤 [[Ana]]" });
+	});
+	it("builds the task with author-bearing comments", () => {
+		const t = parseFileTasks("a.md", "- [ ] t\n\t- 2026-11-11T10:00:00+01:00: 👤 [[Ana]] one\n\t- 2026-11-11T11:00:00+01:00: two");
+		expect(t[0].comments.map((c) => [c.author ?? null, c.text])).toEqual([["Ana", "one"], [null, "two"]]);
+	});
+});
