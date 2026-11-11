@@ -34,6 +34,8 @@ export interface Task {
 	doneDate?: string;
 	created?: string;
 	time?: string;
+	/** planned duration in minutes (⏱️ 1h30m) */
+	duration?: number;
 	priority: Priority;
 	recurrence?: string;
 	id?: string;
@@ -55,11 +57,13 @@ export interface Task {
 }
 
 export type ViewMode = "list" | "board" | "calendar";
+export type CalRange = "month" | "week" | "3days" | "day";
 export type GroupBy = "none" | "date" | "project" | "priority" | "label";
 export type SortBy = "priority" | "date" | "name";
 
 export interface ViewState {
 	mode: ViewMode;
+	calRange: CalRange;
 	groupBy: GroupBy;
 	sortBy: SortBy;
 	descending: boolean;

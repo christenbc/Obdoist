@@ -44,6 +44,18 @@ describe("parseLine", () => {
 	});
 });
 
+describe("duration", () => {
+	it("parses and patches ⏱️ durations", () => {
+		expect(parseLine(REAL_LINES[3])!.duration).toBe(155);
+		expect(parseLine("- [ ] x ⏱️ 1h")!.duration).toBe(60);
+		expect(parseLine("- [ ] x ⏱️ 45m")!.duration).toBe(45);
+		expect(parseLine("- [ ] x")!.duration).toBeUndefined();
+		expect(patchLine(REAL_LINES[3], { duration: 90 })).toBe("- [ ] mzsdz ⏰ 13:05 ⏱️ 1h30m ➕ 2026-11-11 🛫 2026-11-12 📅 2026-11-13");
+		expect(patchLine("- [ ] x ⏰ 10:00", { duration: 60 })).toBe("- [ ] x ⏰ 10:00 ⏱️ 1h");
+		expect(patchLine("- [ ] x ⏰ 10:00 ⏱️ 1h", { duration: null })).toBe("- [ ] x ⏰ 10:00");
+	});
+});
+
 describe("patchLine", () => {
 	it("is a no-op for empty patch", () => {
 		for (const l of REAL_LINES) expect(patchLine(l, {})).toBe(l);

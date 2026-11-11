@@ -35,6 +35,8 @@ export class TasksView extends ItemView {
 	private topEl!: HTMLElement;
 	private contentEl2!: HTMLElement;
 	private compact = false;
+	private backBtn?: HTMLButtonElement;
+	private fwdBtn?: HTMLButtonElement;
 	private projectsOpen = true;
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
@@ -105,6 +107,9 @@ export class TasksView extends ItemView {
 		this.measure();
 
 		this.registerEvent(this.plugin.index.on("changed", () => this.render()));
+		// keep the back/forward arrows in sync with the tab history
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		this.registerEvent((this.leaf as any).on("history-change", () => this.updateHistoryButtons()));
 		this.render();
 		await this.plugin.index.ensureBuilt();
 		this.render();
@@ -254,27 +259,60 @@ export class TasksView extends ItemView {
 	private renderTop(): void {
 		const top = this.topEl;
 		top.empty();
-		const menu = top.createEl("button", { cls: "clickable-icon tdt-menu-btn", attr: { "aria-label": t("nav.menu"), type: "button" } });
+		const row = top.createDiv({ cls: "tdt-toprow" });
+
+		const menu = row.createEl("button", { cls: "clickable-icon tdt-menu-btn", attr: { "aria-label": t("nav.menu"), type: "button" } });
 		setIcon(menu, "panel-left");
 		this.registerDomEvent(menu, "click", () => this.toggleSidebar(true));
 
-		const n = this.nav;
-		const title = top.createDiv({ cls: "tdt-title" });
-		title.createEl("h1", { text: this.titleFor(n) });
+		// Obsidian's own header (with back/forward) is hidden on desktop, so the arrows live here
+		this.backBtn = this.fwdBtn = undefined;
+		if (!Platform.isMobile) {
+			const mk = (dir: "back" | "forward", icon: string, label: string) => {
+				const b = row.createEl("button", { cls: "clickable-icon tdt-hist-btn", attr: { "aria-label": label, type: "button" } });
+				setIcon(b, icon);
+				this.registerDomEvent(b, "click", () => {
+					// eslint-disable-next-line @typescript-eslint/no-explicit-any
+					void (this.leaf as any).history?.[dir]?.();
+				});
+				return b;
+			};
+			this.backBtn = mk("back", "arrow-left", "Back");
+			this.fwdBtn = mk("forward", "arrow-right", "Forward");
+			this.updateHistoryButtons();
+		}
 
-		if (n.type === "filters" || n.type === "search" || n.type === "completed") return;
-		const btn = top.createEl("button", { cls: "tdt-layout-btn", type: "button" });
-		setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
-		btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
-		this.registerDomEvent(btn, "click", () =>
-			openLayoutMenu({
-				anchor: btn,
-				state: this.viewState(),
-				labels: [...this.plugin.index.labelCounts().keys()].sort(),
-				compact: this.compact,
-				onChange: (next) => this.setViewState(next),
-			}),
-		);
+		row.createDiv({ cls: "tdt-toprow-spacer" });
+
+		const n = this.nav;
+		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed") {
+			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
+			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
+			btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
+			this.registerDomEvent(btn, "click", () =>
+				openLayoutMenu({
+					anchor: btn,
+					state: this.viewState(),
+					labels: [...this.plugin.index.labelCounts().keys()].sort(),
+					compact: this.compact,
+					onChange: (next) => this.setViewState(next),
+				}),
+			);
+		}
+
+		top.createDiv({ cls: "tdt-page-title" }).createEl("h1", { text: this.titleFor(n) });
+	}
+
+	private updateHistoryButtons(): void {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const h = (this.leaf as any).history as { backHistory?: unknown[]; forwardHistory?: unknown[] } | undefined;
+		const set = (b: HTMLButtonElement | undefined, enabled: boolean) => {
+			if (!b) return;
+			b.disabled = !enabled;
+			b.toggleClass("is-disabled", !enabled);
+		};
+		set(this.backBtn, !!h?.backHistory?.length);
+		set(this.fwdBtn, !!h?.forwardHistory?.length);
 	}
 
 	private titleFor(n: NavTarget): string {
@@ -340,6 +378,7 @@ export class TasksView extends ItemView {
 			visible,
 			openDetail: (task) => new TaskDetailModal(this.app, this.plugin, task).open(),
 			quickAdd: (o) => this.plugin.openQuickAdd(o),
+			setView: (patch) => this.setViewState({ ...view, ...patch }),
 		};
 	}
 

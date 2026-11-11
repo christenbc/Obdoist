@@ -10,6 +10,7 @@ import type { Settings } from "./settings";
 
 export class StaleError extends Error {}
 export class CycleError extends Error {}
+export class BlockedError extends Error {}
 
 export interface NewTask {
 	/** raw title (tags allowed) */
@@ -86,6 +87,7 @@ export class TaskEditor {
 		} catch (e) {
 			if (e instanceof StaleError) new Notice(t("task.stale"));
 			else if (e instanceof CycleError) new Notice(t("task.dep.cycle"));
+			else if (e instanceof BlockedError) new Notice(t("task.completeBlocked"));
 			else {
 				console.error("[obdoist]", e);
 				new Notice(t("notice.writeFailed") + (e instanceof Error ? e.message : String(e)));
@@ -109,7 +111,9 @@ export class TaskEditor {
 		});
 	}
 
-	toggle(task: Task): Promise<void> {
+	async toggle(task: Task): Promise<void> {
+		// a task blocked by an unfinished one cannot be completed (it can still be reopened)
+		if (!task.done && task.isBlocked) throw new BlockedError();
 		return this.mutate(task, (lines, i, end) => {
 			const p = parseLine(lines[i]);
 			if (!p) return;

@@ -26,6 +26,7 @@ const RE = {
 	cancelled: tok("❌", DATE),
 	created: tok("➕", DATE),
 	time: tok("⏰", "(\\d{1,2}:\\d{2})"),
+	duration: tok("⏱", "(\\d+h\\d+m|\\d+h|\\d+m)"),
 	id: tok("🆔", "([A-Za-z0-9_-]+)"),
 	blockedBy: tok("⛔", "([A-Za-z0-9_,-]+)"),
 	recurrence: new RegExp(`🔁${VS}\\s*((?:(?!${MARKERS}).)+)`, "u"),
@@ -59,11 +60,25 @@ export interface ParsedLine {
 	doneDate?: string;
 	created?: string;
 	time?: string;
+	duration?: number;
 	priority: Priority;
 	recurrence?: string;
 	id?: string;
 	blockedBy: string[];
 	labels: string[];
+}
+
+export function parseDuration(s: string | undefined): number | undefined {
+	if (!s) return undefined;
+	const m = /^(?:(\d+)h)?(?:(\d+)m)?$/.exec(s);
+	if (!m || (!m[1] && !m[2])) return undefined;
+	return Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0);
+}
+
+export function formatDuration(min: number): string {
+	const h = Math.floor(min / 60);
+	const m = min % 60;
+	return `${h ? `${h}h` : ""}${m ? `${m}m` : ""}` || "0m";
 }
 
 export function extractLabels(text: string): string[] {
@@ -109,6 +124,7 @@ export function parseLine(line: string): ParsedLine | null {
 		doneDate: g(RE.done),
 		created: g(RE.created),
 		time: g(RE.time),
+		duration: parseDuration(g(RE.duration)),
 		priority: prio as Priority,
 		recurrence: g(RE.recurrence)?.trim(),
 		id: g(RE.id),
@@ -131,6 +147,8 @@ export interface LinePatch {
 	start?: string | null;
 	doneDate?: string | null;
 	time?: string | null;
+	/** minutes; null removes */
+	duration?: number | null;
 	priority?: Priority;
 	recurrence?: string | null;
 	id?: string | null;
@@ -172,6 +190,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 	}
 	if (patch.created !== undefined) body = setToken(body, "➕", RE.created, patch.created);
 	if (patch.time !== undefined) body = setToken(body, "⏰", RE.time, patch.time);
+	if (patch.duration !== undefined) body = setToken(body, "⏱️", RE.duration, patch.duration === null ? null : formatDuration(patch.duration));
 	if (patch.recurrence !== undefined) body = setToken(body, "🔁", RE.recurrence, patch.recurrence);
 	if (patch.id !== undefined) body = setToken(body, "🆔", RE.id, patch.id);
 	if (patch.blockedBy !== undefined) {
@@ -296,6 +315,7 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			doneDate: p.doneDate,
 			created: p.created,
 			time: p.time,
+			duration: p.duration,
 			priority: p.priority,
 			recurrence: p.recurrence,
 			id: p.id,

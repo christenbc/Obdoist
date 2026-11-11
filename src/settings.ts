@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const DEFAULT_VIEW: ViewState = {
 	mode: "list",
+	calRange: "month",
 	groupBy: "none",
 	sortBy: "priority",
 	descending: true,

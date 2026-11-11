@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { TFile } from "obsidian";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { TaskEditor, CycleError } from "../src/editor";
+import { BlockedError, CycleError, TaskEditor } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
@@ -175,6 +175,16 @@ describe("TaskEditor against an in-memory vault", () => {
 
 		await ctx.ed.removeDependency(ctx.find("inbox one"), id);
 		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] inbox one");
+	});
+
+	it("does not complete a blocked task until its blocker is done", async () => {
+		await ctx.ed.addDependency(ctx.find("two"), ctx.find("three"));
+		const before = ctx.vault.files.get("a.md");
+		await expect(ctx.ed.toggle(ctx.find("two"))).rejects.toBeInstanceOf(BlockedError);
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+		await ctx.ed.toggle(ctx.find("three")); // complete the blocker
+		await ctx.ed.toggle(ctx.find("two")); // now allowed
+		expect(ctx.vault.files.get("a.md")).toContain(`- [x] two ⛔`);
 	});
 
 	it("adds tasks to inbox and projects, and moves them", async () => {

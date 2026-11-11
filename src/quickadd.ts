@@ -6,6 +6,7 @@ import type { Priority } from "./model";
 
 export interface QuickAddPrefill {
 	due?: string;
+	time?: string;
 	project?: string;
 	label?: string;
 	parentTitle?: string;
@@ -64,7 +65,7 @@ export class QuickAddModal extends Modal {
 		return {
 			title: p.title,
 			due: m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due,
-			time: m.time !== undefined ? m.time || undefined : p.time,
+			time: m.time !== undefined ? m.time || undefined : p.time ?? this.prefill.time,
 			priority: m.priority !== undefined ? m.priority : p.priority,
 			recurrence: m.recurrence !== undefined ? m.recurrence || undefined : p.recurrence,
 			project: m.project !== undefined ? m.project || undefined : p.project ?? this.prefill.project,

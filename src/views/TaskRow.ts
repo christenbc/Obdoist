@@ -15,7 +15,8 @@ export interface UICtx {
 	view: ViewState;
 	visible: Set<Task>;
 	openDetail(task: Task): void;
-	quickAdd(opts?: { due?: string; project?: string; label?: string }): void;
+	quickAdd(opts?: { due?: string; time?: string; project?: string; label?: string }): void;
+	setView(patch: Partial<ViewState>): void;
 }
 
 export function dateClass(date: string, todayS: string): string {
@@ -31,8 +32,17 @@ export function dateLabel(date: string, todayS: string): string {
 	return formatDateLabel(date, todayS, { today: t("today"), tomorrow: t("tomorrow"), yesterday: t("yesterday") }, locale());
 }
 
+export const blockerNames = (task: Task): string =>
+	task.blockers
+		.filter((b) => !b.done)
+		.map((b) => b.title)
+		.join(", ");
+
 export async function toggleTask(ctx: UICtx, task: Task): Promise<void> {
-	if (!task.done && task.isBlocked) new Notice(t("task.completeBlocked"));
+	if (!task.done && task.isBlocked) {
+		new Notice(`${t("task.completeBlocked")} ${blockerNames(task)}`.trim());
+		return;
+	}
 	// keep it visible (struck through) until the user navigates away
 	if (task.done) unmarkRecentlyDone(task);
 	else markRecentlyDone(task);
@@ -87,8 +97,14 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	else menu.showAtPosition(ev);
 }
 
+/** Collapsed parents (session only), keyed so it survives re-indexing. */
+const collapsed = new Set<string>();
+const ckey = (x: Task) => `${x.path}\u0000${x.titleRaw}`;
+
 export interface RowOpts {
 	depth?: number;
+	/** the row is followed by its subtasks, so the sub-task chip can fold them */
+	collapsible?: boolean;
 	card?: boolean;
 	showProject?: boolean;
 	draggable?: boolean;
@@ -102,7 +118,15 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	row.dataset.key = task.key;
 	if (opts.depth) row.style.setProperty("--tdt-depth", String(opts.depth));
 
-	const check = row.createEl("button", { cls: "tdt-check", attr: { "aria-label": task.done ? "Reopen" : "Complete", type: "button" } });
+	const locked = task.isBlocked && !task.done;
+	const check = row.createEl("button", {
+		cls: "tdt-check",
+		attr: {
+			"aria-label": locked ? `${t("task.blocked")}: ${blockerNames(task)}` : task.done ? "Reopen" : "Complete",
+			"aria-disabled": locked ? "true" : "false",
+			type: "button",
+		},
+	});
 	check.createSpan({ cls: "tdt-check-mark" });
 	setIcon(check.firstElementChild as HTMLElement, "check");
 	ctx.owner.registerDomEvent(check, "click", (e) => {
@@ -139,9 +163,28 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	}
 	if (task.subtasks.length) {
 		const done = task.subtasks.filter((s) => s.done).length;
-		const chip = meta.createSpan({ cls: "tdt-chip" });
-		setIcon(chip.createSpan({ cls: "tdt-ico" }), "git-fork");
-		chip.createSpan({ text: `${done}/${task.subtasks.length}` });
+		const label = `${done}/${task.subtasks.length}`;
+		if (opts.collapsible) {
+			const chip = meta.createEl("button", { cls: "tdt-chip tdt-subchip", attr: { type: "button", "aria-label": t("task.subtasks"), "aria-expanded": String(!collapsed.has(ckey(task))) } });
+			setIcon(chip.createSpan({ cls: "tdt-ico" }), "git-fork");
+			chip.createSpan({ text: label });
+			const chev = chip.createSpan({ cls: "tdt-ico tdt-subchip-chev" });
+			setIcon(chev, collapsed.has(ckey(task)) ? "chevron-right" : "chevron-down");
+			ctx.owner.registerDomEvent(chip, "click", (e) => {
+				e.stopPropagation();
+				const k = ckey(task);
+				if (collapsed.has(k)) collapsed.delete(k);
+				else collapsed.add(k);
+				const isCollapsed = collapsed.has(k);
+				chip.setAttr("aria-expanded", String(!isCollapsed));
+				setIcon(chev, isCollapsed ? "chevron-right" : "chevron-down");
+				row.parentElement?.querySelector(":scope > .tdt-children")?.toggleClass("is-collapsed", isCollapsed);
+			});
+		} else {
+			const chip = meta.createSpan({ cls: "tdt-chip" });
+			setIcon(chip.createSpan({ cls: "tdt-ico" }), "git-fork");
+			chip.createSpan({ text: label });
+		}
 	}
 	if (task.comments.length) {
 		const chip = meta.createSpan({ cls: "tdt-chip" });
@@ -198,10 +241,11 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 /** Render a task followed by its (visible) subtasks, indented. */
 export function renderTaskTree(parent: HTMLElement, task: Task, ctx: UICtx, depth = 0, opts: RowOpts = {}): void {
 	const wrap = parent.createDiv({ cls: "tdt-item" });
-	renderRow(wrap, task, ctx, { ...opts, depth });
+	renderRow(wrap, task, ctx, { ...opts, depth, collapsible: true });
 	const subs = nestedSubtasks(task, ctx.visible, ctx.view);
 	if (subs.length) {
 		const kids = wrap.createDiv({ cls: "tdt-children" });
+		if (collapsed.has(ckey(task))) kids.addClass("is-collapsed");
 		for (const s of subs) renderTaskTree(kids, s, ctx, depth + 1, opts);
 	}
 }

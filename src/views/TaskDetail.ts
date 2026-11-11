@@ -4,7 +4,7 @@ import { locale, t } from "../i18n";
 import { renderInline, titleNoteLink } from "../inline";
 import type ObdoistPlugin from "../main";
 import type { ChildLine, Priority, Task } from "../model";
-import { dateClass, dateLabel } from "./TaskRow";
+import { blockerNames, dateClass, dateLabel } from "./TaskRow";
 
 class TaskPicker extends FuzzySuggestModal<Task> {
 	constructor(app: App, private items: Task[], private onPick: (t: Task) => void) {
@@ -91,7 +91,12 @@ export class TaskDetailModal extends Modal {
 
 		// ---------------------------------------------------------- title
 		const head = el.createDiv({ cls: "tdt-detail-head" });
-		const check = head.createEl("button", { cls: `tdt-check p${task.priority}${task.done ? " is-done" : ""}`, type: "button" });
+		const lockedMain = task.isBlocked && !task.done;
+		const check = head.createEl("button", {
+			cls: `tdt-check p${task.priority}${task.done ? " is-done" : ""}${lockedMain ? " is-blocked" : ""}`,
+			attr: { "aria-disabled": String(lockedMain), ...(lockedMain ? { "aria-label": `${t("task.blocked")}: ${blockerNames(task)}` } : {}) },
+			type: "button",
+		});
 		setIcon(check.createSpan({ cls: "tdt-check-mark" }), "check");
 		check.addEventListener("click", () => void this.op(() => this.ed.toggle(task)));
 		const title = head.createEl("input", { cls: "tdt-detail-title", type: "text", value: task.titleRaw });
@@ -174,7 +179,12 @@ export class TaskDetailModal extends Modal {
 		subSec.createDiv({ cls: "tdt-section-title", text: `${t("task.subtasks")}${task.subtasks.length ? ` (${task.subtasks.filter((s) => s.done).length}/${task.subtasks.length})` : ""}` });
 		for (const s of task.subtasks) {
 			const r = subSec.createDiv({ cls: `tdt-sub${s.done ? " is-done" : ""}` });
-			const c = r.createEl("button", { cls: `tdt-check p${s.priority}${s.done ? " is-done" : ""}`, type: "button" });
+			const lockedSub = s.isBlocked && !s.done;
+			const c = r.createEl("button", {
+				cls: `tdt-check p${s.priority}${s.done ? " is-done" : ""}${lockedSub ? " is-blocked" : ""}`,
+				attr: { "aria-disabled": String(lockedSub), ...(lockedSub ? { "aria-label": `${t("task.blocked")}: ${blockerNames(s)}` } : {}) },
+				type: "button",
+			});
 			setIcon(c.createSpan({ cls: "tdt-check-mark" }), "check");
 			c.addEventListener("click", () => void this.op(() => this.ed.toggle(s)));
 			const tt = r.createDiv({ cls: "tdt-sub-title" });
