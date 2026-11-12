@@ -45,6 +45,18 @@ Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `�
 
 `⏰`, `⏱️` and `👤` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
 
+## When a task outgrows the line
+
+A task is a line. A paragraph of context fits under it as a description (`- >`) or a comment. Some tasks outgrow that: a brief, a spec, a page of notes you want to link, embed and find on their own. That content is a note. Keep the dates, the priority and the assignee on the line, and point the title at the note:
+
+```markdown
+- [ ] [[Design meeting notes]] ⏫ ➕ 2026-11-10 ⏳ 2026-11-12
+```
+
+The wikilink is an ordinary Obsidian link. Click it to open the note, hover it to preview it. The task dialog shows **Open note** whenever the title contains one, whether the link is the whole title or sits next to other words (`Review the brief [[Design meeting notes]]`). Checking the box completes the task; the note stays where it is.
+
+One long task does not have to turn every other task into its own file. The line stays the task. The note is the document.
+
 ## Members and assignees
 
 A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`). Assign a task to one with `👤 [[Member]]`, from the task dialog, the row menu, quick add (`+carlos`), or by dragging a card between assignee columns on the board. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
