@@ -47,9 +47,12 @@ export class TaskIndex extends Events {
 			vault.on("delete", (f: TAbstractFile) => {
 				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
+				// a project note with no tasks is absent from `files`, but still listed until we relink
+				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path);
 				this.sections.delete(f.path);
 				this.statuses.delete(f.path);
-				if (this.files.delete(f.path)) this.relink();
+				const hadTasks = this.files.delete(f.path);
+				if (hadTasks || wasProject) this.relink();
 			}),
 		);
 		plugin.registerEvent(

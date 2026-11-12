@@ -39,6 +39,39 @@ describe("archived projects", () => {
 		expect(back.archived.size).toBe(0);
 		expect(back.activeTasks).toHaveLength(1);
 	});
+
+	it("relinks when an empty project note is deleted", () => {
+		const notes = [{ path: "projects/Empty.md", basename: "Empty", extension: "md" }];
+		let onDelete: (f: { path: string }) => void = () => {};
+		const app = {
+			vault: {
+				getMarkdownFiles: () => notes.slice(),
+				on: (ev: string, cb: (f: { path: string }) => void) => {
+					if (ev === "delete") onDelete = cb;
+					return {};
+				},
+			},
+			metadataCache: { on: () => ({}) },
+		};
+		const settings = { ...DEFAULT_SETTINGS, inboxFile: "tasks/active.md", projectsFolder: "projects" };
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const idx = new TaskIndex(app as any, () => settings);
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		idx.attach({ registerEvent: () => {} } as any);
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const priv = idx as any;
+		priv.built = true;
+		priv.setFile("projects/Empty.md", "---\nstatus: archived\n---\n# Tasks\n");
+		priv.relink();
+		expect(idx.archived.has("Empty")).toBe(true);
+		expect(idx.projectNames(true)).toContain("Empty");
+		expect(idx.all).toHaveLength(0);
+
+		notes.pop();
+		onDelete({ path: "projects/Empty.md" });
+		expect(idx.archived.has("Empty")).toBe(false);
+		expect(idx.projectNames(true)).not.toContain("Empty");
+	});
 });
 
 describe("members in the index", () => {

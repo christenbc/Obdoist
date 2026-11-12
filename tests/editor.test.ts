@@ -59,7 +59,16 @@ function setup(files: Record<string, string>) {
 		refreshMembers: () => {},
 	};
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const ed = new TaskEditor({ vault } as any, index as any, () => DEFAULT_SETTINGS);
+	const app = {
+		vault,
+		fileManager: {
+			trashFile: async (f: TFile) => {
+				vault.files.delete(f.path);
+				vault.handles.delete(f.path);
+			},
+		},
+	};
+	const ed = new TaskEditor(app as any, index as any, () => DEFAULT_SETTINGS);
 	return {
 		vault,
 		index,
@@ -454,6 +463,21 @@ describe("creating projects", () => {
 		expect(await ctx.ed.createProject("Casa")).toBe("Casa");
 		expect(ctx.vault.files.get("projects/Casa.md")).toBe("# Tasks\n- [ ] keep");
 		expect(await ctx.ed.createProject("  ///  ")).toBeUndefined();
+	});
+});
+
+describe("deleting projects", () => {
+	it("trashes the project note and leaves other notes", async () => {
+		const ctx = setup({ "projects/Casa.md": "# Tasks\n- [ ] keep", "projects/Otro.md": "# Tasks\n- [ ] stay" });
+		expect(await ctx.ed.deleteProject("Casa")).toBe(true);
+		expect(ctx.vault.files.has("projects/Casa.md")).toBe(false);
+		expect(ctx.vault.files.get("projects/Otro.md")).toBe("# Tasks\n- [ ] stay");
+	});
+
+	it("does nothing when the project note is missing", async () => {
+		const ctx = setup({ "tasks/active.md": "- [ ] inbox" });
+		expect(await ctx.ed.deleteProject("Nadie")).toBe(false);
+		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] inbox");
 	});
 });
 

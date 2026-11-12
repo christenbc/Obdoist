@@ -599,6 +599,14 @@ export class TaskEditor {
 		return name;
 	}
 
+	/** Send the project note, and the tasks inside it, to the trash. No-op when the note is missing. */
+	async deleteProject(name: string): Promise<boolean> {
+		const existing = this.app.vault.getAbstractFileByPath(this.targetPath(name));
+		if (!(existing instanceof TFile)) return false;
+		await this.app.fileManager.trashFile(existing);
+		return true;
+	}
+
 	// ----------------------------------------------------------------- members
 
 	/** Create a member note (frontmatter `name`) in the members folder, or reuse the existing one. */

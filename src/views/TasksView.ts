@@ -546,7 +546,7 @@ export class TasksView extends ItemView {
 		return f instanceof TFile ? f : null;
 	}
 
-	/** Actions of a project in the sidebar: archive it. */
+	/** Actions of a project in the sidebar: archive or delete it. */
 	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }): void {
 		const menu = new Menu();
 		menu.addItem((i) =>
@@ -557,8 +557,23 @@ export class TasksView extends ItemView {
 					if (window.confirm(t("project.archive.confirm"))) void this.setArchived(name, true);
 				}),
 		);
+		menu.addSeparator();
+		menu.addItem((i) =>
+			i
+				.setTitle(t("project.delete"))
+				.setIcon("trash-2")
+				.onClick(() => {
+					if (window.confirm(t("project.delete.confirm"))) void this.deleteProject(name);
+				}),
+		);
 		if (at instanceof MouseEvent) menu.showAtMouseEvent(at);
 		else menu.showAtPosition(at);
+	}
+
+	/** Trash the project note. Leave the view when it was the open project. */
+	private async deleteProject(name: string): Promise<void> {
+		const ok = await this.plugin.editor.run(() => this.plugin.editor.deleteProject(name));
+		if (ok && this.nav.type === "project" && this.nav.name === name) this.go({ type: "inbox" });
 	}
 
 	/** Archive = `status: archived` in the project note's frontmatter; restore removes the property. */
@@ -577,6 +592,10 @@ export class TasksView extends ItemView {
 		bar.createSpan({ cls: "tdt-archived-text", text: t("project.archived") });
 		const b = bar.createEl("button", { text: t("project.restore"), type: "button" });
 		this.registerDomEvent(b, "click", () => void this.setArchived(name, false));
+		const del = bar.createEl("button", { text: t("project.delete"), type: "button" });
+		this.registerDomEvent(del, "click", () => {
+			if (window.confirm(t("project.delete.confirm"))) void this.deleteProject(name);
+		});
 	}
 
 	private renderTasks(el: HTMLElement, nav: NavTarget): void {
