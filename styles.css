@@ -528,8 +528,16 @@ button.tdt-cal-seg-btn.is-active { background: var(--background-primary); color:
 .tdt-tg-dow { text-transform: capitalize; }
 .tdt-tg-dnum { font-weight: 600; color: var(--text-normal); min-width: 22px; text-align: center; line-height: 22px; border-radius: 12px; }
 .tdt-tg-dh.is-today .tdt-tg-dnum { background: var(--tdt-accent); color: var(--text-on-accent); padding: 0 5px; }
-.tdt-tg-allday { border-bottom: 1px solid var(--background-modifier-border); min-height: 28px; }
-.tdt-tg-adcell { display: flex; flex-direction: column; gap: 2px; padding: 3px 2px; border-left: 1px solid var(--background-modifier-border); min-width: 0; }
+.tdt-tg-allday { border-bottom: 1px solid var(--background-modifier-border); min-height: 28px; align-items: start; }
+.tdt-tg-adcell { display: flex; flex-direction: column; gap: 2px; padding: 3px 2px; border-left: 1px solid var(--background-modifier-border); min-width: 0; align-self: stretch; }
+.tdt-tg-adlist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tdt-tg-adcell:not(.is-open) .tdt-tg-adchip.is-extra { display: none; }
+button.tdt-tg-more {
+	align-self: flex-start; width: auto; height: auto; margin: 0; padding: 1px 4px;
+	background: transparent; box-shadow: none; border: 0; border-radius: 4px;
+	color: var(--text-faint); font-size: 11px; font-weight: 500; line-height: 1.4; cursor: pointer;
+}
+button.tdt-tg-more:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .tdt-tg-adcell.is-drop, .tdt-tg-col.is-drop { background: var(--tdt-accent-soft); }
 .tdt-tg-adchip, .tdt-tg-ev {
 	display: flex; gap: 5px; border-radius: 6px; font-size: 11px; line-height: 1.25; cursor: pointer; overflow: hidden;
@@ -553,7 +561,14 @@ button.tdt-tg-check.is-blocked { border-style: dashed; opacity: 0.5; cursor: not
 .tdt-tg-scroll { max-height: min(62vh, 640px); min-height: 280px; overflow-y: auto; position: relative; }
 .tdt-tg-body { position: relative; }
 .tdt-tg-hours { position: relative; padding: 0; }
-.tdt-tg-hour { position: absolute; right: 6px; transform: translateY(-50%); }
+.tdt-tg-hour { position: absolute; right: 6px; transform: translateY(-50%); z-index: 1; }
+.tdt-tg-rest {
+	position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none;
+	background: color-mix(in srgb, var(--text-faint) 16%, transparent);
+}
+.tdt-tg-col.is-drop .tdt-tg-rest { background: transparent; }
+.tdt-rest-sep { align-self: center; color: var(--text-muted); padding: 0 2px; }
+.tdt-setting-group { margin-bottom: var(--size-4-2); }
 .tdt-tg-col {
 	position: relative; border-left: 1px solid var(--background-modifier-border);
 	background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--tdt-hour) - 1px), var(--background-modifier-border) calc(var(--tdt-hour) - 1px), var(--background-modifier-border) var(--tdt-hour));
@@ -627,6 +642,10 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 .tdt-cal-chip.is-deadline { display: flex; align-items: center; gap: 3px; background: transparent; border: 1px dashed var(--text-faint); color: var(--text-muted); }
 .tdt-cal-chip.is-deadline .tdt-ico svg, .tdt-tg-adchip.is-deadline .tdt-ico svg { width: 11px; height: 11px; }
 .tdt-cal-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tdt-cal-chip .tdt-link,
+.tdt-tg-title .tdt-link { text-decoration: none; }
+.tdt-cal-chip .tdt-link:hover,
+.tdt-tg-title .tdt-link:hover { text-decoration: underline; }
 .tdt-cal-chip.is-deadline.is-overdue, .tdt-tg-adchip.is-deadline.is-overdue { border-color: var(--tdt-red); color: var(--tdt-red); }
 .tdt-tg-adchip.is-deadline { background: transparent; border: 1px dashed var(--text-faint); color: var(--text-muted); }
 .tdt-dot.is-deadline { background: transparent; border: 1px dashed var(--text-muted); width: 7px; height: 7px; box-sizing: border-box; }
@@ -892,4 +911,3 @@ body.is-mobile .tdt-modal {
 	.tdt-nav-item .tdt-nav-more { display: none; }
 	.tdt-nav-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
-

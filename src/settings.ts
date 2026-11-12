@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
 import type { CustomFilter, ViewState } from "./model";
 import { t } from "./i18n";
@@ -14,6 +14,16 @@ export interface Settings {
 	inboxScope: "all" | "file";
 	language: "auto" | "es" | "en";
 	weekStart: number;
+	/** shade off-hours on the week, 3-day, and day calendars */
+	shadeRest: boolean;
+	/** rest window start hour, 0–23. Later than `restEnd` means the window crosses midnight. */
+	restStart: number;
+	/** rest window end hour, 0–23 */
+	restEnd: number;
+	/** all-day chips shown per day before +N on the week, 3-day, and day calendars */
+	allDayLimit: number;
+	/** start the all-day row expanded, so every chip is visible until folded */
+	allDayOpen: boolean;
 	excludeFolders: string;
 	lastNav: string;
 	sidebarCollapsed: boolean;
@@ -32,6 +42,18 @@ const CHECKBOX_SHAPES: readonly CheckboxShape[] = ["circle", "rounded"];
 export const checkboxShapeOf = (value: string | undefined): CheckboxShape =>
 	CHECKBOX_SHAPES.includes(value as CheckboxShape) ? (value as CheckboxShape) : "circle";
 
+export function hourSetting(value: unknown, fallback: number): number {
+	const n = typeof value === "number" ? value : Number(value);
+	return Number.isInteger(n) && n >= 0 && n <= 23 ? n : fallback;
+}
+
+/** Whole number in `0…max`. Anything else keeps the fallback. */
+export function countSetting(value: unknown, fallback: number, max = 99): number {
+	if (typeof value === "string" && value.trim() === "") return fallback;
+	const n = typeof value === "number" ? value : Number(value);
+	return Number.isInteger(n) && n >= 0 && n <= max ? n : fallback;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
 	inboxFile: "Obdoist/inbox.md",
 	projectsFolder: "Obdoist/projects",
@@ -40,6 +62,11 @@ export const DEFAULT_SETTINGS: Settings = {
 	inboxScope: "all",
 	language: "auto",
 	weekStart: 1,
+	shadeRest: true,
+	restStart: 0,
+	restEnd: 8,
+	allDayLimit: 3,
+	allDayOpen: false,
 	excludeFolders: "",
 	lastNav: "today",
 	sidebarCollapsed: false,
@@ -139,6 +166,63 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.addOption("0", t("set.sunday"))
 					.setValue(String(s.weekStart))
 					.onChange(async (v) => { s.weekStart = Number(v); await save(); this.plugin.refreshViews(); }),
+			);
+		const rest = new Setting(el).setName(t("set.restHours")).setDesc(t("set.restHours.desc"));
+		const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
+		rest.addDropdown((d) => {
+			for (let h = 0; h < 24; h++) d.addOption(String(h), hourLabel(h));
+			d.setValue(String(s.restStart)).onChange(async (v) => {
+				s.restStart = Number(v);
+				await save();
+				this.plugin.refreshViews();
+			});
+			d.selectEl.setAttr("aria-label", t("set.restStart"));
+		});
+		rest.controlEl.createSpan({ cls: "tdt-rest-sep", text: "–" });
+		rest.addDropdown((d) => {
+			for (let h = 0; h < 24; h++) d.addOption(String(h), hourLabel(h));
+			d.setValue(String(s.restEnd)).onChange(async (v) => {
+				s.restEnd = Number(v);
+				await save();
+				this.plugin.refreshViews();
+			});
+			d.selectEl.setAttr("aria-label", t("set.restEnd"));
+		});
+		rest.addToggle((tog) => {
+			tog.setValue(s.shadeRest).onChange(async (v) => {
+				s.shadeRest = v;
+				await save();
+				this.plugin.refreshViews();
+			});
+			tog.toggleEl.setAttr("aria-label", t("set.restToggle"));
+		});
+		new SettingGroup(el)
+			.addClass("tdt-setting-group")
+			.addSetting((setting) =>
+				setting.setName(t("set.allDayLimit")).setDesc(t("set.allDayLimit.desc")).addText((x) => {
+					x.setValue(String(s.allDayLimit));
+					x.inputEl.type = "number";
+					x.inputEl.min = "0";
+					x.inputEl.max = "99";
+					x.inputEl.addEventListener("change", async () => {
+						s.allDayLimit = countSetting(x.inputEl.value, DEFAULT_SETTINGS.allDayLimit);
+						x.setValue(String(s.allDayLimit));
+						await save();
+						this.plugin.refreshViews();
+					});
+				}),
+			)
+			.addSetting((setting) =>
+				setting
+					.setName(t("set.allDayOpen"))
+					.setDesc(t("set.allDayOpen.desc"))
+					.addToggle((tog) =>
+						tog.setValue(s.allDayOpen).onChange(async (v) => {
+							s.allDayOpen = v;
+							await save();
+							this.plugin.refreshViews();
+						}),
+					),
 			);
 		new Setting(el)
 			.setName(t("set.language"))

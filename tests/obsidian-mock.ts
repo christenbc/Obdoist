@@ -15,6 +15,7 @@ export const normalizePath = (p: string) => p;
 export const debounce = (fn: () => void) => fn;
 export class PluginSettingTab {}
 export class Setting {}
+export class SettingGroup {}
 export class Plugin {}
 export class Modal {}
 export const setIcon = () => {};

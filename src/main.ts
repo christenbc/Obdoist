@@ -4,7 +4,7 @@ import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
-import { checkboxShapeOf, DEFAULT_SETTINGS, ObdoistSettingTab, type Settings } from "./settings";
+import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 
 export default class ObdoistPlugin extends Plugin {
@@ -31,6 +31,11 @@ export default class ObdoistPlugin extends Plugin {
 			}
 		}
 		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
+		this.settings.shadeRest = this.settings.shadeRest !== false;
+		this.settings.restStart = hourSetting(this.settings.restStart, DEFAULT_SETTINGS.restStart);
+		this.settings.restEnd = hourSetting(this.settings.restEnd, DEFAULT_SETTINGS.restEnd);
+		this.settings.allDayLimit = countSetting(this.settings.allDayLimit, DEFAULT_SETTINGS.allDayLimit);
+		this.settings.allDayOpen = this.settings.allDayOpen === true;
 		if (upgraded) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();

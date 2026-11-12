@@ -249,6 +249,17 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 	return { text, due, time, recurrence };
 }
 
+/** Minute ranges `[start, end)` to shade as rest. Hours are 0–23; a later start crosses midnight. */
+export function restBands(startHour: number, endHour: number): { start: number; end: number }[] {
+	if (!Number.isInteger(startHour) || !Number.isInteger(endHour)) return [];
+	if (startHour < 0 || startHour > 23 || endHour < 0 || endHour > 23) return [];
+	if (startHour === endHour) return [];
+	const start = startHour * 60;
+	const end = endHour * 60;
+	if (start < end) return [{ start, end }];
+	return [...(end > 0 ? [{ start: 0, end }] : []), { start, end: 24 * 60 }];
+}
+
 export function formatDateLabel(
 	s: string,
 	todayS: string,

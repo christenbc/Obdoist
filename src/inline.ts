@@ -21,6 +21,7 @@ export function renderInline(el: HTMLElement, text: string, app: App, sourcePath
 			const linktext = target + section;
 			const display = m[3] ?? (target ? target.split("/").pop()! + (section ? " > " + section.slice(1) : "") : section.slice(1));
 			const a = el.createEl("a", { cls: "internal-link tdt-link", text: display });
+			a.draggable = false;
 			a.setAttr("data-href", linktext);
 			a.setAttr("href", linktext);
 			a.setAttr("data-tooltip-position", "top");

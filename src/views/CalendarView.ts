@@ -1,8 +1,9 @@
 import { setIcon } from "obsidian";
-import { addDays, addMonths, diffDays, parseYmd, startOfWeek } from "../dates";
+import { addDays, addMonths, diffDays, parseYmd, restBands, startOfWeek } from "../dates";
 import { taskDate } from "../filters";
 import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
+import { renderInline } from "../inline";
 import type { CalRange, Task } from "../model";
 import { renderRow, toggleTask, type UICtx } from "./TaskRow";
 
@@ -14,6 +15,15 @@ let focus: string | undefined; // anchor date: month = its month, week/3days/day
 let selected: string | undefined; // selected day (month agenda)
 let tgScroll: number | undefined; // remembered vertical scroll of the time grid
 let nowTimer: number | undefined;
+const allDayOpenOverride = new Map<string, boolean>(); // per-day choice for this session
+let allDayOpenSetting: boolean | undefined;
+
+/** Drop per-day choices when the default itself changes, so the setting applies to every day. */
+function syncAllDayDefault(open: boolean): void {
+	if (allDayOpenSetting === open) return;
+	allDayOpenSetting = open;
+	allDayOpenOverride.clear();
+}
 
 const RANGES: CalRange[] = ["month", "week", "3days", "day"];
 
@@ -35,6 +45,10 @@ const toMin = (hhmm: string) => {
 	return h * 60 + m;
 };
 const fmtMin = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+function paintTitle(el: HTMLElement, task: Task, ctx: UICtx): void {
+	renderInline(el, task.title || task.titleRaw || "—", ctx.app, task.path, ctx.owner);
+}
 
 /** Calendar with month grid and week / 3-day / day time grids. */
 export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, rerender: () => void): void {
@@ -163,14 +177,16 @@ function renderMonth(
 					attr: { "aria-label": `${t("task.deadline")}: ${task.title}` },
 				});
 				setIcon(c.createSpan({ cls: "tdt-ico" }), "target");
-				c.createSpan({ cls: "tdt-cal-chip-text", text: task.title });
+				const label = c.createSpan({ cls: "tdt-cal-chip-text" });
+				paintTitle(label, task, ctx);
 				ctx.owner.registerDomEvent(c, "click", (e) => {
 					e.stopPropagation();
 					ctx.openDetail(task);
 				});
 				return;
 			}
-			const c = chips.createDiv({ cls: `tdt-cal-chip p${task.priority}${task.done ? " is-done" : ""}`, text: task.title });
+			const c = chips.createDiv({ cls: `tdt-cal-chip p${task.priority}${task.done ? " is-done" : ""}` });
+			paintTitle(c, task, ctx);
 			c.draggable = true;
 			ctx.owner.registerDomEvent(c, "click", (e) => {
 				e.stopPropagation();
@@ -283,6 +299,7 @@ function renderTimeGrid(
 	find: (key: string) => Task | undefined,
 ): void {
 	const ed = ctx.plugin.editor;
+	syncAllDayDefault(ctx.plugin.settings.allDayOpen);
 	const n = days.length;
 	const scroller = wrap.createDiv({ cls: "tdt-tg-x" });
 	const tg = scroller.createDiv({ cls: "tdt-tg" });
@@ -319,32 +336,64 @@ function renderTimeGrid(
 			void ed.run(() => ed.update(task, { ...datePatch(task, date), time }));
 		});
 	};
-	for (const d of days) {
-		const cell = allday.createDiv({ cls: "tdt-tg-adcell" });
-		for (const task of (byDate.get(d) ?? []).filter((x) => !x.time)) {
-			const chip = cell.createDiv({ cls: `tdt-tg-adchip p${task.priority}${task.done ? " is-done" : ""}` });
-			chip.draggable = true;
-			const c = chip.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}`, type: "button" });
-			ctx.owner.registerDomEvent(c, "click", (e) => {
-				e.stopPropagation();
-				void toggleTask(ctx, task);
-			});
-			chip.createSpan({ cls: "tdt-tg-title", text: task.title });
-			ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
-			ctx.owner.registerDomEvent(chip, "dragstart", (e) => e.dataTransfer?.setData("text/tdt-task", task.key));
-		}
-		for (const task of deadlines.get(d) ?? []) {
-			const late = d < ctx.todayS;
-			const chip = cell.createDiv({
+	const renderAllDayEntry = (parent: HTMLElement, task: Task, date: string, deadline: boolean): HTMLElement => {
+		if (deadline) {
+			const late = date < ctx.todayS;
+			const chip = parent.createDiv({
 				cls: `tdt-tg-adchip p${task.priority} is-deadline${late ? " is-overdue" : ""}`,
 				attr: { "aria-label": `${t("task.deadline")}: ${task.title}` },
 			});
 			setIcon(chip.createSpan({ cls: "tdt-ico" }), "target");
-			chip.createSpan({ cls: "tdt-tg-title", text: task.title });
+			paintTitle(chip.createSpan({ cls: "tdt-tg-title" }), task, ctx);
 			ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
+			return chip;
+		}
+		const chip = parent.createDiv({ cls: `tdt-tg-adchip p${task.priority}${task.done ? " is-done" : ""}` });
+		chip.draggable = true;
+		const c = chip.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}`, type: "button" });
+		ctx.owner.registerDomEvent(c, "click", (e) => {
+			e.stopPropagation();
+			void toggleTask(ctx, task);
+		});
+		paintTitle(chip.createSpan({ cls: "tdt-tg-title" }), task, ctx);
+		ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
+		ctx.owner.registerDomEvent(chip, "dragstart", (e) => e.dataTransfer?.setData("text/tdt-task", task.key));
+		return chip;
+	};
+	for (const d of days) {
+		const entries = [
+			...(byDate.get(d) ?? []).filter((x) => !x.time).map((task) => ({ task, deadline: false })),
+			...(deadlines.get(d) ?? []).map((task) => ({ task, deadline: true })),
+		];
+		const limit = ctx.plugin.settings.allDayLimit;
+		const open = entries.length > limit && (allDayOpenOverride.get(d) ?? ctx.plugin.settings.allDayOpen);
+		const cell = allday.createDiv({ cls: `tdt-tg-adcell${open ? " is-open" : ""}` });
+		const list = cell.createDiv({ cls: "tdt-tg-adlist" });
+		entries.forEach(({ task, deadline }, i) => {
+			const chip = renderAllDayEntry(list, task, d, deadline);
+			if (i >= limit) chip.addClass("is-extra");
+		});
+		if (entries.length > limit) {
+			const extra = entries.length - limit;
+			const more = cell.createEl("button", {
+				cls: "tdt-tg-more",
+				type: "button",
+				text: open ? t("cal.less") : t("cal.more", extra),
+				attr: { "aria-expanded": String(open), "aria-label": open ? t("cal.less") : t("cal.moreLabel", extra) },
+			});
+			ctx.owner.registerDomEvent(more, "click", (e) => {
+				e.stopPropagation();
+				const next = !cell.hasClass("is-open");
+				cell.toggleClass("is-open", next);
+				allDayOpenOverride.set(d, next);
+				more.setText(next ? t("cal.less") : t("cal.more", extra));
+				more.setAttr("aria-expanded", String(next));
+				more.setAttr("aria-label", next ? t("cal.less") : t("cal.moreLabel", extra));
+			});
 		}
 		ctx.owner.registerDomEvent(cell, "dblclick", (e) => {
-			if (e.target === cell) ctx.quickAdd({ due: d });
+			const el = e.target as HTMLElement;
+			if (el === cell || el === list) ctx.quickAdd({ due: d });
 		});
 		dropOnDay(cell, d, () => null);
 	}
@@ -353,6 +402,15 @@ function renderTimeGrid(
 	const scroll = tg.createDiv({ cls: "tdt-tg-scroll" });
 	const body = scroll.createDiv({ cls: "tdt-tg-row tdt-tg-body" });
 	const gutter = body.createDiv({ cls: "tdt-tg-gutter tdt-tg-hours" });
+	const bands = ctx.plugin.settings.shadeRest ? restBands(ctx.plugin.settings.restStart, ctx.plugin.settings.restEnd) : [];
+	const paintRest = (parent: HTMLElement) => {
+		for (const band of bands) {
+			const shade = parent.createDiv({ cls: "tdt-tg-rest", attr: { "aria-hidden": "true" } });
+			shade.style.top = `${(band.start / 60) * HOUR_PX}px`;
+			shade.style.height = `${((band.end - band.start) / 60) * HOUR_PX}px`;
+		}
+	};
+	paintRest(gutter);
 	const hourFmt = new Intl.DateTimeFormat(locale(), { hour: "numeric" });
 	for (let h = 1; h < 24; h++) {
 		const l = gutter.createDiv({ cls: "tdt-tg-hour", text: hourFmt.format(new Date(2000, 0, 1, h)) });
@@ -370,6 +428,7 @@ function renderTimeGrid(
 	for (const d of days) {
 		const col = body.createDiv({ cls: `tdt-tg-col${d === ctx.todayS ? " is-today" : ""}` });
 		col.style.height = `${24 * HOUR_PX}px`;
+		paintRest(col);
 		const timed = (byDate.get(d) ?? []).filter((x) => !!x.time);
 		for (const p of layout(timed)) {
 			earliest = Math.min(earliest, p.start);
@@ -386,7 +445,7 @@ function renderTimeGrid(
 				e.stopPropagation();
 				void toggleTask(ctx, task);
 			});
-			top.createSpan({ cls: "tdt-tg-title", text: task.title });
+			paintTitle(top.createSpan({ cls: "tdt-tg-title" }), task, ctx);
 			if (p.end - p.start >= 45) ev.createDiv({ cls: "tdt-tg-ev-time", text: `${fmtMin(p.start)}–${fmtMin(p.end % 1440 === 0 ? 1440 : p.end)}` });
 
 			ctx.owner.registerDomEvent(ev, "click", () => ctx.openDetail(task));
