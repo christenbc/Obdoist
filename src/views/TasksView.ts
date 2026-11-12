@@ -464,8 +464,9 @@ export class TasksView extends ItemView {
 				wrap.addClass("is-open");
 				this.searchOpen.add(key);
 			}
-			const toggle = wrap.createEl("button", { cls: "clickable-icon tdt-view-search-toggle", attr: { type: "button", "aria-label": t("nav.search") } });
-			setIcon(toggle, "search");
+			const toggle = wrap.createEl("button", { cls: "tdt-layout-btn tdt-view-search-toggle", attr: { type: "button", "aria-label": t("nav.search") } });
+			setIcon(toggle.createSpan({ cls: "tdt-ico" }), "search");
+			toggle.createSpan({ cls: "tdt-layout-label", text: t("nav.search") });
 			const field = wrap.createDiv({ cls: "tdt-view-search-field" });
 			const input = field.createEl("input", {
 				cls: "tdt-view-search-input",
