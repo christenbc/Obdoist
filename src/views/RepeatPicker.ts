@@ -239,3 +239,8 @@ class RepeatDialog extends Modal {
 		this.saveBtn.disabled = false;
 	}
 }
+
+/** Open the "Custom repeat" dialog for a task whose date is `anchor`. */
+export function openRepeatDialog(app: App, current: string, anchor: string, onSave: (text: string) => void): void {
+	new RepeatDialog(app, current, anchor, onSave).open();
+}

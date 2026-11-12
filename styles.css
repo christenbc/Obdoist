@@ -674,3 +674,102 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .tdt-repeat-rule { color: var(--text-normal); font-weight: var(--font-medium); }
 .tdt-menu-person { display: inline-flex; align-items: center; gap: 8px; }
 .tdt-menu-person .tdt-avatar { cursor: inherit; }
+
+/* ------------------------------------------- task dialog (decluttered) */
+.tdt-detail .tdt-detail-head { align-items: center; margin-top: 14px; }
+.tdt-detail .tdt-detail-more { flex: none; color: var(--text-muted); }
+.tdt-desc-wrap { margin: 0 0 4px; }
+textarea.tdt-desc-text, textarea.tdt-comment-input {
+	border: 0; box-shadow: none; background: transparent; padding: 4px 0; min-height: 28px; width: 100%; resize: none; color: var(--text-muted);
+}
+textarea.tdt-desc-text:focus, textarea.tdt-comment-input:focus { color: var(--text-normal); }
+button.tdt-ghost-btn {
+	display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 4px 0; background: transparent; box-shadow: none; border: 0;
+	color: var(--text-faint); font-size: var(--font-ui-small);
+}
+button.tdt-ghost-btn:hover { color: var(--text-normal); }
+button.tdt-ghost-btn .tdt-ico svg { width: 14px; height: 14px; }
+
+.tdt-props { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+button.tdt-prop {
+	display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; max-width: 100%;
+	background: transparent; border: 1px solid var(--background-modifier-border); border-radius: 8px; box-shadow: none;
+	color: var(--text-normal); font-size: var(--font-ui-small); font-weight: 500; cursor: pointer;
+}
+button.tdt-prop:hover { background: var(--background-modifier-hover); }
+button.tdt-prop.is-empty { color: var(--text-muted); font-weight: 400; border-style: dashed; }
+button.tdt-prop .tdt-ico { display: inline-flex; flex: none; }
+button.tdt-prop .tdt-ico svg { width: 14px; height: 14px; }
+button.tdt-prop .tdt-prop-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tdt-prop .tdt-prop-repeat { color: var(--text-muted); }
+button.tdt-prop.tdt-date.is-overdue { color: var(--tdt-red); }
+button.tdt-prop.tdt-date.is-today { color: var(--tdt-green); }
+button.tdt-prop.tdt-date.is-tomorrow { color: var(--tdt-orange); }
+button.tdt-prop.tdt-date.is-week { color: var(--tdt-purple); }
+button.tdt-prop.tdt-prop-flag.p1 .tdt-ico { color: var(--tdt-p1); }
+button.tdt-prop.tdt-prop-flag.p2 .tdt-ico { color: var(--tdt-p2); }
+button.tdt-prop.tdt-prop-flag.p3 .tdt-ico { color: var(--tdt-p3); }
+button.tdt-prop.tdt-prop-flag.p1:not(.is-empty), button.tdt-prop.tdt-prop-flag.p2:not(.is-empty), button.tdt-prop.tdt-prop-flag.p3:not(.is-empty) { border-color: currentColor; }
+button.tdt-prop.tdt-prop-flag.p1:not(.is-empty) { color: var(--tdt-p1); }
+button.tdt-prop.tdt-prop-flag.p2:not(.is-empty) { color: var(--tdt-p2); }
+button.tdt-prop.tdt-prop-flag.p3:not(.is-empty) { color: var(--tdt-p3); }
+button.tdt-prop.tdt-prop-flag:not(.is-empty) .tdt-ico svg { fill: currentColor; }
+.tdt-prop .tdt-avatar { cursor: inherit; }
+
+/* collapsible sections */
+.tdt-fold { margin-top: 6px; border-top: 1px solid var(--background-modifier-border); padding-top: 2px; }
+button.tdt-fold-head {
+	display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; height: auto; padding: 10px 0; background: transparent; box-shadow: none; border: 0;
+	color: var(--text-muted); font-weight: 600; font-size: var(--font-ui-small); text-align: left; cursor: pointer;
+}
+button.tdt-fold-head:hover { color: var(--text-normal); }
+.tdt-fold-chev { display: inline-flex; margin-left: 2px; transition: transform 0.12s ease; }
+.tdt-fold-chev svg { width: 14px; height: 14px; }
+.tdt-fold.is-collapsed .tdt-fold-chev { transform: rotate(-90deg); }
+.tdt-fold-count { font-weight: 400; color: var(--text-faint); }
+.tdt-fold.is-collapsed .tdt-fold-body { display: none; }
+.tdt-fold-body { padding: 0 0 8px; }
+.tdt-fold-body .tdt-section-title { margin-top: 10px; }
+.tdt-comment-composer.is-hidden { display: none; }
+
+.tdt-detail .tdt-detail-footer { justify-content: flex-end; margin-top: 12px; }
+
+/* popovers used by the dialog sit above the modal (Obsidian's menu/suggest layer stays above them) */
+.tdt-pop-backdrop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 1); }
+.tdt-pop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 2); }
+.tdt-detail-pop { padding: 6px; }
+.tdt-pop-list { display: flex; flex-direction: column; }
+.tdt-pop-list.is-separated, .tdt-pop-field { border-top: 1px solid var(--background-modifier-border); margin-top: 6px; padding-top: 6px; }
+button.tdt-pop-item {
+	display: flex; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 34px; padding: 6px 8px; text-align: left;
+	background: transparent; box-shadow: none; border: 0; border-radius: 6px; color: var(--text-normal); font-size: var(--font-ui-small); cursor: pointer;
+}
+button.tdt-pop-item:hover { background: var(--background-modifier-hover); }
+.tdt-pop-item-ico { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; color: var(--text-muted); }
+.tdt-pop-item-ico svg { width: 16px; height: 16px; }
+.tdt-pop-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-pop-item-detail { color: var(--text-faint); font-size: var(--font-ui-smaller); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.tdt-pop-item-end { display: inline-flex; flex: none; color: var(--tdt-accent); }
+.tdt-pop-item-end.is-chevron { color: var(--text-faint); }
+.tdt-pop-item-end svg { width: 14px; height: 14px; }
+.tdt-pop-item-ico.tdt-prio-ico.p1 { color: var(--tdt-p1); }
+.tdt-pop-item-ico.tdt-prio-ico.p2 { color: var(--tdt-p2); }
+.tdt-pop-item-ico.tdt-prio-ico.p3 { color: var(--tdt-p3); }
+.tdt-pop-item-ico.tdt-prio-ico.p1 svg, .tdt-pop-item-ico.tdt-prio-ico.p2 svg, .tdt-pop-item-ico.tdt-prio-ico.p3 svg { fill: currentColor; }
+.tdt-pop-field { display: flex; align-items: center; gap: 8px; }
+.tdt-pop-field input { flex: 1; min-width: 0; }
+.tdt-pop-field .tdt-ico { display: inline-flex; color: var(--text-muted); }
+.tdt-pop-field .tdt-ico svg { width: 16px; height: 16px; }
+button.tdt-pop-back {
+	display: flex; align-items: center; justify-content: flex-start; gap: 6px; height: auto; padding: 6px 8px; background: transparent; box-shadow: none; border: 0;
+	color: var(--text-muted); font-weight: 600; font-size: var(--font-ui-small); cursor: pointer;
+}
+button.tdt-pop-back .tdt-ico svg { width: 16px; height: 16px; }
+.tdt-pop.is-sheet.tdt-detail-pop { padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); }
+@media (pointer: coarse) {
+	button.tdt-pop-item { min-height: 44px; }
+	button.tdt-prop { height: 36px; }
+	button.tdt-fold-head { min-height: 44px; }
+}
+button.tdt-prop.is-add { color: var(--text-faint); }
+button.tdt-prop.is-add:hover { color: var(--text-normal); }
