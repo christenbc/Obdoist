@@ -1,15 +1,20 @@
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { App, Modal, Notice, prepareFuzzySearch, setIcon } from "obsidian";
+import { setLabelsInTitle } from "./codec";
 import { parseNatural } from "./dates";
 import { t } from "./i18n";
 import type ObdoistPlugin from "./main";
 import type { SectionRef } from "./editor";
 import { findMember, type Member } from "./members";
+import type { Priority, Task } from "./model";
+import { matchParent, matchProject, plainTitle, type ParentCandidate } from "./parentmatch";
+import { setParentInTitle } from "./projecttoken";
 import { attachLinkSuggest } from "./views/LinkSuggest";
-import { renderPriorityPicker, type PriorityPicker } from "./views/PriorityPicker";
-import { fitModalToViewport } from "./views/viewport";
-import { attachRepeatPicker } from "./views/RepeatPicker";
+import { attachParentSuggest } from "./views/ParentSuggest";
+import { attachProjectSuggest } from "./views/ProjectSuggest";
 import { attachTagSuggest } from "./views/TagSuggest";
-import type { Priority } from "./model";
+import { drawTaskProps, parseLabels, type PropDraft } from "./views/TaskProps";
+import { openPopover, popItem } from "./views/Popover";
+import { fitModalToViewport } from "./views/viewport";
 
 export interface QuickAddPrefill {
 	due?: string;
@@ -26,7 +31,13 @@ interface Parsed {
 	time?: string;
 	priority?: Priority;
 	recurrence?: string;
+	/** project note name (from `@name` or the dialog field) */
 	project?: string;
+	/** task `/name` nests under */
+	parentKey?: string;
+	parentTitle?: string;
+	/** project of that parent task; absent when the parent lives in the inbox */
+	parentProject?: string;
 	labels: string[];
 	/** deadline (📅): only set from the dialog field */
 	deadline?: string;
@@ -34,7 +45,12 @@ interface Parsed {
 	assignee?: string;
 }
 
-export function parseQuick(input: string, projects: string[], members: Member[] = [], now = new Date()): Parsed {
+/** `@5pm` and `@17:00` are times, not project names, unless a project is called exactly that. */
+function isTimeToken(name: string): boolean {
+	return /^\d{1,2}(:\d{2})?\s*(am|pm)$/i.test(name) || /^\d{1,2}:\d{2}$/.test(name);
+}
+
+export function parseQuick(input: string, projects: string[], members: Member[] = [], now = new Date(), tasks: ParentCandidate[] = []): Parsed {
 	let text = input;
 	let priority: Priority | undefined;
 	let project: string | undefined;
@@ -43,11 +59,32 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 		priority = Number(p) as Priority;
 		return pre;
 	});
-	text = text.replace(/(^|\s)\/([^\s/]+)(?=\s|$)/, (all, pre, name: string) => {
-		const q = name.toLowerCase();
-		const hit = projects.find((p) => p.toLowerCase() === q) ?? projects.find((p) => p.toLowerCase().replace(/\s+/g, "").startsWith(q));
+	// `@name` files the task in that project. Exact name, or a prefix with spaces
+	// ignored (`@web` → "Web launch"). Quoted when the name has spaces. A time
+	// (`@5pm`, `@17:00`) stays for the date parser unless a project is called that.
+	text = text.replace(/(^|\s)@(?:"([^"]+)"|'([^']+)'|([^\s@/]+))(?=\s|$)/g, (all, pre: string, dq?: string, sq?: string, bare?: string) => {
+		const name = (dq ?? sq ?? bare ?? "").trim();
+		if (!name) return all;
+		if (!dq && !sq && isTimeToken(name)) {
+			const exact = projects.find((p) => p.toLowerCase() === name.toLowerCase());
+			if (!exact) return all;
+			project = exact;
+			return pre;
+		}
+		const hit = matchProject(projects, name);
 		if (!hit) return all;
 		project = hit;
+		return pre;
+	});
+	// `/name` nests the new task under that task. With an `@project` on the line,
+	// only a task in that project matches. The last `/` wins.
+	let parent: ParentCandidate | undefined;
+	text = text.replace(/(^|\s)\/(?:"([^"]+)"|'([^']+)'|([^\s/]+))(?=\s|$)/g, (all, pre: string, dq?: string, sq?: string, bare?: string) => {
+		const name = (dq ?? sq ?? bare ?? "").trim();
+		if (!name) return all;
+		const hit = matchParent(tasks, name, project);
+		if (!hit) return all;
+		parent = hit;
 		return pre;
 	});
 	// +name assigns to a member (exact or by prefix); an unknown name stays in the title
@@ -61,33 +98,57 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 	const nl = parseNatural(text, now);
 	const title = nl.text.replace(/\s+/g, " ").trim();
 	const labels = [...title.matchAll(/(?:^|\s)#([^\s#.,;:!?'"()[\]{}]+)/gu)].map((m) => m[1]);
-	return { title, due: nl.due, time: nl.time, priority, recurrence: nl.recurrence, project, labels, assignee };
+	return {
+		title,
+		due: nl.due,
+		time: nl.time,
+		priority,
+		recurrence: nl.recurrence,
+		project,
+		parentKey: parent?.key,
+		parentTitle: parent?.title,
+		parentProject: parent?.project,
+		labels,
+		assignee,
+	};
 }
 
 export class QuickAddModal extends Modal {
 	private manual: Partial<Parsed> = {};
 	private input!: HTMLInputElement;
-	private descEl!: HTMLTextAreaElement;
-	private chipsEl!: HTMLElement;
-	private dueEl!: HTMLInputElement;
-	private repeat?: { refresh(): void };
-	private deadlineEl!: HTMLInputElement;
-	private timeEl!: HTMLInputElement;
-	private prio!: PriorityPicker;
-	private projEl!: HTMLSelectElement;
-	private recEl!: HTMLInputElement;
-	private assigneeEl?: HTMLSelectElement;
+	private descEl?: HTMLTextAreaElement;
+	private propsEl!: HTMLElement;
 	private titleLinks?: { busy(): boolean };
 	private titleTags?: { busy(): boolean };
+	private titleProjects?: { busy(): boolean };
+	private titleParents?: { busy(): boolean };
 	private descLinks?: { busy(): boolean };
+	/** Task chosen from the `/` suggestions, when two tasks share a title. */
+	private parentPick?: string;
 
 	constructor(app: App, private plugin: ObdoistPlugin, private prefill: QuickAddPrefill = {}) {
 		super(app);
 	}
 
+	private parentCandidates(): ParentCandidate[] {
+		return this.plugin.index.all.map((t) => ({ key: t.key, title: t.title, project: t.project, done: t.done || t.cancelled }));
+	}
+
+	/** The suggestion's task wins when it is the same title the line resolved to. */
+	private withParentPick(p: Parsed): Parsed {
+		if (!this.parentPick) return p;
+		const chosen = this.parentCandidates().find((t) => t.key === this.parentPick);
+		if (!chosen || !p.parentTitle || plainTitle(chosen.title).toLowerCase() !== plainTitle(p.parentTitle).toLowerCase()) {
+			this.parentPick = undefined;
+			return p;
+		}
+		return { ...p, parentKey: chosen.key, parentTitle: chosen.title, parentProject: chosen.project };
+	}
+
 	private effective(): Parsed {
-		const p = parseQuick(this.input?.value ?? "", this.plugin.index.projectNames(), this.plugin.index.members);
+		const p = this.withParentPick(parseQuick(this.input?.value ?? "", this.plugin.index.projectNames(), this.plugin.index.members, new Date(), this.parentCandidates()));
 		const m = this.manual;
+		const nested = p.parentKey !== undefined;
 		return {
 			title: p.title,
 			due: m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due,
@@ -95,10 +156,22 @@ export class QuickAddModal extends Modal {
 			time: m.time !== undefined ? m.time || undefined : p.time ?? this.prefill.time,
 			priority: m.priority !== undefined ? m.priority : p.priority,
 			recurrence: m.recurrence !== undefined ? m.recurrence || undefined : p.recurrence,
-			project: m.project !== undefined ? m.project || undefined : p.project ?? this.prefill.project,
+			project: nested ? p.parentProject : m.project !== undefined ? m.project || undefined : p.project ?? this.prefill.project,
+			parentKey: p.parentKey,
+			parentTitle: p.parentTitle,
+			parentProject: p.parentProject,
 			assignee: m.assignee !== undefined ? m.assignee || undefined : p.assignee,
 			labels: p.labels,
 		};
+	}
+
+	private resolveParent(e: Parsed): Task | undefined {
+		const all = this.plugin.index.all;
+		const byKey = e.parentKey ? all.find((t) => t.key === e.parentKey) : undefined;
+		if (byKey) return byKey;
+		if (!e.parentTitle) return undefined;
+		const again = matchParent(this.parentCandidates(), plainTitle(e.parentTitle), e.parentProject);
+		return again ? all.find((t) => t.key === again.key) : undefined;
 	}
 
 	onOpen(): void {
@@ -109,44 +182,41 @@ export class QuickAddModal extends Modal {
 
 		this.input = contentEl.createEl("input", { cls: "tdt-qa-title", type: "text", attr: { placeholder: t("task.title.ph"), enterkeyhint: "done" } });
 		if (this.prefill.label) this.input.value = `#${this.prefill.label} `;
-		this.descEl = contentEl.createEl("textarea", { cls: "tdt-qa-desc", attr: { placeholder: t("task.desc.ph"), rows: "2" } });
 		this.titleLinks = attachLinkSuggest(this.app, this.input);
 		this.titleTags = attachTagSuggest(this.plugin, this.input, true);
-		this.descLinks = attachLinkSuggest(this.app, this.descEl);
-		this.chipsEl = contentEl.createDiv({ cls: "tdt-qa-chips" });
+		this.titleProjects = attachProjectSuggest(this.plugin, this.input);
+		this.titleParents = attachParentSuggest(
+			this.plugin,
+			this.input,
+			() => (this.manual.project !== undefined ? this.manual.project || undefined : this.prefill.project),
+			(key) => {
+				this.parentPick = key;
+			},
+		);
 
-		const fields = contentEl.createDiv({ cls: "tdt-fields" });
-		const field = (label: string) => {
-			const f = fields.createDiv({ cls: "tdt-field" });
-			f.createEl("label", { text: label });
-			return f;
+		const descWrap = contentEl.createDiv({ cls: "tdt-desc-wrap" });
+		const openDesc = () => {
+			descWrap.empty();
+			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
+			this.descEl = desc;
+			const grow = () => {
+				desc.style.height = "auto";
+				desc.style.height = `${Math.min(desc.scrollHeight, 280)}px`;
+			};
+			desc.addEventListener("input", grow);
+			this.descLinks = attachLinkSuggest(this.app, desc);
+			setTimeout(() => {
+				grow();
+				desc.focus();
+			}, 0);
 		};
-		this.dueEl = field(t("task.date")).createEl("input", { type: "date" });
-		this.deadlineEl = field(t("task.deadline")).createEl("input", { type: "date" });
-		this.timeEl = field(t("task.time")).createEl("input", { type: "time" });
-		this.prio = renderPriorityPicker(field(t("task.priority")), 4, (p) => {
-			this.manual.priority = p as Priority;
-			this.sync();
-		});
-		this.projEl = field(t("task.project")).createEl("select", { cls: "dropdown" });
-		this.projEl.createEl("option", { value: "", text: t("task.inbox") });
-		for (const n of this.plugin.index.projectNames()) this.projEl.createEl("option", { value: n, text: n });
-		const people = this.plugin.index.members;
-		if (people.length) {
-			this.assigneeEl = field(t("layout.assignee")).createEl("select", { cls: "dropdown" });
-			this.assigneeEl.createEl("option", { value: "", text: t("assignee.none") });
-			for (const m of people) this.assigneeEl.createEl("option", { value: m.note, text: m.name });
-		}
-		this.recEl = field(t("task.recurrence")).createEl("input", { type: "text", attr: { placeholder: t("task.recurrence.ph") } });
+		const addDesc = descWrap.createEl("button", { cls: "tdt-ghost-btn", type: "button" });
+		setIcon(addDesc.createSpan({ cls: "tdt-ico" }), "align-left");
+		addDesc.createSpan({ text: t("detail.addDescription") });
+		addDesc.addEventListener("click", openDesc);
 
+		this.propsEl = contentEl.createDiv({ cls: "tdt-props" });
 		this.input.addEventListener("input", () => this.sync());
-		this.dueEl.addEventListener("change", () => { this.manual.due = this.dueEl.value; this.sync(); });
-		this.deadlineEl.addEventListener("change", () => { this.manual.deadline = this.deadlineEl.value; this.sync(); });
-		this.timeEl.addEventListener("change", () => { this.manual.time = this.timeEl.value; this.sync(); });
-		this.projEl.addEventListener("change", () => { this.manual.project = this.projEl.value; this.sync(); });
-		this.assigneeEl?.addEventListener("change", () => { this.manual.assignee = this.assigneeEl!.value; this.sync(); });
-		this.recEl.addEventListener("change", () => { this.manual.recurrence = this.recEl.value.trim(); this.sync(); });
-		this.repeat = attachRepeatPicker(this.plugin, this.recEl, () => this.dueEl.value || undefined);
 
 		const footer = contentEl.createDiv({ cls: "tdt-modal-footer" });
 		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
@@ -155,7 +225,7 @@ export class QuickAddModal extends Modal {
 		add.addEventListener("click", () => void this.submit());
 		const onEnter = (e: KeyboardEvent) => {
 			if (e.target instanceof HTMLButtonElement) return;
-			if (this.titleLinks?.busy() || this.titleTags?.busy() || this.descLinks?.busy()) return; // Enter picks a suggestion
+			if (this.titleLinks?.busy() || this.titleTags?.busy() || this.titleProjects?.busy() || this.titleParents?.busy() || this.descLinks?.busy()) return; // Enter picks a suggestion
 			if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target !== this.descEl) {
 				e.preventDefault();
 				void this.submit();
@@ -167,35 +237,105 @@ export class QuickAddModal extends Modal {
 		contentEl.addEventListener("keydown", onEnter);
 
 		this.sync();
+		if (!this.plugin.index.built) {
+			void this.plugin.index.ensureBuilt().then(() => {
+				if (this.input?.isConnected) this.sync();
+			});
+		}
 		setTimeout(() => this.input.focus(), 30);
 	}
 
-	private sync(): void {
+	/** What the chips show: the title's natural language, unless a chip was edited. */
+	private propDraft(): PropDraft {
 		const e = this.effective();
-		if (document.activeElement !== this.dueEl) this.dueEl.value = e.due ?? "";
-		if (document.activeElement !== this.deadlineEl) this.deadlineEl.value = e.deadline ?? "";
-		if (document.activeElement !== this.timeEl) this.timeEl.value = e.time ?? "";
-		this.prio.set(e.priority ?? 4);
-		this.projEl.value = e.project ?? "";
-		if (this.assigneeEl) this.assigneeEl.value = e.assignee ? (this.plugin.index.memberByName(e.assignee)?.note ?? "") : "";
-		if (document.activeElement !== this.recEl) {
-			this.recEl.value = e.recurrence ?? "";
-			this.repeat?.refresh();
-		}
-
-		this.chipsEl.empty();
-		const chip = (icon: string, text: string, cls = "") => {
-			const c = this.chipsEl.createSpan({ cls: `tdt-chip ${cls}` });
-			setIcon(c.createSpan({ cls: "tdt-ico" }), icon);
-			c.createSpan({ text });
+		return {
+			date: e.due ?? "",
+			deadline: e.deadline ?? "",
+			time: e.time ?? "",
+			priority: e.priority ?? 4,
+			assignee: e.assignee ?? "",
+			project: e.project ?? "",
+			recurrence: e.recurrence ?? "",
+			labels: e.labels.map((l) => `#${l}`).join(" "),
+			parent: e.parentTitle ? plainTitle(e.parentTitle) : "",
 		};
-		if (e.due) chip("calendar", e.due + (e.time ? ` ${e.time}` : ""), "is-today");
-		if (e.deadline) chip("target", e.deadline);
-		if (e.recurrence) chip("repeat", e.recurrence);
-		if (e.priority && e.priority < 4) chip("flag", `P${e.priority}`, `p${e.priority}`);
-		if (e.project) chip("folder", e.project);
-		if (e.assignee) chip("user", this.plugin.index.memberByName(e.assignee)?.name ?? e.assignee);
-		for (const l of e.labels) chip("tag", l, "tdt-label");
+	}
+
+	/** A chip changed one field. Only that field stops following the title. */
+	private applyProps(draft: PropDraft): void {
+		const before = this.effective();
+		if (draft.date !== (before.due ?? "")) this.manual.due = draft.date;
+		if (draft.deadline !== (before.deadline ?? "")) this.manual.deadline = draft.deadline;
+		if (draft.time !== (before.time ?? "")) this.manual.time = draft.time;
+		if (draft.priority !== (before.priority ?? 4)) this.manual.priority = draft.priority;
+		if (draft.recurrence !== (before.recurrence ?? "")) this.manual.recurrence = draft.recurrence;
+		if (!before.parentKey && draft.project !== (before.project ?? "")) this.manual.project = draft.project;
+		if (draft.assignee !== (before.assignee ?? "")) this.manual.assignee = draft.assignee;
+		const next = parseLabels(draft.labels);
+		if (next.join("\0") !== before.labels.join("\0")) this.input.value = setLabelsInTitle(this.input.value, next);
+		this.sync();
+	}
+
+	private sync(): void {
+		if (!this.propsEl) return;
+		const draft = this.propDraft();
+		this.propsEl.empty();
+		drawTaskProps(this.propsEl, {
+			draft,
+			plugin: this.plugin,
+			app: this.app,
+			onChange: () => this.applyProps(draft),
+			onPickParent: (anchor) => this.openParentPicker(anchor),
+		});
+	}
+
+	private setParent(task: Task | null): void {
+		this.parentPick = task?.key;
+		this.input.value = setParentInTitle(this.input.value, task ? plainTitle(task.title) : null);
+		this.input.dispatchEvent(new Event("input", { bubbles: true }));
+	}
+
+	private openParentPicker(anchor: HTMLElement): void {
+		const current = this.effective();
+		openPopover(anchor, (ctx) => {
+			const field = ctx.pop.createDiv({ cls: "tdt-pop-field" });
+			const input = field.createEl("input", { type: "text", attr: { placeholder: t("task.parent"), "aria-label": t("task.parent") } });
+			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
+			const render = () => {
+				list.empty();
+				const q = input.value.trim();
+				const prefer = current.project;
+				let pool = this.plugin.index.all.filter((t) => !t.cancelled);
+				if (q) {
+					const fuzzy = prepareFuzzySearch(q);
+					const scored: { t: Task; score: number }[] = [];
+					for (const t of pool) {
+						const r = fuzzy(plainTitle(t.title));
+						if (r) scored.push({ t, score: r.score });
+					}
+					scored.sort((a, b) => Number(b.t.project === prefer) - Number(a.t.project === prefer) || Number(a.t.done) - Number(b.t.done) || b.score - a.score);
+					pool = scored.slice(0, 20).map((x) => x.t);
+				} else {
+					const open = pool.filter((t) => !t.done);
+					const first = prefer ? open.filter((t) => t.project === prefer) : open;
+					pool = (first.length ? first : open).slice(0, 12);
+				}
+				if (current.parentKey) popItem(list, { icon: "x", label: t("detail.clear"), onClick: () => { this.setParent(null); ctx.close(); } });
+				for (const task of pool) {
+					popItem(list, {
+						icon: "corner-down-right",
+						label: plainTitle(task.title),
+						detail: task.project ?? t("task.inbox"),
+						checked: task.key === current.parentKey,
+						onClick: () => { this.setParent(task); ctx.close(); },
+					});
+				}
+				ctx.place();
+			};
+			input.addEventListener("input", render);
+			render();
+			setTimeout(() => input.focus(), 0);
+		}, { width: 320 });
 	}
 
 	private async submit(): Promise<void> {
@@ -204,6 +344,7 @@ export class QuickAddModal extends Modal {
 			this.input.focus();
 			return;
 		}
+		const parent = this.resolveParent(e);
 		const ed = this.plugin.editor;
 		const path = await ed.run(() =>
 			ed.addTask({
@@ -214,9 +355,10 @@ export class QuickAddModal extends Modal {
 				time: e.time,
 				priority: e.priority,
 				recurrence: e.recurrence,
-				description: this.descEl.value.trim() || undefined,
-				project: e.project,
-				section: e.project && e.project === this.prefill.project ? this.prefill.section : undefined,
+				description: this.descEl?.value.trim() || undefined,
+				project: parent ? parent.project : e.project,
+				parent,
+				section: !parent && e.project && e.project === this.prefill.project ? this.prefill.section : undefined,
 			}),
 		);
 		if (path) {

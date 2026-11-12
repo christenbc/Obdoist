@@ -16,4 +16,19 @@ export const debounce = (fn: () => void) => fn;
 export class PluginSettingTab {}
 export class Setting {}
 export class Plugin {}
+export class Modal {}
+export const setIcon = () => {};
+export class AbstractInputSuggest<T = unknown> {
+	limit = 0;
+	constructor(_app?: unknown, _el?: unknown) {}
+	open() {}
+	close() {}
+	getSuggestions(_query?: string): T[] {
+		return [];
+	}
+}
+export function prepareFuzzySearch(query: string): (text: string) => { score: number } | null {
+	const q = query.toLowerCase();
+	return (text: string) => (text.toLowerCase().includes(q) ? { score: 0 } : null);
+}
 export type App = unknown;

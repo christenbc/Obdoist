@@ -358,13 +358,27 @@ button.tdt-reset {
 /* ----------------------------------------------------------------- modals */
 .tdt-modal { width: min(640px, 94vw); max-height: 88vh; }
 .tdt-modal .modal-content { padding-top: 4px; }
-.tdt-quickadd .tdt-qa-title { width: 100%; font-size: 1.15em; border: 0; box-shadow: none; padding: 8px 0; background: transparent; }
-.tdt-quickadd .tdt-qa-desc { width: 100%; border: 0; box-shadow: none; resize: vertical; background: transparent; min-height: 44px; }
-.tdt-qa-chips { display: flex; flex-wrap: wrap; gap: 6px 10px; min-height: 20px; margin: 4px 0 10px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.tdt-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
+.tdt-quickadd .tdt-qa-title { width: 100%; font-size: 1.25em; font-weight: 600; border: 0; box-shadow: none; padding: 8px 0; background: transparent; }
 .tdt-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tdt-field label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .tdt-field input, .tdt-field select { width: 100%; min-width: 0; }
+/* Obsidian draws a 2px gray halo on focus; on text fields it reads as a thick double border */
+.tdt-modal textarea:focus,
+.tdt-modal textarea:focus-visible,
+.tdt-modal input[type="text"]:focus,
+.tdt-modal input[type="text"]:focus-visible,
+.tdt-modal input[type="search"]:focus,
+.tdt-modal input[type="search"]:focus-visible,
+.tdt-modal input[type="number"]:focus,
+.tdt-modal input[type="number"]:focus-visible,
+.tdt-root textarea:focus,
+.tdt-root textarea:focus-visible,
+.tdt-root input[type="text"]:focus,
+.tdt-root input[type="text"]:focus-visible,
+.tdt-root input[type="search"]:focus,
+.tdt-root input[type="search"]:focus-visible {
+	box-shadow: none;
+}
 .tdt-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .tdt-quickadd .tdt-modal-footer { justify-content: flex-end; }
 
@@ -431,7 +445,6 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 		width: calc(100vw - 16px); max-width: calc(100vw - 16px); margin: 8px 8px calc(8px + env(safe-area-inset-bottom));
 		max-height: calc(var(--tdt-vvh, 100dvh) - 16px - env(safe-area-inset-bottom)); border-radius: 16px;
 	}
-	.tdt-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.tdt-quickadd { align-self: flex-start; margin-top: calc(env(safe-area-inset-top) + 8px); border-radius: 16px; }
 }
 @container (max-width: 420px) {

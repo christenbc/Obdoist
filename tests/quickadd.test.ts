@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import type { Member } from "../src/members";
+import type { ParentCandidate } from "../src/parentmatch";
+import { parseQuick } from "../src/quickadd";
+import { applyParent, applyProject, currentParentToken, currentProjectToken, setParentInTitle } from "../src/projecttoken";
+
+const now = new Date(2026, 10, 11, 10, 0, 0); // Wed 11 Nov 2026
+const projects = ["Home", "Web launch", "Trip to Japan"];
+const ana: Member = { key: "ana lopez", name: "Ana López", note: "Ana López", path: "Obdoist/members/Ana López.md" };
+const tasks: ParentCandidate[] = [
+	{ key: "web:1", title: "Homepage wireframes", project: "Web launch", done: false },
+	{ key: "web:2", title: "Confirm the pricing page", project: "Web launch", done: false },
+	{ key: "web:3", title: "Confirm the pricing page for mobile", project: "Web launch", done: false },
+	{ key: "home:1", title: "Homepage wireframes", project: "Home", done: false },
+	{ key: "trip:1", title: "[[Review the flight to Tokyo]]", project: "Trip to Japan", done: false },
+	{ key: "in:1", title: "Call Ana", done: true },
+	{ key: "in:2", title: "Call Ana", done: false },
+];
+
+describe("quick add @project", () => {
+	it("files the task in the matching project and drops the token", () => {
+		expect(parseQuick("Call Ana tomorrow 5pm p1 #work @Web", projects, [], now)).toMatchObject({
+			title: "Call Ana #work",
+			due: "2026-11-12",
+			time: "17:00",
+			priority: 1,
+			project: "Web launch",
+			labels: ["work"],
+		});
+		expect(parseQuick("regar @home", projects, [], now)).toMatchObject({ title: "regar", project: "Home" });
+		expect(parseQuick('buy @"Web launch" tomorrow', projects, [], now)).toMatchObject({
+			title: "buy",
+			project: "Web launch",
+			due: "2026-11-12",
+		});
+		expect(parseQuick("@weblaunch ship it", projects, [], now)).toMatchObject({ title: "ship it", project: "Web launch" });
+	});
+
+	it("leaves unknown names, emails and times in the title", () => {
+		expect(parseQuick("call @nope tomorrow", projects, [], now)).toMatchObject({ title: "call @nope", project: undefined, due: "2026-11-12" });
+		expect(parseQuick("email ana@home.com tomorrow", projects, [], now)).toMatchObject({ title: "email ana@home.com", project: undefined, due: "2026-11-12" });
+		expect(parseQuick("reunión @17:00", projects, [], now)).toMatchObject({ title: "reunión", time: "17:00", project: undefined });
+		expect(parseQuick("call tomorrow @5pm", projects, [], now)).toMatchObject({ title: "call", due: "2026-11-12", time: "17:00", project: undefined });
+		expect(parseQuick("call @ 5pm", projects, [], now)).toMatchObject({ title: "call", time: "17:00", project: undefined });
+	});
+
+	it("still assigns with +name next to a project", () => {
+		expect(parseQuick("call +ana @Home", projects, [ana], now)).toMatchObject({
+			title: "call",
+			project: "Home",
+			assignee: "Ana López",
+		});
+	});
+});
+
+describe("quick add /task", () => {
+	const parse = (input: string) => parseQuick(input, projects, [], now, tasks);
+
+	it("nests under the matching task and drops the token", () => {
+		expect(parse("buy paint /Homepage")).toMatchObject({ title: "buy paint", parentKey: "home:1", parentTitle: "Homepage wireframes", project: undefined });
+		expect(parse('note /"Confirm the pricing page for mobile"')).toMatchObject({ title: "note", parentKey: "web:3" });
+		expect(parse("/confirm")).toMatchObject({ title: "", parentKey: "web:2" });
+		expect(parse("/call")).toMatchObject({ title: "", parentKey: "in:2", parentProject: undefined });
+		expect(parse("/flight")).toMatchObject({ title: "", parentKey: "trip:1", parentTitle: "[[Review the flight to Tokyo]]" });
+	});
+
+	it("stays inside the @project and does not assign a project by itself", () => {
+		expect(parse("@Web /Homepage")).toMatchObject({ title: "", project: "Web launch", parentKey: "web:1" });
+		expect(parse("/Homepage @Home")).toMatchObject({ title: "", project: "Home", parentKey: "home:1" });
+		expect(parse("@Web /flight")).toMatchObject({ title: "/flight", project: "Web launch", parentKey: undefined });
+		expect(parse("read a/b")).toMatchObject({ title: "read a/b", parentKey: undefined, project: undefined });
+		expect(parse("call /nope")).toMatchObject({ title: "call /nope", parentKey: undefined, project: undefined });
+	});
+});
+
+describe("@project and /task tokens", () => {
+	it("finds the token at the caret", () => {
+		expect(currentProjectToken("call @Web", 9)).toEqual({ start: 5, text: "Web" });
+		expect(currentProjectToken('call @"Web la', 13)).toEqual({ start: 5, text: "Web la" });
+		expect(currentProjectToken("ana@home", 8)).toBeNull();
+		expect(currentProjectToken("call @", 6)).toEqual({ start: 5, text: "" });
+		expect(currentParentToken("call /Home", 10)).toEqual({ start: 5, text: "Home" });
+		expect(currentParentToken('call /"Home pa', 14)).toEqual({ start: 5, text: "Home pa" });
+	});
+
+	it("inserts a quoted name when it has spaces", () => {
+		const v = "call @We";
+		const tok = currentProjectToken(v, v.length)!;
+		expect(applyProject(v, v.length, tok, "Web launch")).toEqual({ value: 'call @"Web launch" ', caret: 19 });
+		expect(applyProject("call @Ho tomorrow", 8, currentProjectToken("call @Ho tomorrow", 8)!, "Home").value).toBe("call @Home tomorrow");
+		const slash = "call /Ho";
+		expect(applyParent(slash, slash.length, currentParentToken(slash, slash.length)!, "Homepage wireframes").value).toBe('call /"Homepage wireframes" ');
+	});
+
+	it("writes and clears the parent token", () => {
+		expect(setParentInTitle("Call Ana tomorrow", "Homepage wireframes")).toBe('Call Ana tomorrow /"Homepage wireframes"');
+		expect(setParentInTitle('Call Ana /"Homepage wireframes"', null)).toBe("Call Ana");
+		expect(setParentInTitle('Call Ana /"Homepage wireframes" p1', "Call Ana")).toBe('Call Ana p1 /"Call Ana"');
+	});
+});

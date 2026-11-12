@@ -1,6 +1,6 @@
 import { App, Component, FuzzySuggestModal, Menu, Modal, Notice, setIcon } from "obsidian";
 import type { LinePatch } from "../codec";
-import { addDays, nextWeekday, parseYmd } from "../dates";
+import { parseYmd } from "../dates";
 import { wouldCycle } from "../deps";
 import type { DetailEdits } from "../editor";
 import { locale, t } from "../i18n";
@@ -9,14 +9,12 @@ import type ObdoistPlugin from "../main";
 import { memberKey } from "../members";
 import type { ChildLine, Priority, Task } from "../model";
 import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
-import { repeatSuggestions } from "../recurrence";
-import { avatarCircle, renderAvatar } from "./Avatar";
+import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { fitModalToViewport } from "./viewport";
-import { closeActivePopover, openPopover, popItem } from "./Popover";
-import { openRepeatDialog } from "./RepeatPicker";
-import { attachTagSuggest } from "./TagSuggest";
+import { closeActivePopover } from "./Popover";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
+import { drawTaskProps, parseLabels } from "./TaskProps";
 
 class TaskPicker extends FuzzySuggestModal<Task> {
 	constructor(app: App, private items: Task[], private onPick: (t: Task) => void) {
@@ -74,12 +72,6 @@ function snapshot(task: Task): Draft {
 		description: task.description.join("\n"),
 	};
 }
-
-const parseLabels = (s: string) =>
-	s
-		.split(/[\s,]+/)
-		.map((x) => x.replace(/^#/, ""))
-		.filter(Boolean);
 
 /** Stable signature of a dependency list, to tell whether it was edited. */
 const depSig = (blockers: Task[], missing: string[]) =>
@@ -633,75 +625,10 @@ export class TaskDetailModal extends Modal {
 
 	// ------------------------------------------------------------ properties
 
-	private shortDate(s: string): string {
-		return new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" }).format(parseYmd(s));
-	}
-
 	/** One chip per property; each opens its own picker. */
 	private drawProps(box: HTMLElement): void {
 		box.empty();
-		const d = this.draft;
-		const todayS = localToday();
-		const chip = (opts: { icon?: string; lead?: (el: HTMLElement) => void; text: string; empty?: boolean; cls?: string; open: (anchor: HTMLElement) => void; extra?: (el: HTMLElement) => void }) => {
-			const b = box.createEl("button", { cls: `tdt-prop${opts.empty ? " is-empty" : ""}${opts.cls ? ` ${opts.cls}` : ""}`, type: "button" });
-			const ico = b.createSpan({ cls: "tdt-ico" });
-			if (opts.lead) opts.lead(ico);
-			else if (opts.icon) setIcon(ico, opts.icon);
-			b.createSpan({ cls: "tdt-prop-text", text: opts.text });
-			opts.extra?.(b);
-			b.addEventListener("click", () => opts.open(b));
-			return b;
-		};
-
-		// date (with its time and repeat)
-		const dateText = d.date ? `${dateLabel(d.date, todayS)}${d.time ? ` · ${d.time}` : ""}` : t("task.date");
-		chip({
-			icon: "calendar",
-			text: dateText,
-			empty: !d.date,
-			cls: d.date ? `tdt-date ${dateClass(d.date, todayS)}` : "",
-			open: (a) => this.openDatePicker(a),
-			extra: (b) => {
-				if (d.recurrence.trim()) setIcon(b.createSpan({ cls: "tdt-ico tdt-prop-repeat", attr: { title: d.recurrence } }), "repeat");
-			},
-		});
-		chip({
-			icon: "target",
-			text: d.deadline ? dateLabel(d.deadline, todayS) : t("task.deadline"),
-			empty: !d.deadline,
-			cls: d.deadline ? `tdt-date ${dateClass(d.deadline, todayS)}` : "",
-			open: (a) => this.openDeadlinePicker(a),
-		});
-		chip({
-			icon: "flag",
-			text: d.priority === 4 ? t("task.priority") : `P${d.priority}`,
-			empty: d.priority === 4,
-			cls: `tdt-prop-flag p${d.priority}`,
-			open: (a) => this.openPriorityPicker(a),
-		});
-		const members = this.plugin.index.members;
-		if (members.length || d.assignee) {
-			const member = d.assignee ? this.plugin.index.memberByName(d.assignee) : undefined;
-			chip({
-				icon: "user",
-				lead: d.assignee ? (el) => void avatarCircle(el, this.plugin, d.assignee, { small: true }) : undefined,
-				text: d.assignee ? member?.name ?? d.assignee : t("layout.assignee"),
-				empty: !d.assignee,
-				open: (a) => this.openAssigneePicker(a),
-			});
-		}
-		chip({
-			icon: d.project ? "folder" : "inbox",
-			text: d.project || t("task.inbox"),
-			open: (a) => this.openProjectPicker(a),
-		});
-		const labels = parseLabels(d.labels);
-		chip({
-			icon: "tag",
-			text: labels.length ? labels.map((l) => `#${l}`).join(" ") : t("task.labels"),
-			empty: !labels.length,
-			open: (a) => this.openLabelsPicker(a),
-		});
+		drawTaskProps(box, { draft: this.draft, plugin: this.plugin, app: this.app, onChange: () => this.afterPick() });
 
 		// sections without content: offer "add" next to the chips instead of showing empty sections
 		const task = this.task;
@@ -719,255 +646,6 @@ export class TaskDetailModal extends Modal {
 		if (!task.subtasks.length && !this.newSubtasks.length && !this.activeSecs.has("sub")) adder("plus", t("detail.addSubtask"), () => activate("sub", "subtask"));
 		if (!this.blockers.length && !this.missing.length && !task.blocks.length) adder("plus", t("detail.addBlocker"), () => this.pickBlocker());
 		if (!task.comments.length && !this.pendingComments.length && !this.activeSecs.has("com")) adder("plus", t("detail.addComment"), () => activate("com", "comment"));
-	}
-
-	private quickDates(includeWeek: boolean, todayS: string): { icon: string; label: string; value: string }[] {
-		const out = [
-			{ icon: "calendar", label: t("today"), value: todayS },
-			{ icon: "sunrise", label: t("tomorrow"), value: addDays(todayS, 1) },
-		];
-		if (includeWeek) {
-			out.push({ icon: "sofa", label: t("thisWeekend"), value: nextWeekday(todayS, 6) });
-			out.push({ icon: "calendar-plus", label: t("nextWeek"), value: nextWeekday(todayS, this.plugin.settings.weekStart) });
-		} else out.push({ icon: "calendar-plus", label: t("nextWeek"), value: nextWeekday(todayS, this.plugin.settings.weekStart) });
-		return out;
-	}
-
-	/** Date, time and repeat behind one button; repeat opens its own view. */
-	private openDatePicker(anchor: HTMLElement): void {
-		const d = this.draft;
-		const todayS = localToday();
-		openPopover(anchor, (ctx) => {
-			const pop = ctx.pop;
-			const setDate = (v: string) => {
-				d.date = v;
-				if (!v) d.time = "";
-				this.afterPick();
-			};
-			const main = () => {
-				pop.empty();
-				const list = pop.createDiv({ cls: "tdt-pop-list" });
-				for (const q of this.quickDates(true, todayS)) {
-					popItem(list, {
-						icon: q.icon,
-						label: q.label,
-						detail: this.shortDate(q.value),
-						checked: d.date === q.value,
-						onClick: () => {
-							setDate(q.value);
-							ctx.close();
-						},
-					});
-				}
-				if (d.date) {
-					popItem(list, {
-						icon: "calendar-x",
-						label: t("noDate"),
-						onClick: () => {
-							setDate("");
-							ctx.close();
-						},
-					});
-				}
-				const pick = pop.createDiv({ cls: "tdt-pop-field" });
-				const date = pick.createEl("input", { type: "date", value: d.date, attr: { "aria-label": t("detail.pickDate") } });
-				date.addEventListener("change", () => {
-					setDate(date.value);
-					main();
-				});
-
-				const timeRow = pop.createDiv({ cls: "tdt-pop-field is-row" });
-				setIcon(timeRow.createSpan({ cls: "tdt-ico" }), "clock");
-				const time = timeRow.createEl("input", { type: "time", value: d.time, attr: { "aria-label": t("task.time") } });
-				time.addEventListener("input", () => {
-					d.time = time.value;
-					this.afterPick();
-				});
-				if (d.time) {
-					const x = timeRow.createEl("button", { cls: "clickable-icon", type: "button", attr: { "aria-label": t("detail.clear") } });
-					setIcon(x, "x");
-					x.addEventListener("click", () => {
-						d.time = "";
-						this.afterPick();
-						main();
-					});
-				}
-
-				const rep = pop.createDiv({ cls: "tdt-pop-list is-separated" });
-				popItem(rep, { icon: "repeat", label: t("task.recurrence"), detail: d.recurrence.trim() || undefined, chevron: true, onClick: repeatView });
-				ctx.place();
-			};
-			const repeatView = () => {
-				pop.empty();
-				const back = pop.createEl("button", { cls: "tdt-pop-back", type: "button" });
-				setIcon(back.createSpan({ cls: "tdt-ico" }), "chevron-left");
-				back.createSpan({ text: t("task.recurrence") });
-				back.addEventListener("click", main);
-				const list = pop.createDiv({ cls: "tdt-pop-list" });
-				const cur = d.recurrence.trim();
-				const options = repeatSuggestions(d.date || todayS);
-				const choose = (rule: string) => {
-					d.recurrence = rule;
-					this.afterPick();
-					ctx.close();
-				};
-				if (cur && !options.some((o) => o.rule.toLowerCase() === cur.toLowerCase())) {
-					popItem(list, { icon: "repeat", label: cur, checked: true, onClick: () => ctx.close() });
-				}
-				for (const o of options) {
-					popItem(list, {
-						icon: "repeat",
-						label: o.label,
-						detail: o.detail,
-						checked: o.rule.toLowerCase() === cur.toLowerCase(),
-						onClick: () => choose(o.rule),
-					});
-				}
-				popItem(list, {
-					icon: "settings-2",
-					label: t("repeat.custom"),
-					onClick: () => {
-						ctx.close();
-						openRepeatDialog(this.app, d.recurrence, d.date || todayS, (text) => {
-							d.recurrence = text;
-							this.afterPick();
-						});
-					},
-				});
-				if (cur) popItem(list, { icon: "x", label: t("repeat.none"), onClick: () => choose("") });
-				ctx.place();
-			};
-			main();
-		});
-	}
-
-	private openDeadlinePicker(anchor: HTMLElement): void {
-		const d = this.draft;
-		const todayS = localToday();
-		openPopover(anchor, (ctx) => {
-			const pop = ctx.pop;
-			const set = (v: string) => {
-				d.deadline = v;
-				this.afterPick();
-			};
-			const list = pop.createDiv({ cls: "tdt-pop-list" });
-			for (const q of this.quickDates(false, todayS)) {
-				popItem(list, {
-					icon: q.icon,
-					label: q.label,
-					detail: this.shortDate(q.value),
-					checked: d.deadline === q.value,
-					onClick: () => {
-						set(q.value);
-						ctx.close();
-					},
-				});
-			}
-			if (d.deadline) {
-				popItem(list, {
-					icon: "calendar-x",
-					label: t("task.noDeadline"),
-					onClick: () => {
-						set("");
-						ctx.close();
-					},
-				});
-			}
-			const pick = pop.createDiv({ cls: "tdt-pop-field" });
-			const date = pick.createEl("input", { type: "date", value: d.deadline, attr: { "aria-label": t("detail.pickDate") } });
-			date.addEventListener("change", () => {
-				set(date.value);
-				ctx.close();
-			});
-		});
-	}
-
-	private openPriorityPicker(anchor: HTMLElement): void {
-		const d = this.draft;
-		openPopover(
-			anchor,
-			(ctx) => {
-				const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
-				for (const p of [1, 2, 3, 4] as const) {
-					popItem(list, {
-						icon: "flag",
-						iconCls: `tdt-prio-ico p${p}`,
-						label: t(`p${p}`),
-						checked: d.priority === p,
-						onClick: () => {
-							d.priority = p;
-							this.afterPick();
-							ctx.close();
-						},
-					});
-				}
-			},
-			{ width: 220 },
-		);
-	}
-
-	private openAssigneePicker(anchor: HTMLElement): void {
-		const d = this.draft;
-		openPopover(anchor, (ctx) => {
-			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
-			const choose = (v: string) => {
-				d.assignee = v;
-				this.afterPick();
-				ctx.close();
-			};
-			popItem(list, { icon: "user-x", label: t("assignee.none"), checked: !d.assignee, onClick: () => choose("") });
-			const known = d.assignee ? this.plugin.index.memberByName(d.assignee) : undefined;
-			for (const m of this.plugin.index.members) {
-				popItem(list, {
-					lead: (el) => void avatarCircle(el, this.plugin, m.name, { small: true }),
-					label: m.name,
-					checked: known?.key === m.key,
-					onClick: () => choose(m.note),
-				});
-			}
-			if (d.assignee && !known) {
-				popItem(list, { lead: (el) => void avatarCircle(el, this.plugin, d.assignee, { small: true }), label: d.assignee, checked: true, onClick: () => ctx.close() });
-			}
-		});
-	}
-
-	private openProjectPicker(anchor: HTMLElement): void {
-		const d = this.draft;
-		openPopover(anchor, (ctx) => {
-			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
-			const choose = (v: string) => {
-				d.project = v;
-				this.afterPick();
-				ctx.close();
-			};
-			popItem(list, { icon: "inbox", label: t("task.inbox"), checked: !d.project, onClick: () => choose("") });
-			const names = this.plugin.index.projectNames();
-			if (this.task.project && !names.includes(this.task.project)) names.push(this.task.project);
-			for (const n of names) popItem(list, { icon: "folder", label: n, checked: d.project === n, onClick: () => choose(n) });
-		});
-	}
-
-	private openLabelsPicker(anchor: HTMLElement): void {
-		const d = this.draft;
-		openPopover(anchor, (ctx) => {
-			const field = ctx.pop.createDiv({ cls: "tdt-pop-field" });
-			const input = field.createEl("input", { type: "text", value: d.labels, attr: { placeholder: "#label", "aria-label": t("task.labels") } });
-			const tags = attachTagSuggest(this.plugin, input, false);
-			input.addEventListener("input", () => {
-				d.labels = input.value;
-				this.afterPick();
-			});
-			input.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && !e.isComposing && !tags.busy()) {
-					e.preventDefault();
-					ctx.close();
-				}
-			});
-			setTimeout(() => {
-				input.focus();
-				input.setSelectionRange(input.value.length, input.value.length);
-			}, 0);
-		});
 	}
 
 	/** A blocking/blocked task; `onRemove` is omitted for the read-only "Blocks" list. */
