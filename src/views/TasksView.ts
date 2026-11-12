@@ -9,6 +9,7 @@ import { compileFilter } from "../query";
 import { genId } from "../deps";
 import { DEFAULT_VIEW } from "../settings";
 import { renderBoard } from "./BoardView";
+import { renderDashboard } from "./DashboardView";
 import { FilterDialog } from "./FilterDialog";
 import { memberKey } from "../members";
 import { promptSection } from "./Prompt";
@@ -30,7 +31,7 @@ export function parseNav(key: string | undefined): NavTarget {
 	if (key.startsWith("label:")) return { type: "label", name: key.slice(6) };
 	if (key.startsWith("custom:")) return { type: "custom", id: key.slice(7) };
 	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
-	if (key === "inbox" || key === "today" || key === "upcoming" || key === "filters" || key === "completed") return { type: key };
+	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "filters" || key === "completed") return { type: key };
 	if (key === "search") return { type: "search", query: "" };
 	return { type: "today" };
 }
@@ -194,7 +195,7 @@ export class TasksView extends ItemView {
 
 	/** Task views get the field. The filters catalog and the global search page do not. */
 	private showsViewSearch(n: NavTarget): boolean {
-		return n.type !== "filters" && n.type !== "search" && !(n.type === "custom" && !this.customFilter(n.id));
+		return n.type !== "filters" && n.type !== "search" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id));
 	}
 
 	private isSearchOpen(): boolean {
@@ -351,6 +352,7 @@ export class TasksView extends ItemView {
 		const todayCount = idx.built ? countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! <= todayS) : 0;
 		this.navItem(nav, "calendar-check", t("nav.today"), { type: "today" }, todayCount, "is-today");
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
+		this.navItem(nav, "pie-chart", t("nav.dashboard"), { type: "dashboard" });
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
 
@@ -511,7 +513,7 @@ export class TasksView extends ItemView {
 			this.registerDomEvent(clear, "mousedown", (e) => e.preventDefault());
 			this.registerDomEvent(clear, "click", () => closeSearch());
 		}
-		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed" && !(n.type === "custom" && !this.customFilter(n.id))) {
+		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
 			btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
@@ -555,6 +557,8 @@ export class TasksView extends ItemView {
 				return t("nav.today");
 			case "upcoming":
 				return t("nav.upcoming");
+			case "dashboard":
+				return t("nav.dashboard");
 			case "filters":
 				return t("filters.title");
 			case "completed":
@@ -584,9 +588,15 @@ export class TasksView extends ItemView {
 		const el = this.contentEl2;
 		const scroll = el.scrollTop;
 		el.empty();
+		el.toggleClass("is-dashboard", this.nav.type === "dashboard");
 		const idx = this.plugin.index;
 		if (!idx.built) {
 			el.createDiv({ cls: "tdt-muted tdt-loading", text: t("loading") });
+			return;
+		}
+		if (this.nav.type === "dashboard") {
+			this.renderDashboard(el);
+			el.scrollTop = scroll;
 			return;
 		}
 		if (this.nav.type === "filters") {
@@ -783,6 +793,25 @@ export class TasksView extends ItemView {
 			b.createSpan({ text: t("addTask") });
 			this.registerDomEvent(b, "click", () => this.plugin.openQuickAdd(this.contextPrefill()));
 		}
+	}
+
+	/** Figures over the index. Nothing in this view writes a task. */
+	private renderDashboard(el: HTMLElement): void {
+		const s = this.plugin.settings;
+		renderDashboard(
+			el,
+			{
+				tasks: this.plugin.index.activeTasks,
+				today: today(),
+				weekStart: s.weekStart,
+				me: s.me,
+				members: this.plugin.index.members,
+				projects: this.plugin.index.projectNames(),
+				isInbox: (x) => !x.project && (s.inboxScope === "all" || x.path === s.inboxFile),
+			},
+			(nav) => this.go(nav),
+			{ plugin: this.plugin, owner: this, app: this.app },
+		);
 	}
 
 	private renderFilters(el: HTMLElement): void {

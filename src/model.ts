@@ -111,6 +111,7 @@ export type NavTarget =
 	| { type: "inbox" }
 	| { type: "today" }
 	| { type: "upcoming" }
+	| { type: "dashboard" }
 	| { type: "filters" }
 	| { type: "completed" }
 	| { type: "project"; name: string }
