@@ -112,13 +112,15 @@ export function openLayoutMenu(opts: Opts): void {
 						["priority", t("layout.priority")],
 						["date", t("layout.date")],
 						["name", t("layout.name")],
+						["manual", t("layout.manual")],
 					],
 					state.sortBy,
 					(v) => commit({ sortBy: v as SortBy }),
 				),
 			state.sortBy !== DEFAULT_VIEW.sortBy,
 		);
-		row(
+		if (state.sortBy !== "manual")
+			row(
 			t("layout.direction"),
 			(c) =>
 				select(

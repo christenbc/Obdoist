@@ -583,3 +583,47 @@ describe("saveDetails applies everything in one write", () => {
 		expect(lines[1]).toBe("- [ ] weekly 🔁 every week ⏳ 2026-11-16");
 	});
 });
+
+describe("reordering by drag and drop", () => {
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({
+			"a.md": ["- [ ] one", "\t- > odesc", "- [ ] two", "\t- [ ] two child", "- [ ] three", "- [ ] four"].join("\n"),
+			"b.md": ["- [ ] elsewhere"].join("\n"),
+		});
+	});
+	const a = () => ctx.vault.files.get("a.md")!;
+
+	it("moves a task before another, with its children", async () => {
+		const [two, one] = ctx.findMany("two", "one");
+		await ctx.ed.reorderTask(two, one, "before");
+		expect(a()).toBe(["- [ ] two", "\t- [ ] two child", "- [ ] one", "\t- > odesc", "- [ ] three", "- [ ] four"].join("\n"));
+	});
+
+	it("moves a task after another (after the whole block of the target)", async () => {
+		const [four, two] = ctx.findMany("four", "two");
+		await ctx.ed.reorderTask(four, two, "after");
+		expect(a()).toBe(["- [ ] one", "\t- > odesc", "- [ ] two", "\t- [ ] two child", "- [ ] four", "- [ ] three"].join("\n"));
+	});
+
+	it("takes the level of the target: before a sub-task it becomes a sub-task", async () => {
+		const [four, child] = ctx.findMany("four", "two child");
+		await ctx.ed.reorderTask(four, child, "before");
+		expect(a()).toContain("- [ ] two\n\t- [ ] four\n\t- [ ] two child\n- [ ] three");
+		expect(ctx.find("four").parent?.title).toBe("two");
+	});
+
+	it("a sub-task moved next to a top-level task is promoted", async () => {
+		const [child, three] = ctx.findMany("two child", "three");
+		await ctx.ed.reorderTask(child, three, "before");
+		expect(a()).toContain("- [ ] two\n- [ ] two child\n- [ ] three");
+		expect(ctx.find("two child").parent).toBeUndefined();
+	});
+
+	it("refuses other notes, itself and its own descendants", async () => {
+		const [two, child, other] = [ctx.find("two"), ctx.find("two child"), ctx.find("elsewhere")];
+		expect(TaskEditor.canReorder(two, other)).toBe(false);
+		expect(TaskEditor.canReorder(two, two)).toBe(false);
+		await expect(ctx.ed.reorderTask(two, child, "after")).rejects.toBeInstanceOf(NestError);
+	});
+});

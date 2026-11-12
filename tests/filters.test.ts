@@ -120,3 +120,11 @@ describe("completed tasks", () => {
 		expect(sel({ type: "today" })).not.toContain("done today");
 	});
 });
+
+describe("manual sort", () => {
+	it("follows the order of the lines, ignoring priority", () => {
+		const list = parseFileTasks("m.md", ["- [ ] low 🔽", "- [ ] top 🔺", "- [ ] mid"].join("\n"));
+		const manual = selectTasks({ type: "inbox" } as Parameters<typeof selectTasks>[0], list, TODAY, DEFAULT_SETTINGS, { ...DEFAULT_VIEW, sortBy: "manual" });
+		expect(manual.map((x) => x.title)).toEqual(["low", "top", "mid"]);
+	});
+});

@@ -787,3 +787,16 @@ body.is-mobile .tdt-modal {
 	width: calc(100vw - 16px); max-width: calc(100vw - 16px);
 	max-height: calc(var(--tdt-vvh, 100dvh) - 16px - env(safe-area-inset-bottom));
 }
+
+/* touch drag: no text-selection callout while a row is being picked up */
+.tdt-row.is-draggable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.tdt-drag-ghost {
+	position: fixed !important; z-index: calc(var(--layer-modal, 50) + 10); pointer-events: none; margin: 0 !important;
+	background: var(--background-primary); border-radius: 10px; box-shadow: var(--shadow-l); opacity: 0.95;
+	outline: 2px solid var(--tdt-accent); outline-offset: -2px;
+}
+.tdt-drag-ghost.is-rejected { outline-color: var(--text-faint); opacity: 0.8; }
+
+/* drop position while reordering: a line at the edge where the task will land */
+.tdt-row.is-drop-before { box-shadow: inset 0 3px 0 var(--tdt-accent); }
+.tdt-row.is-drop-after { box-shadow: inset 0 -3px 0 var(--tdt-accent); }

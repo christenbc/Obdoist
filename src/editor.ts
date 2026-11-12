@@ -503,6 +503,22 @@ export class TaskEditor {
 		return true;
 	}
 
+	/** Can `task` be placed right before/after `target`? Same note, and not inside its own block. */
+	static canReorder(task: Task, target: Task): boolean {
+		if (task === target || task.path !== target.path) return false;
+		for (let p: Task | undefined = target; p; p = p.parent) if (p === task) return false;
+		return true;
+	}
+
+	/**
+	 * Move `task` (with its sub-tasks and description) right before or after
+	 * `target`, at the level of `target`: it becomes its sibling, wherever that is.
+	 */
+	async reorderTask(task: Task, target: Task, where: "before" | "after"): Promise<void> {
+		if (!TaskEditor.canReorder(task, target)) throw new NestError();
+		await this.relocateInFile(task, target, where);
+	}
+
 	/** Re-indent a block whose first line had indent `from` so it starts at indent `to`. */
 	private static reindent(block: string[], from: string, to: string): string[] {
 		return block.map((l) => (l.startsWith(from) ? to + l.slice(from.length) : l));
@@ -535,7 +551,7 @@ export class TaskEditor {
 		await this.relocateInFile(task, task.parent, "sibling");
 	}
 
-	private async relocateInFile(task: Task, anchor: Task, mode: "child" | "sibling"): Promise<void> {
+	private async relocateInFile(task: Task, anchor: Task, mode: "child" | "sibling" | "before" | "after"): Promise<void> {
 		let stale = false;
 		await this.app.vault.process(this.file(task.path), (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
@@ -556,7 +572,7 @@ export class TaskEditor {
 			}
 			const ae = blockEnd(lines, ai, indentWidth(/^\s*/.exec(lines[ai])![0]));
 			const indent = mode === "child" ? this.childIndent(lines, ai, ae) : /^\s*/.exec(lines[ai])![0];
-			lines.splice(ae + 1, 0, ...TaskEditor.reindent(block, task.indent, indent));
+			lines.splice(mode === "before" ? ai : ae + 1, 0, ...TaskEditor.reindent(block, task.indent, indent));
 			return lines.join(eol);
 		});
 		if (stale) {

@@ -6,6 +6,7 @@ import { memberKey } from "../members";
 import { renderInline } from "../inline";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
 import { avatarCircle, renderAvatar } from "./Avatar";
+import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
 import type { NavTarget, Section, Task, ViewState } from "../model";
 import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
@@ -266,9 +267,15 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		taskMenu(ctx, task, e);
 	});
 
-	ctx.owner.registerDomEvent(row, "click", () => ctx.openDetail(task));
+	ctx.owner.registerDomEvent(row, "click", () => {
+		if (touchDragJustEnded()) return; // the tap that ends a drag is not a click
+		ctx.openDetail(task);
+	});
+	let touch: { lastWasTouch(): boolean } | undefined;
 	ctx.owner.registerDomEvent(row, "contextmenu", (e) => {
 		e.preventDefault();
+		// on a draggable row a long press picks it up; the "⋯" button opens the menu
+		if (opts.draggable && touch?.lastWasTouch()) return;
 		taskMenu(ctx, task, e);
 	});
 	ctx.owner.registerDomEvent(row, "keydown", (e) => {
@@ -283,6 +290,8 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 
 	if (opts.draggable) {
 		row.draggable = true;
+		row.addClass("is-draggable");
+		touch = enableTouchDrag({ row, listen: (type, cb, options) => ctx.owner.registerDomEvent(row, type, cb, options) });
 		ctx.owner.registerDomEvent(row, "dragstart", (e) => {
 			e.stopPropagation();
 			currentDrag = task;
@@ -290,31 +299,69 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 			e.dataTransfer?.setData("text/plain", task.title);
 			row.addClass("is-dragging");
 		});
+		const clearMarks = () => {
+			for (const c of ["is-nest-target", "is-drop-before", "is-drop-after"]) row.removeClass(c);
+		};
 		ctx.owner.registerDomEvent(row, "dragend", () => {
 			currentDrag = null;
 			row.removeClass("is-dragging");
-			document.querySelectorAll(".is-nest-target").forEach((el) => el.removeClass("is-nest-target"));
+			document.querySelectorAll(".is-nest-target, .is-drop-before, .is-drop-after").forEach((el) => el.removeClasses(["is-nest-target", "is-drop-before", "is-drop-after"]));
 		});
 
-		// dropping a task onto another one nests it as a sub-task
+		/**
+		 * Where a dragged task would land on this row: the top/bottom quarter places it
+		 * before/after (same note only), the middle nests it as a sub-task.
+		 */
+		const dropZone = (e: DragEvent): "before" | "after" | "nest" | null => {
+			const dragged = currentDrag;
+			if (!dragged || !e.dataTransfer?.types.includes("text/tdt-task")) return null;
+			const canNest = TaskEditor.canNest(dragged, task);
+			const canReorder = !opts.card && TaskEditor.canReorder(dragged, task);
+			const r = row.getBoundingClientRect();
+			const y = r.height ? (e.clientY - r.top) / r.height : 0.5;
+			if (canReorder && y < 0.28) return "before";
+			if (canReorder && y > 0.72) return "after";
+			if (canNest) return "nest";
+			if (canReorder) return y < 0.5 ? "before" : "after"; // e.g. its own parent: nesting makes no sense, ordering does
+			return null;
+		};
+		let zone: "before" | "after" | "nest" | null = null;
 		ctx.owner.registerDomEvent(row, "dragover", (e) => {
-			if (!currentDrag || !e.dataTransfer?.types.includes("text/tdt-task")) return;
-			if (!TaskEditor.canNest(currentDrag, task)) return;
+			zone = dropZone(e);
+			if (!zone) return;
 			e.preventDefault();
 			e.stopPropagation();
-			row.addClass("is-nest-target");
+			clearMarks();
+			row.addClass(zone === "nest" ? "is-nest-target" : zone === "before" ? "is-drop-before" : "is-drop-after");
 		});
 		ctx.owner.registerDomEvent(row, "dragleave", (e) => {
-			if (!row.contains(e.relatedTarget as Node)) row.removeClass("is-nest-target");
+			if (!row.contains(e.relatedTarget as Node)) clearMarks();
 		});
 		ctx.owner.registerDomEvent(row, "drop", (e) => {
-			row.removeClass("is-nest-target");
+			clearMarks();
 			const dragged = currentDrag;
-			if (!dragged || !TaskEditor.canNest(dragged, task)) return;
+			const z = dropZone(e) ?? zone;
+			if (!dragged || !z) return;
 			e.preventDefault();
 			e.stopPropagation();
 			currentDrag = null;
-			void ctx.plugin.editor.run(() => ctx.plugin.editor.nestTask(dragged, task));
+			const ed = ctx.plugin.editor;
+			if (z === "nest") {
+				void ed.run(() => ed.nestTask(dragged, task));
+				return;
+			}
+			void ed
+				.run(async () => {
+					await ed.reorderTask(dragged, task, z);
+					return true;
+				})
+				.then((ok) => {
+					// the order only shows when the view is sorted by it
+					if (ok && ctx.view.sortBy !== "manual") {
+						ctx.setView({ sortBy: "manual" });
+						new Notice(t("task.manualSort"));
+					}
+				});
 		});
 	}
 	return row;

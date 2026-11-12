@@ -90,7 +90,7 @@ export type ViewMode = "list" | "board" | "calendar" | "gantt";
 export type GanttZoom = "day" | "week" | "month";
 export type CalRange = "month" | "week" | "3days" | "day";
 export type GroupBy = "none" | "date" | "project" | "priority" | "label" | "assignee";
-export type SortBy = "priority" | "date" | "name";
+export type SortBy = "priority" | "date" | "name" | "manual";
 
 export interface ViewState {
 	mode: ViewMode;

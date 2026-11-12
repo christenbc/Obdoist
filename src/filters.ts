@@ -151,6 +151,10 @@ function applyViewFilters(list: Task[], view: ViewState, me = ""): Task[] {
 
 export function sortTasks(list: Task[], view: ViewState): Task[] {
 	const dir = view.descending ? 1 : -1;
+	if (view.sortBy === "manual") {
+		// the order of the lines in the notes: what drag & drop reordering writes
+		return [...list].sort((a, b) => (a.path === b.path ? a.line - b.line : a.path.localeCompare(b.path)));
+	}
 	const cmp = (a: Task, b: Task): number => {
 		let r = 0;
 		if (view.sortBy === "priority") r = (a.priority - b.priority) * dir;
