@@ -67,6 +67,7 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 	padding: 12px 10px;
 	overflow-y: auto;
 	background: var(--tdt-sidebar-bg);
+	box-shadow: inset -1px 0 0 var(--divider-color, var(--background-modifier-border));
 	scrollbar-width: thin;
 	scrollbar-color: transparent transparent;
 }
