@@ -261,9 +261,12 @@ button.tdt-parentchip { background: transparent; box-shadow: none; border: 0; he
 button.tdt-parentchip:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .tdt-parentchip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 
+body.tdt-check-circle { --tdt-check-radius: 50%; }
+body.tdt-check-rounded { --tdt-check-radius: 22%; }
+
 button.tdt-check {
 	flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; padding: 0;
-	border-radius: 50%; border: 2px solid var(--tdt-p4); background: transparent; box-shadow: none;
+	border-radius: var(--tdt-check-radius, 50%); corner-shape: round; border: 2px solid var(--tdt-p4); background: transparent; box-shadow: none;
 	display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 	color: var(--tdt-p4); position: relative;
 }
@@ -540,7 +543,7 @@ button.tdt-cal-seg-btn.is-active { background: var(--background-primary); color:
 .tdt-tg-adchip.is-done .tdt-tg-title, .tdt-tg-ev.is-done .tdt-tg-title { text-decoration: line-through; }
 .tdt-tg-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 button.tdt-tg-check {
-	flex: 0 0 auto; width: 12px; height: 12px; padding: 0; margin: 1px 0 0; border-radius: 50%; box-shadow: none;
+	flex: 0 0 auto; width: 12px; height: 12px; padding: 0; margin: 1px 0 0; border-radius: var(--tdt-check-radius, 50%); corner-shape: round; box-shadow: none;
 	border: 1.5px solid var(--tdt-p4); background: transparent; cursor: pointer; position: relative;
 }
 button.tdt-tg-check::before { content: ""; position: absolute; inset: -6px; }
@@ -742,7 +745,7 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .tdt-comment.is-pending, .tdt-sub.is-pending { background: color-mix(in srgb, var(--tdt-accent) 7%, transparent); border-radius: 6px; }
 .tdt-comment.is-pending .tdt-comment-time { font-style: italic; }
 .tdt-comment-actions.is-visible { opacity: 1; }
-.tdt-sub.is-new .tdt-check.is-new-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed var(--text-faint); box-sizing: border-box; }
+.tdt-sub.is-new .tdt-check.is-new-mark { flex: none; width: 18px; height: 18px; border-radius: var(--tdt-check-radius, 50%); corner-shape: round; border: 2px dashed var(--text-faint); box-sizing: border-box; }
 
 /* repeat picker */
 .tdt-repeat-hint { font-size: var(--font-ui-smaller); color: var(--text-muted); min-height: 16px; }
@@ -889,3 +892,4 @@ body.is-mobile .tdt-modal {
 	.tdt-nav-item .tdt-nav-more { display: none; }
 	.tdt-nav-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
+

@@ -4,7 +4,7 @@ import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
-import { DEFAULT_SETTINGS, ObdoistSettingTab, type Settings } from "./settings";
+import { checkboxShapeOf, DEFAULT_SETTINGS, ObdoistSettingTab, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 
 export default class ObdoistPlugin extends Plugin {
@@ -30,8 +30,10 @@ export default class ObdoistPlugin extends Plugin {
 				upgraded = true;
 			}
 		}
+		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
 		if (upgraded) void this.saveSettings();
 		setLanguage(this.settings.language);
+		this.applyCheckboxShape();
 
 		this.index = new TaskIndex(this.app, () => this.settings);
 		this.index.attach(this);
@@ -57,11 +59,20 @@ export default class ObdoistPlugin extends Plugin {
 	}
 
 	onunload(): void {
+		document.body.classList.remove("tdt-check-circle", "tdt-check-rounded", "tdt-check-square");
 		this.app.workspace.detachLeavesOfType(VIEW_TYPE);
 	}
 
 	async saveSettings(): Promise<void> {
+		this.applyCheckboxShape();
 		await this.saveData(this.settings);
+	}
+
+	/** The task dialog lives outside the view, so the shape is a class on the page. */
+	private applyCheckboxShape(): void {
+		const body = document.body.classList;
+		body.remove("tdt-check-circle", "tdt-check-rounded", "tdt-check-square");
+		body.add(`tdt-check-${checkboxShapeOf(this.settings.checkboxShape)}`);
 	}
 
 	async activateView(nav?: string): Promise<void> {

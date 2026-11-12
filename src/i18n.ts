@@ -258,6 +258,10 @@ const es: Dict = {
 	"set.sidebarColor.accent": "Color actual (acento)",
 	"set.sidebarColor.content": "Color del contenido",
 	"set.sidebarColor.obsidian": "Panel lateral de Obsidian",
+	"set.checkboxShape": "Forma de las casillas",
+	"set.checkboxShape.desc": "Forma del botón de completar en listas, calendario y el diálogo de la tarea.",
+	"set.checkboxShape.circle": "Círculo",
+	"set.checkboxShape.rounded": "Cuadrado redondeado",
 	"loading": "Cargando tareas…",
 	"notice.writeFailed": "No se pudo escribir la tarea: ",
 };
@@ -520,6 +524,10 @@ const en: Dict = {
 	"set.sidebarColor.accent": "Current color (accent)",
 	"set.sidebarColor.content": "Content color",
 	"set.sidebarColor.obsidian": "Obsidian sidebar",
+	"set.checkboxShape": "Checkbox shape",
+	"set.checkboxShape.desc": "Shape of the complete button in lists, the calendar, and the task dialog.",
+	"set.checkboxShape.circle": "Circle",
+	"set.checkboxShape.rounded": "Rounded square",
 	"loading": "Loading tasks…",
 	"notice.writeFailed": "Could not write the task: ",
 };

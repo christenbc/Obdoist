@@ -19,9 +19,18 @@ export interface Settings {
 	sidebarCollapsed: boolean;
 	/** accent: tinted with the accent; content: same as the task list; obsidian: vault sidebar */
 	sidebarColor: "accent" | "content" | "obsidian";
+	/** complete-button shape: circle or rounded square */
+	checkboxShape: CheckboxShape;
 	views: Record<string, ViewState>;
 	filters: CustomFilter[];
 }
+
+export type CheckboxShape = "circle" | "rounded";
+
+const CHECKBOX_SHAPES: readonly CheckboxShape[] = ["circle", "rounded"];
+
+export const checkboxShapeOf = (value: string | undefined): CheckboxShape =>
+	CHECKBOX_SHAPES.includes(value as CheckboxShape) ? (value as CheckboxShape) : "circle";
 
 export const DEFAULT_SETTINGS: Settings = {
 	inboxFile: "Obdoist/inbox.md",
@@ -35,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	lastNav: "today",
 	sidebarCollapsed: false,
 	sidebarColor: "accent",
+	checkboxShape: "circle",
 	views: {},
 	filters: [],
 };
@@ -150,6 +160,16 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.addOption("obsidian", t("set.sidebarColor.obsidian"))
 					.setValue(s.sidebarColor)
 					.onChange(async (v) => { s.sidebarColor = v as Settings["sidebarColor"]; await save(); this.plugin.refreshViews(); }),
+			);
+		new Setting(el)
+			.setName(t("set.checkboxShape"))
+			.setDesc(t("set.checkboxShape.desc"))
+			.addDropdown((d) =>
+				d
+					.addOption("circle", t("set.checkboxShape.circle"))
+					.addOption("rounded", t("set.checkboxShape.rounded"))
+					.setValue(s.checkboxShape)
+					.onChange(async (v) => { s.checkboxShape = v as Settings["checkboxShape"]; await save(); }),
 			);
 	}
 }
