@@ -12,6 +12,7 @@ import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
 import { repeatSuggestions } from "../recurrence";
 import { avatarCircle, renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
+import { fitModalToViewport } from "./viewport";
 import { closeActivePopover, openPopover, popItem } from "./Popover";
 import { openRepeatDialog } from "./RepeatPicker";
 import { attachTagSuggest } from "./TagSuggest";
@@ -112,6 +113,7 @@ export class TaskDetailModal extends Modal {
 	/** empty sections the user chose to add to (they show their title + input) */
 	private activeSecs = new Set<string>();
 	private checkEl?: HTMLElement;
+	private unfit?: () => void;
 	private renderProps?: () => void;
 	/** author of the next comment (member note name, "" = nobody); starts as "me" */
 	private commentAuthor: string | undefined;
@@ -162,6 +164,7 @@ export class TaskDetailModal extends Modal {
 	onOpen(): void {
 		this.comp.load();
 		this.modalEl.addClass("tdt-modal", "tdt-detail");
+		this.unfit = fitModalToViewport(this);
 		this.resetDraft(this.task);
 		this.ref = this.plugin.index.on("changed", () => {
 			const next = this.resolve();
@@ -207,6 +210,7 @@ export class TaskDetailModal extends Modal {
 
 	onClose(): void {
 		closeActivePopover();
+		this.unfit?.();
 		if (this.ref) this.plugin.index.offref(this.ref);
 		this.comp.unload();
 		this.contentEl.empty();

@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { CustomFilter } from "../model";
 import { compileFilter } from "../query";
+import { fitModalToViewport } from "./viewport";
 import { attachTagSuggest } from "./TagSuggest";
 
 export const FILTER_COLORS = ["", "p1", "p2", "p3", "gray"] as const;
@@ -51,6 +52,7 @@ export class FilterDialog extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("tdt-modal", "tdt-filter-dialog");
+		this.unfit = fitModalToViewport(this);
 		const el = this.contentEl;
 		el.createEl("h3", { text: this.existing ? t("filter.edit") : t("filter.new") });
 
@@ -134,7 +136,10 @@ export class FilterDialog extends Modal {
 		setTimeout(() => (this.existing ? this.queryEl : this.nameEl).focus(), 30);
 	}
 
+	private unfit?: () => void;
+
 	onClose(): void {
+		this.unfit?.();
 		this.contentEl.empty();
 	}
 

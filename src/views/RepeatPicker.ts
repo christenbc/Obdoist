@@ -1,6 +1,7 @@
 import { AbstractInputSuggest, App, Modal } from "obsidian";
 import { parseYmd, today, weekday } from "../dates";
 import { t } from "../i18n";
+import { fitModalToViewport } from "./viewport";
 import type ObdoistPlugin from "../main";
 import { nextOccurrence, ordinal, parseRecurrence, repeatSuggestions, ruleToText, typedSuggestions, weekdayName } from "../recurrence";
 import type { RepeatOption, Rule } from "../recurrence";
@@ -136,10 +137,14 @@ class RepeatDialog extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("tdt-modal", "tdt-repeat-dialog");
+		this.unfit = fitModalToViewport(this);
 		this.render();
 	}
 
+	private unfit?: () => void;
+
 	onClose(): void {
+		this.unfit?.();
 		this.contentEl.empty();
 	}
 
