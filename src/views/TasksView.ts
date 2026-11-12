@@ -193,14 +193,65 @@ export class TasksView extends ItemView {
 		this.renderContent();
 	}
 
-	private navItem(parent: HTMLElement, icon: string, label: string, nav: NavTarget, count?: number, cls = ""): void {
+	private navItem(
+		parent: HTMLElement,
+		icon: string,
+		label: string,
+		nav: NavTarget,
+		count?: number,
+		cls = "",
+		/** row actions: "⋯" on hover, right click, long press on touch */
+		onMenu?: (at: MouseEvent | { x: number; y: number }) => void,
+	): void {
 		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
 		const active = navKey(nav) === navKey(this.nav);
 		if (active) item.addClass("is-active");
 		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), icon);
 		item.createSpan({ cls: "tdt-nav-label", text: label });
+		if (onMenu) {
+			const more = item.createEl("button", { cls: "clickable-icon tdt-nav-more", attr: { "aria-label": "More", type: "button" } });
+			setIcon(more, "more-horizontal");
+			this.registerDomEvent(more, "click", (e) => {
+				e.stopPropagation();
+				onMenu(e);
+			});
+		}
 		if (count) item.createSpan({ cls: "tdt-nav-count", text: String(count) });
+		let menuShownAt = 0;
+		if (onMenu) {
+			const show = (at: MouseEvent | { x: number; y: number }) => {
+				menuShownAt = Date.now();
+				onMenu(at);
+			};
+			this.registerDomEvent(item, "contextmenu", (e) => {
+				e.preventDefault();
+				if (Date.now() - menuShownAt > 600) show(e); // a touch long press already opened it
+			});
+			// iOS fires no contextmenu for a long press: do it by hand on touch
+			let timer = 0;
+			let origin: { x: number; y: number } | null = null;
+			const cancel = () => {
+				window.clearTimeout(timer);
+				origin = null;
+			};
+			this.registerDomEvent(item, "pointerdown", (e) => {
+				if (e.pointerType !== "touch") return;
+				origin = { x: e.clientX, y: e.clientY };
+				timer = window.setTimeout(() => {
+					if (!origin) return;
+					navigator.vibrate?.(10);
+					show(origin);
+					origin = null;
+				}, 450);
+			});
+			this.registerDomEvent(item, "pointermove", (e) => {
+				if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) cancel();
+			});
+			this.registerDomEvent(item, "pointerup", cancel);
+			this.registerDomEvent(item, "pointercancel", cancel);
+		}
 		const go = () => {
+			if (Date.now() - menuShownAt < 600) return; // the tap that ends a long press is not a click
 			if (nav.type === "search") nav = { type: "search", query: "" };
 			this.go(nav);
 		};
@@ -321,7 +372,15 @@ export class TasksView extends ItemView {
 		});
 		if (idx.built) {
 			for (const name of idx.projectNames()) {
-				this.navItem(list, "hash", name, { type: "project", name }, countOpen(idx.all, (x) => x.project === name && !x.parent));
+				this.navItem(
+					list,
+					"hash",
+					name,
+					{ type: "project", name },
+					countOpen(idx.all, (x) => x.project === name && !x.parent),
+					"",
+					this.projectFile(name) ? (at) => this.projectMenu(name, at) : undefined,
+				);
 			}
 
 		}
@@ -356,19 +415,6 @@ export class TasksView extends ItemView {
 		row.createDiv({ cls: "tdt-toprow-spacer" });
 
 		const n = this.nav;
-		if (n.type === "project" && this.projectFile(n.name)) {
-			const name = n.name;
-			const isArchived = this.plugin.index.archived.has(name);
-			const arch = row.createEl("button", {
-				cls: "clickable-icon tdt-archive-btn",
-				attr: { "aria-label": isArchived ? t("project.restore") : t("project.archive"), type: "button" },
-			});
-			setIcon(arch, isArchived ? "archive-restore" : "archive");
-			this.registerDomEvent(arch, "click", () => {
-				if (isArchived) void this.setArchived(name, false);
-				else if (window.confirm(t("project.archive.confirm"))) void this.setArchived(name, true);
-			});
-		}
 		if (n.type === "custom" && this.customFilter(n.id)) {
 			const f = this.customFilter(n.id)!;
 			const edit = row.createEl("button", { cls: "clickable-icon tdt-filter-edit", attr: { "aria-label": t("filter.edit"), type: "button" } });
@@ -498,6 +544,21 @@ export class TasksView extends ItemView {
 	private projectFile(name: string): TFile | null {
 		const f = this.app.vault.getAbstractFileByPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
 		return f instanceof TFile ? f : null;
+	}
+
+	/** Actions of a project in the sidebar: archive it. */
+	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }): void {
+		const menu = new Menu();
+		menu.addItem((i) =>
+			i
+				.setTitle(t("project.archive"))
+				.setIcon("archive")
+				.onClick(() => {
+					if (window.confirm(t("project.archive.confirm"))) void this.setArchived(name, true);
+				}),
+		);
+		if (at instanceof MouseEvent) menu.showAtMouseEvent(at);
+		else menu.showAtPosition(at);
 	}
 
 	/** Archive = `status: archived` in the project note's frontmatter; restore removes the property. */

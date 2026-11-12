@@ -800,3 +800,12 @@ body.is-mobile .tdt-modal {
 /* drop position while reordering: a line at the edge where the task will land */
 .tdt-row.is-drop-before { box-shadow: inset 0 3px 0 var(--tdt-accent); }
 .tdt-row.is-drop-after { box-shadow: inset 0 -3px 0 var(--tdt-accent); }
+
+/* project row: "⋯" appears on hover, left of the count (touch uses a long press instead) */
+.tdt-nav-item .tdt-nav-more { opacity: 0; flex: none; width: 24px; height: 24px; padding: 0; color: var(--text-muted); }
+.tdt-nav-item:hover .tdt-nav-more, .tdt-nav-item .tdt-nav-more:focus-visible { opacity: 1; }
+.tdt-nav-item .tdt-nav-more:hover { color: var(--text-normal); }
+@media (pointer: coarse) {
+	.tdt-nav-item .tdt-nav-more { display: none; }
+	.tdt-nav-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
