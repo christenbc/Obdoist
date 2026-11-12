@@ -16,6 +16,8 @@ export interface Member {
 	path: string;
 	color?: string;
 	email?: string;
+	/** raw frontmatter `avatar`: a wikilink, a vault path, or an https URL */
+	avatar?: string;
 }
 
 export const memberKey = (name: string): string => norm(linkName(name));
@@ -34,7 +36,31 @@ export function memberFromFile(path: string, basename: string, frontmatter?: Rec
 		path,
 		color: str(frontmatter?.color),
 		email: str(frontmatter?.email),
+		avatar: str(frontmatter?.avatar),
 	};
+}
+
+export type AvatarRef = { kind: "url"; href: string } | { kind: "file"; link: string };
+
+const HTTP_URL = /^https?:\/\/\S+$/i;
+/** `[[path]]`, `![[path]]`, optional heading and alias. */
+const WIKILINK = /^!?\[\[([^\]|#]+?)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]$/;
+
+/**
+ * An avatar the circle can show. https URLs pass through; vault links and
+ * paths become a link path. Anything else (other schemes, broken links) is ignored.
+ */
+export function parseAvatar(raw: string | undefined): AvatarRef | undefined {
+	if (!raw) return undefined;
+	const v = raw.trim();
+	if (!v) return undefined;
+	if (HTTP_URL.test(v)) return { kind: "url", href: v };
+	const linked = WIKILINK.exec(v);
+	const link = (linked?.[1] ?? v).trim();
+	if (!link || /[\r\n]/.test(link)) return undefined;
+	// a bare value with a scheme or with brackets is not a vault path
+	if (!linked && (/^[a-z][a-z0-9+.-]*:/i.test(link) || /[[\]]/.test(link))) return undefined;
+	return { kind: "file", link };
 }
 
 /** Up to two letters: first letters of the first and last word. */

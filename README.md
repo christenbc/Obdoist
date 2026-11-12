@@ -63,7 +63,9 @@ One long task does not have to turn every other task into its own file. The line
 
 ## Members and assignees
 
-A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`). Assign a task to one with `👤 [[Member]]`, from the task dialog, the row menu, quick add (`+carlos`), or by dragging a card between assignee columns on the board. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
+A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`, `avatar`). Assign a task to one with `👤 [[Member]]`, from the task dialog, the row menu, quick add (`+carlos`), or by dragging a card between assignee columns on the board. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
+
+`avatar` is a wikilink or vault path to an image (`[[avatars/ana.jpg]]`), or an `https://` URL. Without one, the avatar is the member's initials on their colour. A missing image falls back to the initials.
 
 In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`.
 

@@ -645,10 +645,11 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 /* ------------------------------------------------- members / assignee */
 .tdt-avatar {
 	--tdt-avatar: var(--text-faint);
-	display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+	display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; overflow: hidden;
 	width: 22px; height: 22px; border-radius: 50%; background: var(--tdt-avatar); color: #fff;
 	font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; cursor: pointer;
 }
+.tdt-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; display: block; }
 .tdt-avatar.is-sm { width: 18px; height: 18px; font-size: 9px; }
 .tdt-avatar.is-unknown { background: transparent; color: var(--text-muted); border: 1px dashed var(--text-faint); }
 .tdt-row-avatar { align-self: flex-start; margin-top: 1px; }

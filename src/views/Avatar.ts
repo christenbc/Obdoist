@@ -1,6 +1,8 @@
-import type { App, Component } from "obsidian";
-import { initials, memberColor } from "../members";
+import { normalizePath, TFile, type App, type Component } from "obsidian";
+import { initials, memberColor, parseAvatar, type Member } from "../members";
 import type ObdoistPlugin from "../main";
+
+const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
 export interface AvatarEnv {
 	plugin: ObdoistPlugin;
@@ -9,8 +11,9 @@ export interface AvatarEnv {
 }
 
 /**
- * Round avatar with the member's initials and colour. A name that matches no
- * member note is shown as an outlined, dashed circle.
+ * Round avatar: the member's image when `avatar` points at one, otherwise
+ * their initials and colour. A name that matches no member note is an
+ * outlined, dashed circle.
  */
 export function renderAvatar(parent: HTMLElement, env: AvatarEnv, name: string, opts: { small?: boolean } = {}): HTMLElement {
 	const el = avatarCircle(parent, env.plugin, name, opts);
@@ -27,11 +30,41 @@ export function renderAvatar(parent: HTMLElement, env: AvatarEnv, name: string, 
 export function avatarCircle(parent: HTMLElement | DocumentFragment, plugin: ObdoistPlugin, name: string, opts: { small?: boolean } = {}): HTMLElement {
 	const member = plugin.index.memberByName(name);
 	const label = member?.name ?? name;
+	const src = member ? resolveMemberAvatar(plugin.app, member) : undefined;
 	const el = parent.createSpan({
-		cls: `tdt-avatar${member ? "" : " is-unknown"}${opts.small ? " is-sm" : ""}`,
-		text: initials(label),
+		cls: `tdt-avatar${member ? "" : " is-unknown"}${opts.small ? " is-sm" : ""}${src ? " has-image" : ""}`,
+		text: src ? "" : initials(label),
 		attr: { "aria-label": label, title: label },
 	});
 	if (member) el.style.setProperty("--tdt-avatar", memberColor(member));
+	if (src) {
+		const img = el.createEl("img", { attr: { src, alt: "", draggable: "false" } });
+		// a missing file or a blocked URL falls back to the initials
+		img.addEventListener("error", () => {
+			img.remove();
+			el.removeClass("has-image");
+			el.setText(initials(label));
+		});
+	}
 	return el;
+}
+
+/** https URL as-is, or a vault image (wikilink, path next to the note, or vault path). */
+function resolveMemberAvatar(app: App, member: Member): string | undefined {
+	const ref = parseAvatar(member.avatar);
+	if (!ref) return undefined;
+	if (ref.kind === "url") return ref.href;
+	const file = findAvatarFile(app, member, ref.link);
+	return file ? app.vault.getResourcePath(file) : undefined;
+}
+
+function findAvatarFile(app: App, member: Member, link: string): TFile | undefined {
+	const linked = app.metadataCache.getFirstLinkpathDest(link, member.path);
+	if (linked && IMAGE.test(linked.path)) return linked;
+	const folder = member.path.slice(0, member.path.lastIndexOf("/") + 1);
+	for (const candidate of [link, folder + link]) {
+		const file = app.vault.getAbstractFileByPath(normalizePath(candidate));
+		if (file instanceof TFile && IMAGE.test(file.path)) return file;
+	}
+	return undefined;
 }
