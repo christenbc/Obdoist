@@ -20,6 +20,28 @@ function personTitle(plugin: ObdoistPlugin, name: string): DocumentFragment {
 	return frag;
 }
 
+/** Category label plus the value already set on the task, dimmed at the right. */
+function withCurrent(label: string, current: string): DocumentFragment {
+	const frag = document.createDocumentFragment();
+	frag.createSpan({ text: label });
+	frag.createSpan({ cls: "tdt-menu-current", text: current });
+	return frag;
+}
+
+/**
+ * One flyout under a menu row. `setSubmenu` exists at runtime (Obsidian 1.7+)
+ * but is missing from the typings. The flyout stays a DOM menu: native menus
+ * cannot draw avatars or coloured flags.
+ */
+function submenu(menu: Menu, title: string | DocumentFragment, icon: string, fill: (sub: Menu) => void): void {
+	menu.addItem((item) => {
+		item.setTitle(title).setIcon(icon);
+		const sub = (item as unknown as { setSubmenu(): Menu }).setSubmenu();
+		sub.setUseNativeMenu(false);
+		fill(sub);
+	});
+}
+
 export interface UICtx {
 	app: App;
 	plugin: ObdoistPlugin;
@@ -75,44 +97,64 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	menu.addItem((i) => i.setTitle(t("task.edit")).setIcon("pencil").onClick(() => ctx.openDetail(task)));
 	menu.addSeparator();
 	const setDue = (date: string | null) => void ed.run(() => ed.update(task, datePatch(task, date)));
-	menu.addItem((i) => i.setTitle(t("today")).setIcon("calendar").onClick(() => setDue(ctx.todayS)));
-	menu.addItem((i) => i.setTitle(t("tomorrow")).setIcon("sunrise").onClick(() => setDue(addDays(ctx.todayS, 1))));
-	menu.addItem((i) => i.setTitle(t("thisWeekend")).setIcon("sofa").onClick(() => setDue(nextWeekday(ctx.todayS, 6))));
-	menu.addItem((i) => i.setTitle(t("nextWeek")).setIcon("calendar-plus").onClick(() => setDue(nextWeekday(ctx.todayS, ctx.plugin.settings.weekStart))));
-	if (taskDate(task))
-		menu.addItem((i) => i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => setDue(null)));
-	menu.addSeparator();
-	for (const p of [1, 2, 3, 4] as const) {
-		menu.addItem((i) => {
-			i.setTitle(t(`p${p}`))
-				.setIcon("flag")
-				.setChecked(task.priority === p)
-				.onClick(() => void ed.run(() => ed.update(task, { priority: p })));
-			// colour the flag like the task circles (MenuItem.dom is not in the public typings)
-			(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-p${p}`);
-		});
-	}
-	menu.addSeparator();
+	const due = taskDate(task);
+	const tomorrow = addDays(ctx.todayS, 1);
+	const weekend = nextWeekday(ctx.todayS, 6);
+	const nextWeek = nextWeekday(ctx.todayS, ctx.plugin.settings.weekStart);
+	submenu(menu, withCurrent(t("task.date"), due ? dateLabel(due, ctx.todayS) : t("noDate")), "calendar", (sub) => {
+		sub.addItem((i) => i.setTitle(t("today")).setIcon("calendar").setChecked(due === ctx.todayS).onClick(() => setDue(ctx.todayS)));
+		sub.addItem((i) => i.setTitle(t("tomorrow")).setIcon("sunrise").setChecked(due === tomorrow).onClick(() => setDue(tomorrow)));
+		sub.addItem((i) => i.setTitle(t("thisWeekend")).setIcon("sofa").setChecked(due === weekend).onClick(() => setDue(weekend)));
+		sub.addItem((i) => i.setTitle(t("nextWeek")).setIcon("calendar-plus").setChecked(due === nextWeek).onClick(() => setDue(nextWeek)));
+		if (due) sub.addItem((i) => i.setTitle(t("noDate")).setIcon("calendar-x").onClick(() => setDue(null)));
+	});
+	submenu(menu, withCurrent(t("task.priority"), `P${task.priority}`), "flag", (sub) => {
+		for (const p of [1, 2, 3, 4] as const) {
+			sub.addItem((i) => {
+				i.setTitle(t(`p${p}`))
+					.setIcon("flag")
+					.setChecked(task.priority === p)
+					.onClick(() => void ed.run(() => ed.update(task, { priority: p })));
+				// colour the flag like the task circles (MenuItem.dom is not in the public typings)
+				(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-p${p}`);
+			});
+		}
+	});
 	const members = ctx.plugin.index.members;
 	if (members.length || task.assignee) {
 		const current = task.assignee ? memberKey(task.assignee) : "";
-		menu.addItem((i) => i.setTitle(t("layout.assignee")).setIcon("user").setDisabled(true));
-		for (const m of members) {
-			menu.addItem((i) =>
+		const who = task.assignee ? (ctx.plugin.index.memberByName(task.assignee)?.name ?? task.assignee) : t("assignee.none");
+		submenu(menu, withCurrent(t("layout.assignee"), who), "user", (sub) => {
+			for (const m of members) {
+				sub.addItem((i) =>
+					i
+						.setTitle(personTitle(ctx.plugin, m.name))
+						.setChecked(m.key === current)
+						.onClick(() => void ed.run(() => ed.update(task, { assignee: m.note }))),
+				);
+			}
+			if (task.assignee)
+				sub.addItem((i) => i.setTitle(t("assignee.none")).setIcon("user-x").onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
+		});
+	}
+	submenu(menu, withCurrent(t("task.project"), task.project ?? t("nav.inbox")), task.project ? "folder" : "inbox", (sub) => {
+		sub.addItem((i) =>
+			i
+				.setTitle(t("nav.inbox"))
+				.setIcon("inbox")
+				.setChecked(!task.project)
+				.onClick(() => void ed.run(() => ed.moveTask(task, undefined))),
+		);
+		for (const name of ctx.plugin.index.projectNames()) {
+			sub.addItem((i) =>
 				i
-					.setTitle(personTitle(ctx.plugin, m.name))
-					.setChecked(m.key === current)
-					.onClick(() => void ed.run(() => ed.update(task, { assignee: m.note }))),
+					.setTitle(name)
+					.setIcon("folder")
+					.setChecked(name === task.project)
+					.onClick(() => void ed.run(() => ed.moveTask(task, name))),
 			);
 		}
-		if (task.assignee) menu.addItem((i) => i.setTitle(t("assignee.none")).setIcon("user-x").onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
-		menu.addSeparator();
-	}
-	menu.addItem((i) => i.setTitle(t("nav.inbox")).setIcon("inbox").onClick(() => void ed.run(() => ed.moveTask(task, undefined))));
-	for (const name of ctx.plugin.index.projectNames()) {
-		if (name === task.project) continue;
-		menu.addItem((i) => i.setTitle(name).setIcon("folder").onClick(() => void ed.run(() => ed.moveTask(task, name))));
-	}
+	});
 	menu.addSeparator();
 	menu.addItem((i) =>
 		i

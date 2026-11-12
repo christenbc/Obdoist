@@ -780,6 +780,11 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .tdt-repeat-rule { color: var(--text-normal); font-weight: var(--font-medium); }
 .tdt-menu-person { display: inline-flex; align-items: center; gap: 8px; }
 .tdt-menu-person .tdt-avatar { cursor: inherit; }
+.menu-item-title:has(.tdt-menu-current) { display: flex; align-items: baseline; gap: 16px; }
+.tdt-menu-current {
+	margin-left: auto; color: var(--text-muted); font-weight: var(--font-normal);
+	max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 /* ------------------------------------------- task dialog (decluttered) */
 .tdt-detail .tdt-detail-head { align-items: center; margin-top: 14px; }
