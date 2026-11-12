@@ -4,6 +4,10 @@ Task views for Obsidian, inspired by Todoist (Inbox, Today, Upcoming, projects, 
 
 Responsive: the sidebar becomes a drawer on narrow panes and phones.
 
+> "If Obdoist has had a real impact on your life — how you start the day, what actually gets done, what you no longer have to keep in your head — please consider buying me a coffee. It is what keeps the plugin maintained." — Christen BC
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
+
 ## Layouts
 
 List, Board, Calendar (month, week, 3 days, day) and **Gantt**, from the **Layout** menu.
@@ -25,21 +29,21 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 
 ## Task syntax
 
-| Token | Meaning | Defined by |
-| --- | --- | --- |
-| `⏳` | **date**: when you plan to do the task (what Today, Upcoming and the calendar use) | Tasks (scheduled) |
-| `📅` | **deadline**: the date it must be done by, shown as a separate chip | Tasks (due) |
-| `🛫` `✅` `❌` `➕` | start, done, cancelled, created date | Tasks |
-| `🔺` `⏫` `🔼` `🔽` `⏬` | priority (P1, P2, P3, none, none) | Tasks |
-| `🔁` | recurrence (`every day`, `every 2 weeks`, `every monday`…) | Tasks |
-| `🆔` `⛔` | task id, blocked by | Tasks |
-| `🏁` | on completion | Tasks (preserved, not interpreted) |
-| `⏰ 19:20` | time of day | Abyss Tasks (not in Tasks) |
-| `⏱️ 1h30m` | planned duration | Abyss Tasks (not in Tasks) |
-| `👤 [[Ana López]]` | assignee: a member note | Obdoist (not in Tasks) |
-| `- > text` | description, as an indented child line | Abyss Tasks |
-| `- 2026-11-11T10:00:00+01:00: text` | comment, as an indented child line | Abyss Tasks |
-| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
+| Token                                                | Meaning                                                                            | Defined by                                                           |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `⏳`                                                 | **date**: when you plan to do the task (what Today, Upcoming and the calendar use) | Tasks (scheduled)                                                    |
+| `📅`                                                 | **deadline**: the date it must be done by, shown as a separate chip                | Tasks (due)                                                          |
+| `🛫` `✅` `❌` `➕`                                  | start, done, cancelled, created date                                               | Tasks                                                                |
+| `🔺` `⏫` `🔼` `🔽` `⏬`                             | priority (P1, P2, P3, none, none)                                                  | Tasks                                                                |
+| `🔁`                                                 | recurrence (`every day`, `every 2 weeks`, `every monday`…)                         | Tasks                                                                |
+| `🆔` `⛔`                                            | task id, blocked by                                                                | Tasks                                                                |
+| `🏁`                                                 | on completion                                                                      | Tasks (preserved, not interpreted)                                   |
+| `⏰ 19:20`                                           | time of day                                                                        | Abyss Tasks (not in Tasks)                                           |
+| `⏱️ 1h30m`                                           | planned duration                                                                   | Abyss Tasks (not in Tasks)                                           |
+| `👤 [[Ana López]]`                                   | assignee: a member note                                                            | Obdoist (not in Tasks)                                               |
+| `- > text`                                           | description, as an indented child line                                             | Abyss Tasks                                                          |
+| `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Abyss Tasks                                                          |
+| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
 
 Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
 
@@ -71,16 +75,16 @@ A project is a note in the projects folder (create one with the **+** next to **
 
 Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
 
-| Kind | Terms |
-| --- | --- |
-| Date (`⏳`) | `today`, `tomorrow`, `overdue`, `no date`, `7 days` (or `next 7 days`), `date:`, `before:`, `after:` (ISO or natural language) |
-| Deadline (`📅`) | `deadline` (or `with deadline`), `no deadline`, `overdue deadline`, `deadline:`, `deadline-before:`, `deadline-after:` |
-| Priority | `p1` … `p4` |
-| Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox` |
-| People | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me` |
-| State | `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed` |
-| Text | `"a phrase"`, `search: word` |
-| Operators | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses |
+| Kind              | Terms                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Date (`⏳`)       | `today`, `tomorrow`, `overdue`, `no date`, `7 days` (or `next 7 days`), `date:`, `before:`, `after:` (ISO or natural language) |
+| Deadline (`📅`)   | `deadline` (or `with deadline`), `no deadline`, `overdue deadline`, `deadline:`, `deadline-before:`, `deadline-after:`         |
+| Priority          | `p1` … `p4`                                                                                                                    |
+| Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox`                                                     |
+| People            | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me`                        |
+| State             | `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`                                             |
+| Text              | `"a phrase"`, `search: word`                                                                                                   |
+| Operators         | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses                                                                             |
 
 Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `deadline & overdue deadline` · `7 days & p1 | p2` (AND binds tighter than OR).
 
