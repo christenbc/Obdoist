@@ -67,6 +67,35 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 	padding: 12px 10px;
 	overflow-y: auto;
 	background: var(--tdt-sidebar-bg);
+	scrollbar-width: thin;
+	scrollbar-color: transparent transparent;
+}
+/* thumb stays hidden until the pointer is over the sidebar or it is scrolling */
+body .tdt-root .tdt-sidebar::-webkit-scrollbar {
+	width: 10px;
+	background: transparent;
+}
+body .tdt-root .tdt-sidebar::-webkit-scrollbar-track,
+body .tdt-root .tdt-sidebar::-webkit-scrollbar-track-piece {
+	background: transparent;
+}
+body .tdt-root .tdt-sidebar::-webkit-scrollbar-thumb {
+	background-color: transparent !important;
+	border: 2px solid transparent;
+	background-clip: padding-box;
+	border-radius: var(--radius-m, 8px);
+}
+body .tdt-root .tdt-sidebar:hover,
+body .tdt-root .tdt-sidebar.is-scrolling {
+	scrollbar-color: var(--scrollbar-thumb-bg) transparent;
+}
+body .tdt-root .tdt-sidebar:hover::-webkit-scrollbar-thumb,
+body .tdt-root .tdt-sidebar.is-scrolling::-webkit-scrollbar-thumb {
+	background-color: var(--scrollbar-thumb-bg) !important;
+}
+body .tdt-root .tdt-sidebar:hover::-webkit-scrollbar-thumb:hover,
+body .tdt-root .tdt-sidebar.is-scrolling::-webkit-scrollbar-thumb:hover {
+	background-color: var(--scrollbar-active-thumb-bg, var(--scrollbar-thumb-bg)) !important;
 }
 .is-narrow .tdt-sidebar { flex-basis: 232px; width: 232px; }
 .tdt-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; }

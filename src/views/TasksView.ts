@@ -49,6 +49,7 @@ export class TasksView extends ItemView {
 	private filtersOpen = true;
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
+	private scrollTimer?: number;
 	/** Per-view text filter, kept while this pane stays open. Not written to settings. */
 	private queries = new Map<string, string>();
 	/** Views whose search field is expanded. A non-empty query also keeps it open. */
@@ -103,6 +104,11 @@ export class TasksView extends ItemView {
 		this.rootEl = el.createDiv({ cls: "tdt-root" });
 		if (Platform.isMobile) this.rootEl.addClass("is-mobile-platform");
 		this.sidebarEl = this.rootEl.createDiv({ cls: "tdt-sidebar" });
+		this.registerDomEvent(this.sidebarEl, "scroll", () => {
+			this.sidebarEl.addClass("is-scrolling");
+			window.clearTimeout(this.scrollTimer);
+			this.scrollTimer = window.setTimeout(() => this.sidebarEl.removeClass("is-scrolling"), 700);
+		});
 		const backdrop = this.rootEl.createDiv({ cls: "tdt-drawer-backdrop" });
 		this.mainEl = this.rootEl.createDiv({ cls: "tdt-main" });
 		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
@@ -132,6 +138,7 @@ export class TasksView extends ItemView {
 	async onClose(): Promise<void> {
 		this.ro?.disconnect();
 		window.clearTimeout(this.saveTimer);
+		window.clearTimeout(this.scrollTimer);
 	}
 
 	/** Called by the plugin when settings that affect rendering changed. */
