@@ -35,6 +35,18 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 	color: var(--text-normal);
 	container-type: inline-size;
 }
+/* sidebar color setting: match the task list, or Obsidian's own sidebar */
+.tdt-root.is-sb-content {
+	--tdt-sidebar-bg: var(--background-primary);
+	--tdt-sidebar-hover: var(--nav-item-background-hover, var(--background-modifier-hover));
+	--tdt-sidebar-active: var(--nav-item-background-active, var(--background-modifier-active));
+}
+.tdt-root.is-sb-obsidian {
+	--tdt-sidebar-bg: var(--background-secondary);
+	--tdt-sidebar-hover: var(--nav-item-background-hover, var(--background-modifier-hover));
+	--tdt-sidebar-active: var(--nav-item-background-active, var(--background-modifier-active));
+}
+
 .theme-dark .tdt-root,
 .theme-dark .tdt-modal,
 .theme-dark .tdt-pop {

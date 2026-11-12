@@ -17,6 +17,8 @@ export interface Settings {
 	excludeFolders: string;
 	lastNav: string;
 	sidebarCollapsed: boolean;
+	/** accent: tinted with the accent; content: same as the task list; obsidian: vault sidebar */
+	sidebarColor: "accent" | "content" | "obsidian";
 	views: Record<string, ViewState>;
 	filters: CustomFilter[];
 }
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	excludeFolders: "",
 	lastNav: "today",
 	sidebarCollapsed: false,
+	sidebarColor: "accent",
 	views: {},
 	filters: [],
 };
@@ -136,6 +139,17 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.addOption("en", "English")
 					.setValue(s.language)
 					.onChange(async (v) => { s.language = v as Settings["language"]; await save(); this.plugin.refreshViews(); }),
+			);
+		new Setting(el)
+			.setName(t("set.sidebarColor"))
+			.setDesc(t("set.sidebarColor.desc"))
+			.addDropdown((d) =>
+				d
+					.addOption("accent", t("set.sidebarColor.accent"))
+					.addOption("content", t("set.sidebarColor.content"))
+					.addOption("obsidian", t("set.sidebarColor.obsidian"))
+					.setValue(s.sidebarColor)
+					.onChange(async (v) => { s.sidebarColor = v as Settings["sidebarColor"]; await save(); this.plugin.refreshViews(); }),
 			);
 	}
 }

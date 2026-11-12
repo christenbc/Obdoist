@@ -253,6 +253,11 @@ const es: Dict = {
 	"set.monday": "Lunes",
 	"set.sunday": "Domingo",
 	"set.language": "Idioma",
+	"set.sidebarColor": "Color de la barra lateral",
+	"set.sidebarColor.desc": "El color actual tiñe la barra con el acento. También puede igualar el fondo del contenido o el panel lateral de Obsidian.",
+	"set.sidebarColor.accent": "Color actual (acento)",
+	"set.sidebarColor.content": "Color del contenido",
+	"set.sidebarColor.obsidian": "Panel lateral de Obsidian",
 	"loading": "Cargando tareas…",
 	"notice.writeFailed": "No se pudo escribir la tarea: ",
 };
@@ -510,6 +515,11 @@ const en: Dict = {
 	"set.monday": "Monday",
 	"set.sunday": "Sunday",
 	"set.language": "Language",
+	"set.sidebarColor": "Sidebar color",
+	"set.sidebarColor.desc": "The current color tints the sidebar with the accent. It can also match the content background or Obsidian’s sidebar.",
+	"set.sidebarColor.accent": "Current color (accent)",
+	"set.sidebarColor.content": "Content color",
+	"set.sidebarColor.obsidian": "Obsidian sidebar",
 	"loading": "Loading tasks…",
 	"notice.writeFailed": "Could not write the task: ",
 };

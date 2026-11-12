@@ -219,6 +219,9 @@ export class TasksView extends ItemView {
 	private render(): void {
 		if (!this.rootEl) return;
 		this.rootEl.toggleClass("is-sidebar-collapsed", this.plugin.settings.sidebarCollapsed);
+		const sidebarColor = this.plugin.settings.sidebarColor;
+		this.rootEl.toggleClass("is-sb-content", sidebarColor === "content");
+		this.rootEl.toggleClass("is-sb-obsidian", sidebarColor === "obsidian");
 		this.renderSidebar();
 		this.renderTop();
 		this.renderContent();
