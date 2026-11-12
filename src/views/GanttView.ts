@@ -63,12 +63,12 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 
 	// ------------------------------------------------------------- rows
 	const hasSpan = (task: Task): boolean =>
-		!!taskSpan(task) || nestedSubtasks(task, ctx.visible, ctx.view).some((s) => hasSpan(s));
+		!!taskSpan(task) || nestedSubtasks(task, ctx.visible, ctx.view, ctx.query).some((s) => hasSpan(s));
 	const rows: Row[] = [];
 	const undated: Task[] = [];
 	const pushTask = (task: Task, depth: number) => {
 		rows.push({ kind: "task", task, depth });
-		for (const s of nestedSubtasks(task, ctx.visible, ctx.view)) pushTask(s, depth + 1);
+		for (const s of nestedSubtasks(task, ctx.visible, ctx.view, ctx.query)) pushTask(s, depth + 1);
 	};
 	for (const g of groups) {
 		const roots = g.tasks.filter(hasSpan);

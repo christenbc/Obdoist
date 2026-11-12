@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { clearRecentlyDone, groupTasks, markRecentlyDone, selectTasks } from "../src/filters";
+import { clearRecentlyDone, groupTasks, markRecentlyDone, nestedSubtasks, selectTasks, taskMatchesQuery } from "../src/filters";
 import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
 
@@ -126,5 +126,33 @@ describe("manual sort", () => {
 		const list = parseFileTasks("m.md", ["- [ ] low 🔽", "- [ ] top 🔺", "- [ ] mid"].join("\n"));
 		const manual = selectTasks({ type: "inbox" } as Parameters<typeof selectTasks>[0], list, TODAY, DEFAULT_SETTINGS, { ...DEFAULT_VIEW, sortBy: "manual" });
 		expect(manual.map((x) => x.title)).toEqual(["low", "top", "mid"]);
+	});
+});
+
+describe("taskMatchesQuery", () => {
+	const list = parseFileTasks(
+		"projects/Casa.md",
+		["- [ ] pintar terraza #huerto", "\t- > barniz mate", "- [ ] llamar"].join("\n"),
+		{ projectOf: () => "Casa" },
+	);
+	const pintar = list[0];
+	const llamar = list.find((x) => x.title === "llamar")!;
+
+	it("matches title, label, description and project, and ignores case", () => {
+		expect(taskMatchesQuery(pintar, "terraza")).toBe(true);
+		expect(taskMatchesQuery(pintar, "HUERTO")).toBe(true);
+		expect(taskMatchesQuery(pintar, "barniz")).toBe(true);
+		expect(taskMatchesQuery(pintar, "casa")).toBe(true);
+		expect(taskMatchesQuery(llamar, "terraza")).toBe(false);
+		expect(taskMatchesQuery(pintar, "  ")).toBe(true);
+	});
+
+	it("a query hides completed subtasks that do not match", () => {
+		const tree = parseFileTasks("a.md", ["- [ ] parent match", "\t- [x] other done ✅ 2026-11-11", "\t- [ ] child match"].join("\n"));
+		const parent = tree[0];
+		const visible = new Set(tree.filter((x) => x.title.includes("match")));
+		const view = { ...DEFAULT_VIEW, showCompleted: true };
+		expect(nestedSubtasks(parent, visible, view).map((x) => x.title)).toEqual(["other done", "child match"]);
+		expect(nestedSubtasks(parent, visible, view, "match").map((x) => x.title)).toEqual(["child match"]);
 	});
 });

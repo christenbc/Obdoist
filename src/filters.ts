@@ -106,16 +106,7 @@ export function selectTasks(
 		}
 		case "search": {
 			const q = nav.query.trim().toLowerCase();
-			list = q
-				? all.filter(
-						(x) =>
-							(view.showCompleted || !isDone(x)) &&
-							(x.title.toLowerCase().includes(q) ||
-								x.labels.some((l) => l.toLowerCase().includes(q)) ||
-								x.description.some((d) => d.toLowerCase().includes(q)) ||
-								(x.project ?? "").toLowerCase().includes(q)),
-					)
-				: [];
+			list = q ? all.filter((x) => (view.showCompleted || !isDone(x)) && taskMatchesQuery(x, q)) : [];
 			break;
 		}
 		default:
@@ -267,8 +258,23 @@ export function countOpen(all: Task[], pred: (t: Task) => boolean): number {
 	return n;
 }
 
-export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState): Task[] {
-	return task.subtasks.filter((s) => visible.has(s) || (view.showCompleted && s.done));
+/** Case-insensitive match on title, labels, description and project. An empty query matches every task. */
+export function taskMatchesQuery(task: Task, query: string): boolean {
+	const q = query.trim().toLowerCase();
+	if (!q) return true;
+	return (
+		task.title.toLowerCase().includes(q) ||
+		task.labels.some((l) => l.toLowerCase().includes(q)) ||
+		task.description.some((d) => d.toLowerCase().includes(q)) ||
+		(task.project ?? "").toLowerCase().includes(q)
+	);
+}
+
+export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState, query = ""): Task[] {
+	return task.subtasks.filter((s) => {
+		if (query.trim() && !taskMatchesQuery(s, query)) return false;
+		return visible.has(s) || (view.showCompleted && s.done);
+	});
 }
 
 export { isTop };

@@ -28,6 +28,8 @@ export interface UICtx {
 	nav: NavTarget;
 	view: ViewState;
 	visible: Set<Task>;
+	/** text filter of the current view; empty shows every visible subtask */
+	query: string;
 	/** project view only: sections of the note and its path */
 	sections?: Section[];
 	projectPath?: string;
@@ -371,7 +373,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 export function renderTaskTree(parent: HTMLElement, task: Task, ctx: UICtx, depth = 0, opts: RowOpts = {}): void {
 	const wrap = parent.createDiv({ cls: "tdt-item" });
 	renderRow(wrap, task, ctx, { ...opts, depth, collapsible: true });
-	const subs = nestedSubtasks(task, ctx.visible, ctx.view);
+	const subs = nestedSubtasks(task, ctx.visible, ctx.view, ctx.query);
 	if (subs.length) {
 		const kids = wrap.createDiv({ cls: "tdt-children" });
 		if (collapsed.has(ckey(task))) kids.addClass("is-collapsed");

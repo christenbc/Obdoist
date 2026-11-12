@@ -1,6 +1,6 @@
 import { ItemView, Menu, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
-import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate } from "../filters";
+import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
@@ -49,6 +49,11 @@ export class TasksView extends ItemView {
 	private filtersOpen = true;
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
+	/** Per-view text filter, kept while this pane stays open. Not written to settings. */
+	private queries = new Map<string, string>();
+	/** Views whose search field is expanded. A non-empty query also keeps it open. */
+	private searchOpen = new Set<string>();
+	private searchInput?: HTMLInputElement;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: ObdoistPlugin) {
 		super(leaf);
@@ -162,6 +167,32 @@ export class TasksView extends ItemView {
 
 	private viewState(): ViewState {
 		return { ...DEFAULT_VIEW, ...(this.plugin.settings.views[navKey(this.nav)] ?? {}) };
+	}
+
+	private viewQuery(): string {
+		return this.queries.get(navKey(this.nav)) ?? "";
+	}
+
+	/** Query that nested subtasks must match: the view field, or the global search page. */
+	private activeQuery(): string {
+		return this.nav.type === "search" ? this.nav.query : this.viewQuery();
+	}
+
+	private setViewQuery(q: string): void {
+		const key = navKey(this.nav);
+		if (q) this.queries.set(key, q);
+		else this.queries.delete(key);
+		this.renderContent();
+	}
+
+	/** Task views get the field. The filters catalog and the global search page do not. */
+	private showsViewSearch(n: NavTarget): boolean {
+		return n.type !== "filters" && n.type !== "search" && !(n.type === "custom" && !this.customFilter(n.id));
+	}
+
+	private isSearchOpen(): boolean {
+		const key = navKey(this.nav);
+		return this.searchOpen.has(key) || this.viewQuery().length > 0;
 	}
 
 	private setViewState(next: ViewState): void {
@@ -387,8 +418,13 @@ export class TasksView extends ItemView {
 	}
 
 	private renderTop(): void {
+		const prev = this.searchInput;
+		const focused = prev && document.activeElement === prev ? prev : undefined;
+		const start = focused ? focused.selectionStart : null;
+		const end = focused ? focused.selectionEnd : null;
 		const top = this.topEl;
 		top.empty();
+		this.searchInput = undefined;
 		const row = top.createDiv({ cls: "tdt-toprow" });
 
 		const menu = row.createEl("button", { cls: "clickable-icon tdt-menu-btn", attr: { "aria-label": t("nav.menu"), type: "button" } });
@@ -421,6 +457,49 @@ export class TasksView extends ItemView {
 			setIcon(edit, "pencil");
 			this.registerDomEvent(edit, "click", () => new FilterDialog(this.plugin, f).open());
 		}
+		if (this.showsViewSearch(n)) {
+			const key = navKey(n);
+			const wrap = row.createDiv({ cls: "tdt-view-search" });
+			if (this.isSearchOpen()) {
+				wrap.addClass("is-open");
+				this.searchOpen.add(key);
+			}
+			const toggle = wrap.createEl("button", { cls: "clickable-icon tdt-view-search-toggle", attr: { type: "button", "aria-label": t("nav.search") } });
+			setIcon(toggle, "search");
+			const field = wrap.createDiv({ cls: "tdt-view-search-field" });
+			const input = field.createEl("input", {
+				cls: "tdt-view-search-input",
+				type: "search",
+				value: this.viewQuery(),
+				attr: { placeholder: t("search.ph"), "aria-label": t("nav.search"), spellcheck: "false", autocomplete: "off" },
+			});
+			const clear = field.createEl("button", { cls: "clickable-icon tdt-view-search-clear", attr: { type: "button", "aria-label": t("search.clear") } });
+			setIcon(clear, "x");
+			const closeSearch = () => {
+				input.value = "";
+				this.searchOpen.delete(key);
+				wrap.removeClass("is-open");
+				this.setViewQuery("");
+			};
+			this.searchInput = input;
+			this.registerDomEvent(toggle, "click", () => {
+				this.searchOpen.add(key);
+				wrap.addClass("is-open");
+				input.focus();
+			});
+			this.registerDomEvent(input, "input", () => {
+				this.searchOpen.add(key);
+				this.setViewQuery(input.value);
+			});
+			this.registerDomEvent(input, "keydown", (e) => {
+				if (e.key !== "Escape") return;
+				e.preventDefault();
+				e.stopPropagation();
+				closeSearch();
+			});
+			this.registerDomEvent(clear, "mousedown", (e) => e.preventDefault());
+			this.registerDomEvent(clear, "click", () => closeSearch());
+		}
 		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
@@ -439,6 +518,10 @@ export class TasksView extends ItemView {
 		}
 
 		top.createDiv({ cls: "tdt-page-title" }).createEl("h1", { text: this.titleFor(n) });
+		if (focused && this.searchInput) {
+			this.searchInput.focus();
+			if (start !== null && end !== null) this.searchInput.setSelectionRange(start, end);
+		}
 	}
 
 	private updateHistoryButtons(): void {
@@ -529,6 +612,7 @@ export class TasksView extends ItemView {
 			nav: this.nav,
 			view,
 			visible,
+			query: this.activeQuery(),
 			openDetail: (task) => new TaskDetailModal(this.app, this.plugin, task).open(),
 			quickAdd: (o) => this.plugin.openQuickAdd(o),
 			setView: (patch) => this.setViewState({ ...view, ...patch }),
@@ -604,16 +688,26 @@ export class TasksView extends ItemView {
 		const calendar = view.mode === "calendar";
 		const wide = calendar || view.mode === "gantt"; // Today/Upcoming: every dated task, not just today's
 		const pool = this.poolFor(nav);
-		const tasks = selectTasks(nav, pool, todayS, this.plugin.settings, view, wide);
+		const q = this.viewQuery();
+		const tasks = q.trim()
+			? selectTasks(nav, pool, todayS, this.plugin.settings, view, wide).filter((x) => taskMatchesQuery(x, q))
+			: selectTasks(nav, pool, todayS, this.plugin.settings, view, wide);
 		const ctx = this.makeCtx(view, new Set(tasks));
 		if (nav.type === "project" && this.plugin.index.archived.has(nav.name)) this.renderArchivedBanner(el, nav.name);
 
-		const open = nav.type === "completed" ? tasks.length : tasks.filter((x) => !x.done && !x.parent).length;
+		const open =
+			nav.type === "completed"
+				? tasks.length
+				: tasks.filter((x) => !x.done && (q.trim() ? !x.parent || !ctx.visible.has(x.parent) : !x.parent)).length;
 		if (open || tasks.length) {
 			const sub = el.createDiv({ cls: "tdt-subtitle" });
 			sub.setText(open === 1 ? t("count.task") : t("count.tasks", open));
 		}
 
+		if (q.trim() && !tasks.length) {
+			el.createDiv({ cls: "tdt-muted", text: t("search.empty") });
+			return;
+		}
 		if (calendar) {
 			renderCalendar(el, tasks, ctx, () => this.renderContent());
 			return;
@@ -623,25 +717,26 @@ export class TasksView extends ItemView {
 			this.renderEmpty(el, nav);
 			return;
 		}
+		const narrow = <T extends { tasks: unknown[] }>(groups: T[]): T[] => (q.trim() ? groups.filter((g) => g.tasks.length) : groups);
 		// projects: headings of the note are sections (like Todoist), unless the user groups by something else
 		const useSections = nav.type === "project" && view.groupBy === "none" && sections.length > 0;
 		if (view.mode === "board" && nav.type !== "completed") {
 			if (useSections) {
-				renderBoard(el, sectionGroups(nav, tasks, sections, todayS, view), ctx, "section");
+				renderBoard(el, narrow(sectionGroups(nav, tasks, sections, todayS, view)), ctx, "section");
 				return;
 			}
 			const eff = view.groupBy !== "none" ? view.groupBy : nav.type === "today" || nav.type === "upcoming" ? "date" : "priority";
 			const groups = groupTasks(nav, tasks, todayS, { ...view, groupBy: eff }, { members: this.plugin.index.members });
-			renderBoard(el, groups, ctx, eff);
+			renderBoard(el, narrow(groups), ctx, eff);
 			return;
 		}
 		if (view.mode === "gantt" && nav.type !== "completed") {
 			// Today/Upcoming would group by date; a Gantt reads better grouped by project
 			const gv = (nav.type === "today" || nav.type === "upcoming") && view.groupBy === "none" ? { ...view, groupBy: "project" as const } : view;
-			renderGantt(el, useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, gv, { members: this.plugin.index.members }), ctx);
+			renderGantt(el, narrow(useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, gv, { members: this.plugin.index.members })), ctx);
 			return;
 		}
-		const listGroups = useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view, { members: this.plugin.index.members });
+		const listGroups = narrow(useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view, { members: this.plugin.index.members }));
 		// grouping by assignee offers a group per member for the board; the list only shows the used ones
 		renderList(el, view.groupBy === "assignee" ? listGroups.filter((g) => g.tasks.length) : listGroups, ctx);
 		this.renderCompletedToggle(el, nav, view, todayS);
