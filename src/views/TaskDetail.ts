@@ -105,6 +105,11 @@ export class TaskDetailModal extends Modal {
 	/** empty sections the user chose to add to (they show their title + input) */
 	private activeSecs = new Set<string>();
 	private checkEl?: HTMLElement;
+	/** Tasks opened inside this dialog, so Back/Forward can return after a dependency or sub-task. */
+	private history: Task[] = [];
+	private historyAt = 0;
+	/** Keep the scroll position across redraws of the same task; a task switch starts at the top. */
+	private preserveScroll = true;
 	private unfit?: () => void;
 	private renderProps?: () => void;
 	/** author of the next comment (member note name, "" = nobody); starts as "me" */
@@ -120,14 +125,18 @@ export class TaskDetailModal extends Modal {
 		return this.plugin.editor;
 	}
 
-	private resolve(): Task | undefined {
+	/** The same task after a reindex: the line may have shifted, or the title was edited elsewhere. */
+	private locate(task: Task): Task | undefined {
 		const all = this.plugin.index.all;
-		const byKey = all.find((x) => x.key === this.task.key);
-		if (byKey && byKey.titleRaw === this.task.titleRaw) return byKey;
-		// the line may have shifted or the title was edited by someone else
-		const sameTitle = all.filter((x) => x.path === this.task.path && x.titleRaw === this.task.titleRaw);
-		if (sameTitle.length) return sameTitle.reduce((a, b) => (Math.abs(a.line - this.task.line) <= Math.abs(b.line - this.task.line) ? a : b));
+		const byKey = all.find((x) => x.key === task.key);
+		if (byKey && byKey.titleRaw === task.titleRaw) return byKey;
+		const sameTitle = all.filter((x) => x.path === task.path && x.titleRaw === task.titleRaw);
+		if (sameTitle.length) return sameTitle.reduce((a, b) => (Math.abs(a.line - task.line) <= Math.abs(b.line - task.line) ? a : b));
 		return byKey;
+	}
+
+	private resolve(): Task | undefined {
+		return this.locate(this.task);
 	}
 
 	/** Start a clean draft for `task`. */
@@ -157,7 +166,17 @@ export class TaskDetailModal extends Modal {
 		this.comp.load();
 		this.modalEl.addClass("tdt-modal", "tdt-detail");
 		this.unfit = fitModalToViewport(this);
+		this.history = [this.task];
+		this.historyAt = 0;
 		this.resetDraft(this.task);
+		this.scope.register(["Mod"], "[", () => {
+			this.go(-1);
+			return false;
+		});
+		this.scope.register(["Mod"], "]", () => {
+			this.go(1);
+			return false;
+		});
 		this.ref = this.plugin.index.on("changed", () => {
 			const next = this.resolve();
 			if (!next) {
@@ -166,6 +185,7 @@ export class TaskDetailModal extends Modal {
 				return;
 			}
 			this.task = next;
+			if (this.history[this.historyAt]) this.history[this.historyAt] = next;
 			// fold in outside changes to what the user has not touched
 			const fresh = snapshot(next);
 			for (const k of DRAFT_KEYS) if (this.draft[k] === this.base[k]) (this.draft[k] as Draft[typeof k]) = fresh[k];
@@ -242,9 +262,70 @@ export class TaskDetailModal extends Modal {
 
 	/** Open another task inside the dialog, keeping the user from losing a draft by accident. */
 	private switchTo(task: Task): void {
-		if (this.isDirty() && !window.confirm(t("detail.discard.confirm"))) return;
+		const fresh = this.locate(task) ?? task;
+		if (fresh.key === this.task.key) return;
+		if (!this.confirmDiscard()) return;
+		this.history = this.history.slice(0, this.historyAt + 1);
+		this.history.push(fresh);
+		this.historyAt = this.history.length - 1;
+		this.show(fresh);
+	}
+
+	/** Step through tasks already opened in this dialog. */
+	private go(delta: -1 | 1): void {
+		const i = this.historyAt + delta;
+		if (i < 0 || i >= this.history.length) return;
+		const task = this.locate(this.history[i]);
+		if (!task) {
+			this.history.splice(i, 1);
+			if (delta < 0) this.historyAt--;
+			this.render();
+			return;
+		}
+		if (task.key === this.task.key) {
+			this.history[i] = task;
+			this.historyAt = i;
+			this.render();
+			return;
+		}
+		if (!this.confirmDiscard()) return;
+		this.history[i] = task;
+		this.historyAt = i;
+		this.show(task);
+	}
+
+	private confirmDiscard(): boolean {
+		if (!this.isDirty()) return true;
+		return window.confirm(t("detail.discard.confirm"));
+	}
+
+	private show(task: Task): void {
+		closeActivePopover();
+		this.preserveScroll = false;
 		this.resetDraft(task);
 		this.render();
+	}
+
+	/** Back/forward, shown once this dialog has opened more than the task it started on. */
+	private drawHistory(head: HTMLElement): void {
+		const nav = head.createDiv({ cls: "tdt-detail-nav" });
+		const btn = (dir: "back" | "forward", delta: -1 | 1) => {
+			const i = this.historyAt + delta;
+			const enabled = i >= 0 && i < this.history.length;
+			const dest = enabled ? this.locate(this.history[i]) : undefined;
+			const label = t(dir === "back" ? "detail.back" : "detail.forward");
+			const b = nav.createEl("button", {
+				cls: "clickable-icon tdt-hist-btn",
+				type: "button",
+				attr: { "aria-label": label, title: dest?.title || label },
+			});
+			b.disabled = !enabled;
+			b.toggleClass("is-disabled", !enabled);
+			setIcon(b, dir === "back" ? "arrow-left" : "arrow-right");
+			b.addEventListener("click", () => this.go(delta));
+		};
+		btn("back", -1);
+		btn("forward", 1);
 	}
 
 	private async save(): Promise<void> {
@@ -310,7 +391,8 @@ export class TaskDetailModal extends Modal {
 	private render(): void {
 		const task = this.task;
 		const el = this.contentEl;
-		const scroll = el.scrollTop;
+		const scroll = this.preserveScroll ? el.scrollTop : 0;
+		this.preserveScroll = true;
 		el.empty();
 		const d = this.draft;
 		const effectivelyDone = task.done !== this.doneToggled;
@@ -347,21 +429,23 @@ export class TaskDetailModal extends Modal {
 				void this.save();
 			}
 		});
-		const more = head.createEl("button", { cls: "clickable-icon tdt-detail-more", type: "button", attr: { "aria-label": t("detail.more") } });
-		setIcon(more, "more-horizontal");
-		more.addEventListener("click", (e) => this.openMoreMenu(e));
-
-		const link = titleNoteLink(task.titleRaw);
+		const link = titleNoteLink(d.title) ?? titleNoteLink(task.titleRaw);
 		if (link) {
-			const row = el.createDiv({ cls: "tdt-detail-link" });
-			const btn = row.createEl("button", { type: "button" });
-			setIcon(btn.createSpan({ cls: "tdt-ico" }), "file-text");
-			btn.createSpan({ text: `${t("task.openNote")} · ${link}` });
-			btn.addEventListener("click", () => {
+			const openNote = head.createEl("button", {
+				cls: "clickable-icon tdt-detail-more",
+				type: "button",
+				attr: { "aria-label": t("task.openNote"), title: `${t("task.openNote")} · ${link}` },
+			});
+			setIcon(openNote, "file-text");
+			openNote.addEventListener("click", () => {
 				void this.app.workspace.openLinkText(link, task.path, false);
 				this.close();
 			});
 		}
+		if (this.history.length > 1) this.drawHistory(head);
+		const more = head.createEl("button", { cls: "clickable-icon tdt-detail-more", type: "button", attr: { "aria-label": t("detail.more") } });
+		setIcon(more, "more-horizontal");
+		more.addEventListener("click", (e) => this.openMoreMenu(e));
 
 		// ---------------------------------------------------- description
 		const descWrap = el.createDiv({ cls: "tdt-desc-wrap" });
