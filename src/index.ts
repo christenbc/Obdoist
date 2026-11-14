@@ -1,8 +1,9 @@
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
-import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterStatus } from "./codec";
+import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterParent, parseFrontmatterStatus } from "./codec";
 import { linkDependencies } from "./deps";
 import { memberFromFile, memberKey, type Member } from "./members";
 import type { Section, Task } from "./model";
+import { ancestorsOf, buildProjectTree, childrenMap, descendantsOf, type ProjectNode } from "./projects";
 import type { Settings } from "./settings";
 
 /**
@@ -16,7 +17,13 @@ export class TaskIndex extends Events {
 	private files = new Map<string, Task[]>();
 	private sections = new Map<string, Section[]>();
 	private statuses = new Map<string, string>();
-	/** names of projects whose frontmatter status is done/archived */
+	/** project note path -> `parent:` of its frontmatter */
+	private parents = new Map<string, string>();
+	/** project name -> parent project name (rebuilt on every relink) */
+	private parentByName = new Map<string, string>();
+	/** projects whose own frontmatter status is done/archived */
+	private ownArchived = new Set<string>();
+	/** names of archived projects: those with a done/archived status, and everything under them */
 	archived = new Set<string>();
 	/** tasks outside archived projects: what Today, Upcoming, filters and counters work on */
 	activeTasks: Task[] = [];
@@ -48,9 +55,10 @@ export class TaskIndex extends Events {
 				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
 				// a project note with no tasks is absent from `files`, but still listed until we relink
-				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path);
+				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path) || this.parents.has(f.path);
 				this.sections.delete(f.path);
 				this.statuses.delete(f.path);
+				this.parents.delete(f.path);
 				const hadTasks = this.files.delete(f.path);
 				if (hadTasks || wasProject) this.relink();
 			}),
@@ -61,6 +69,7 @@ export class TaskIndex extends Events {
 				if (!this.built) return;
 				this.sections.delete(oldPath);
 				this.statuses.delete(oldPath);
+				this.parents.delete(oldPath);
 				const had = this.files.delete(oldPath);
 				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path)) {
 					const content = await vault.cachedRead(f);
@@ -125,9 +134,13 @@ export class TaskIndex extends Events {
 			const status = parseFrontmatterStatus(content);
 			if (status) this.statuses.set(path, status);
 			else this.statuses.delete(path);
+			const parent = parseFrontmatterParent(content);
+			if (parent) this.parents.set(path, parent);
+			else this.parents.delete(path);
 		} else {
 			this.sections.delete(path);
 			this.statuses.delete(path);
+			this.parents.delete(path);
 		}
 	}
 
@@ -163,6 +176,7 @@ export class TaskIndex extends Events {
 		this.files.clear();
 		this.sections.clear();
 		this.statuses.clear();
+		this.parents.clear();
 		const candidates = vault.getMarkdownFiles().filter((f) => {
 			if (this.isExcluded(f.path)) return false;
 			if (this.projectOf(f.path)) return true; // project notes may hold only sections
@@ -189,10 +203,21 @@ export class TaskIndex extends Events {
 		const { byId, duplicates } = linkDependencies(this.all);
 		this.byId = byId;
 		this.duplicateIds = duplicates;
-		this.archived = new Set();
+		this.parentByName = new Map();
+		for (const [path, parent] of this.parents) {
+			const name = this.projectOf(path);
+			if (name) this.parentByName.set(name, parent);
+		}
+		this.ownArchived = new Set();
 		for (const [path, status] of this.statuses) {
 			const name = this.projectOf(path);
-			if (name && isArchivedStatus(status)) this.archived.add(name);
+			if (name && isArchivedStatus(status)) this.ownArchived.add(name);
+		}
+		// archiving a project takes its sub-projects with it
+		this.archived = new Set(this.ownArchived);
+		if (this.ownArchived.size && this.parentByName.size) {
+			const names = this.projectNames(true);
+			for (const name of this.ownArchived) for (const d of descendantsOf(name, names, this.parentOf)) this.archived.add(d);
 		}
 		this.activeTasks = this.archived.size ? this.all.filter((x) => !x.project || !this.archived.has(x.project)) : this.all;
 		this.emitChanged();
@@ -214,6 +239,38 @@ export class TaskIndex extends Events {
 		}
 		for (const t of this.all) if (t.project) names.add(t.project);
 		return [...names].filter((n) => includeArchived || !this.archived.has(n)).sort((a, b) => a.localeCompare(b));
+	}
+
+	/** Parent project of `name`, if its note says `parent:` and that project exists. */
+	parentOf = (name: string): string | undefined => {
+		const p = this.parentByName.get(name);
+		return p && p !== name ? p : undefined;
+	};
+
+	/** Active projects as a tree (alphabetical, children under their parent). */
+	projectTree(): ProjectNode[] {
+		return buildProjectTree(this.projectNames(), this.parentOf);
+	}
+
+	/** Direct sub-projects of `name`, archived ones included. */
+	childrenOf(name: string): string[] {
+		return childrenMap(this.projectNames(true), this.parentOf).get(name) ?? [];
+	}
+
+	/** Every project below `name`, archived ones included. */
+	descendantsOf(name: string): string[] {
+		return descendantsOf(name, this.projectNames(true), this.parentOf);
+	}
+
+	/** Ancestors of `name`, nearest first. */
+	ancestorsOf(name: string): string[] {
+		return ancestorsOf(name, this.projectNames(true), this.parentOf);
+	}
+
+	/** The archived project responsible for `name` being archived: itself, or its nearest archived ancestor. */
+	archivedBy(name: string): string | undefined {
+		if (this.ownArchived.has(name)) return name;
+		return this.ancestorsOf(name).find((a) => this.ownArchived.has(a));
 	}
 
 	archivedProjectNames(): string[] {

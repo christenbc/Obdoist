@@ -74,6 +74,55 @@ describe("archived projects", () => {
 	});
 });
 
+describe("sub-projects in the index", () => {
+	const idx = makeIndex({
+		"projects/Web.md": "# Tasks\n- [ ] web task",
+		"projects/Design.md": '---\nparent: "[[Web]]"\n---\n# Tasks\n- [ ] design task',
+		"projects/Icons.md": "---\nparent: [[Design]]\n---\n# Tasks\n- [ ] icon task",
+		"projects/Home.md": "# Tasks\n- [ ] home task",
+	});
+
+	it("builds the tree from the parent property", () => {
+		expect(idx.parentOf("Icons")).toBe("Design");
+		expect(idx.parentOf("Web")).toBeUndefined();
+		expect(idx.childrenOf("Web")).toEqual(["Design"]);
+		expect(idx.descendantsOf("Web").sort()).toEqual(["Design", "Icons"]);
+		expect(idx.ancestorsOf("Icons")).toEqual(["Design", "Web"]);
+		expect(idx.projectTree().map((n) => n.name)).toEqual(["Home", "Web"]);
+		expect(idx.projectTree()[1].children[0].children[0].name).toBe("Icons");
+	});
+
+	it("archiving a project archives everything under it, and says who is responsible", () => {
+		const a = makeIndex({
+			"projects/Web.md": "---\nstatus: archived\n---\n# Tasks\n- [ ] w",
+			"projects/Design.md": '---\nparent: "[[Web]]"\n---\n# Tasks\n- [ ] d',
+			"projects/Icons.md": '---\nparent: "[[Design]]"\n---\n# Tasks\n- [ ] i',
+			"projects/Home.md": "# Tasks\n- [ ] h",
+		});
+		expect([...a.archived].sort()).toEqual(["Design", "Icons", "Web"]);
+		expect(a.activeTasks.map((t) => t.title)).toEqual(["h"]);
+		expect(a.archivedBy("Icons")).toBe("Web");
+		expect(a.archivedBy("Web")).toBe("Web");
+		expect(a.archivedBy("Home")).toBeUndefined();
+		expect(a.projectNames()).toEqual(["Home"]);
+	});
+
+	it("archiving a sub-project leaves its parent alone", () => {
+		const a = makeIndex({
+			"projects/Web.md": "# Tasks\n- [ ] w",
+			"projects/Design.md": '---\nstatus: done\nparent: "[[Web]]"\n---\n# Tasks\n- [ ] d',
+		});
+		expect([...a.archived]).toEqual(["Design"]);
+		expect(a.projectTree().map((n) => n.children.length)).toEqual([0]);
+	});
+
+	it("ignores a parent that does not exist", () => {
+		const a = makeIndex({ "projects/Lost.md": '---\nparent: "[[Gone]]"\n---\n# Tasks\n- [ ] x' });
+		expect(a.projectTree().map((n) => n.name)).toEqual(["Lost"]);
+		expect(a.ancestorsOf("Lost")).toEqual([]);
+	});
+});
+
 describe("members in the index", () => {
 	it("lists the notes of the members folder with their frontmatter", () => {
 		const settings = { ...DEFAULT_SETTINGS, membersFolder: "Obdoist/members" };

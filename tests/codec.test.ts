@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChild, isArchivedStatus, parseFileTasks, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
+import { classifyChild, isArchivedStatus, parseFileTasks, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
 import { parseNatural } from "../src/dates";
 import { nextOccurrence, parseRecurrence } from "../src/recurrence";
 
@@ -258,5 +258,26 @@ describe("comment authors", () => {
 	it("builds the task with author-bearing comments", () => {
 		const t = parseFileTasks("a.md", "- [ ] t\n\t- 2026-11-11T10:00:00+01:00: 👤 [[Ana]] one\n\t- 2026-11-11T11:00:00+01:00: two");
 		expect(t[0].comments.map((c) => [c.author ?? null, c.text])).toEqual([["Ana", "one"], [null, "two"]]);
+	});
+});
+
+
+describe("parseFrontmatterParent", () => {
+	const fm = (line: string) => `---\nstatus: wip\n${line}\n---\n# Tasks\n`;
+	it("reads a wikilink, quoted or not, and a plain name", () => {
+		expect(parseFrontmatterParent(fm('parent: "[[Web launch]]"'))).toBe("Web launch");
+		expect(parseFrontmatterParent(fm("parent: [[Web launch]]"))).toBe("Web launch");
+		expect(parseFrontmatterParent(fm("parent: Web launch"))).toBe("Web launch");
+		expect(parseFrontmatterParent(fm("parent: 'Web launch'"))).toBe("Web launch");
+	});
+	it("drops alias, heading, folder, extension and trailing comments", () => {
+		expect(parseFrontmatterParent(fm('parent: "[[Obdoist/projects/Web launch.md|the site]]"'))).toBe("Web launch");
+		expect(parseFrontmatterParent(fm("parent: [[Web launch#Design]]"))).toBe("Web launch");
+		expect(parseFrontmatterParent(fm("parent: Web launch # top level"))).toBe("Web launch");
+	});
+	it("is undefined without the property, when empty, or outside the frontmatter", () => {
+		expect(parseFrontmatterParent("---\nstatus: wip\n---\n# Tasks\n")).toBeUndefined();
+		expect(parseFrontmatterParent(fm("parent:"))).toBeUndefined();
+		expect(parseFrontmatterParent("# Tasks\nparent: Nope\n")).toBeUndefined();
 	});
 });

@@ -73,6 +73,22 @@ In **Settings → Me** type your name: if no member has it, Obdoist creates your
 
 A project is a note in the projects folder (create one with the **+** next to **My Projects**, or just add a note there). Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.
 
+## Sub-projects
+
+A project can sit inside another one. Open a project's **⋯** menu in the sidebar and choose **New sub-project…**, or **Move to…** to put an existing project under another one (or back to **Top level**). The hierarchy lives in the project's note, as a link in its frontmatter:
+
+```yaml
+---
+parent: "[[Web launch]]"
+---
+```
+
+You can also write that property by hand. Nesting is only organisational: sub-projects are indented under their parent in the sidebar, which has a chevron to fold them and a counter that adds up the open tasks of everything below. A sub-project shows a breadcrumb above its title. Opening a parent shows **only its own tasks**, never those of its sub-projects.
+
+- **Archiving** a project archives the sub-projects under it too. The banner of a sub-project archived this way offers to restore the project above it.
+- **Deleting** a project moves its sub-projects up to its parent (or to the top level); only its own note and tasks go to the trash.
+- A project cannot be placed under itself or under one of its own sub-projects. If a note points to a parent that does not exist, the project is shown at the top level.
+
 ## Custom filters
 
 Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.

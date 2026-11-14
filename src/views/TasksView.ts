@@ -18,7 +18,8 @@ import { renderGantt } from "./GanttView";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
-import type { UICtx } from "./TaskRow";
+import { submenu, type UICtx } from "./TaskRow";
+import type { ProjectNode } from "../projects";
 
 export const VIEW_TYPE = "obdoist-view";
 
@@ -48,6 +49,10 @@ export class TasksView extends ItemView {
 	private fwdBtn?: HTMLButtonElement;
 	private projectsOpen = true;
 	private filtersOpen = true;
+	/** projects whose sub-projects are shown in the sidebar (in memory, like projectsOpen) */
+	private openProjects = new Set<string>();
+	/** the project whose ancestors were last unfolded, so a manual fold is not undone by later redraws */
+	private revealedKey = "";
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
 	private scrollTimer?: number;
@@ -244,10 +249,29 @@ export class TasksView extends ItemView {
 		cls = "",
 		/** row actions: "⋯" on hover, right click, long press on touch */
 		onMenu?: (at: MouseEvent | { x: number; y: number }) => void,
+		/** project rows: nesting level, and the fold chevron ("spacer" keeps rows without children aligned) */
+		tree?: { depth: number; toggle?: { open: boolean; onToggle(open: boolean): void } | "spacer" },
 	): void {
 		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
 		const active = navKey(nav) === navKey(this.nav);
 		if (active) item.addClass("is-active");
+		if (tree) {
+			item.style.setProperty("--tdt-depth", String(tree.depth));
+			item.addClass("is-tree");
+			if (tree.toggle === "spacer") item.createSpan({ cls: "tdt-nav-chev is-spacer" });
+			else if (tree.toggle) {
+				const tg = tree.toggle;
+				let open = tg.open;
+				const chev = item.createEl("button", { cls: "clickable-icon tdt-nav-chev", attr: { "aria-label": "Toggle", type: "button" } });
+				setIcon(chev, open ? "chevron-down" : "chevron-right");
+				this.registerDomEvent(chev, "click", (e) => {
+					e.stopPropagation(); // do not open the project
+					open = !open;
+					setIcon(chev, open ? "chevron-down" : "chevron-right");
+					tg.onToggle(open);
+				});
+			}
+		}
 		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), icon);
 		item.createSpan({ cls: "tdt-nav-label", text: label });
 		if (onMenu) {
@@ -414,18 +438,48 @@ export class TasksView extends ItemView {
 			setIcon(chev, this.projectsOpen ? "chevron-down" : "chevron-right");
 		});
 		if (idx.built) {
-			for (const name of idx.projectNames()) {
-				this.navItem(
-					list,
-					"hash",
-					name,
-					{ type: "project", name },
-					countOpen(idx.all, (x) => x.project === name && !x.parent),
-					"",
-					this.projectFile(name) ? (at) => this.projectMenu(name, at) : undefined,
-				);
-			}
-
+			const tree = idx.projectTree();
+			// opening a project unfolds the ones above it, once, so it is visible in the tree
+			const key = navKey(this.nav);
+			if (this.nav.type === "project" && key !== this.revealedKey) for (const a of idx.ancestorsOf(this.nav.name)) this.openProjects.add(a);
+			this.revealedKey = key;
+			const anyChildren = tree.some((n) => n.children.length > 0);
+			const namesUnder = (node: ProjectNode): Set<string> => {
+				const out = new Set<string>([node.name]);
+				for (const c of node.children) for (const n of namesUnder(c)) out.add(n);
+				return out;
+			};
+			const renderNodes = (nodes: ProjectNode[], into: HTMLElement) => {
+				for (const node of nodes) {
+					const name = node.name;
+					const scope = namesUnder(node);
+					const hasKids = node.children.length > 0;
+					this.navItem(
+						into,
+						"hash",
+						name,
+						{ type: "project", name },
+						countOpen(idx.all, (x) => !!x.project && scope.has(x.project) && !x.parent),
+						"",
+						this.projectFile(name) ? (at) => this.projectMenu(name, at) : undefined,
+						{
+							depth: node.depth,
+							toggle: hasKids
+								? { open: this.openProjects.has(name), onToggle: (o) => { if (o) this.openProjects.add(name); else this.openProjects.delete(name); kids?.toggleClass("is-collapsed", !o); } }
+								: anyChildren
+									? "spacer"
+									: undefined,
+						},
+					);
+					let kids: HTMLElement | undefined;
+					if (hasKids) {
+						kids = into.createDiv({ cls: "tdt-nav-children" });
+						kids.toggleClass("is-collapsed", !this.openProjects.has(name));
+						renderNodes(node.children, kids);
+					}
+				}
+			};
+			renderNodes(tree, list);
 		}
 	}
 
@@ -530,7 +584,20 @@ export class TasksView extends ItemView {
 			);
 		}
 
-		top.createDiv({ cls: "tdt-page-title" }).createEl("h1", { text: this.titleFor(n) });
+		const titleBox = top.createDiv({ cls: "tdt-page-title" });
+		if (n.type === "project") {
+			// sub-projects show the way down from their top-level project
+			const above = this.plugin.index.ancestorsOf(n.name).reverse();
+			if (above.length) {
+				const crumbs = titleBox.createDiv({ cls: "tdt-crumbs" });
+				above.forEach((a, k) => {
+					if (k) crumbs.createSpan({ cls: "tdt-crumb-sep", text: "/" });
+					const b = crumbs.createEl("button", { cls: "tdt-crumb", text: a, type: "button" });
+					this.registerDomEvent(b, "click", () => this.go({ type: "project", name: a }));
+				});
+			}
+		}
+		titleBox.createEl("h1", { text: this.titleFor(n) });
 		if (focused && this.searchInput) {
 			this.searchInput.focus();
 			if (start !== null && end !== null) this.searchInput.setSelectionRange(start, end);
@@ -651,9 +718,51 @@ export class TasksView extends ItemView {
 		return f instanceof TFile ? f : null;
 	}
 
-	/** Actions of a project in the sidebar: archive or delete it. */
+	/** Actions of a project in the sidebar: add a sub-project, move it, archive or delete it. */
 	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }): void {
 		const menu = new Menu();
+		menu.addItem((i) =>
+			i
+				.setTitle(t("project.addSub"))
+				.setIcon("folder-plus")
+				.onClick(() => void this.addSubProject(name)),
+		);
+		const idx = this.plugin.index;
+		const current = idx.ancestorsOf(name)[0];
+		const blocked = new Set([name, ...idx.descendantsOf(name)]);
+		const targets: { name: string; depth: number }[] = [];
+		const walk = (nodes: ProjectNode[]) => {
+			for (const n of nodes) {
+				if (blocked.has(n.name)) continue;
+				targets.push({ name: n.name, depth: n.depth });
+				walk(n.children);
+			}
+		};
+		walk(idx.projectTree());
+		if (current || targets.length)
+			submenu(menu, t("project.moveTo"), "corner-down-right", (sub) => {
+				sub.addItem((i) =>
+					i
+						.setTitle(t("project.topLevel"))
+						.setIcon("layout-list")
+						.setChecked(!current)
+						.onClick(() => {
+							if (current) void this.plugin.editor.run(() => this.plugin.editor.setProjectParent(name, null));
+						}),
+				);
+				for (const tg of targets) {
+					sub.addItem((i) =>
+						i
+							.setTitle(`${"\u2003".repeat(tg.depth)}${tg.name}`)
+							.setIcon("hash")
+							.setChecked(tg.name === current)
+							.onClick(() => {
+								if (tg.name !== current) void this.plugin.editor.run(() => this.plugin.editor.setProjectParent(name, tg.name));
+							}),
+					);
+				}
+			});
+		menu.addSeparator();
 		menu.addItem((i) =>
 			i
 				.setTitle(t("project.archive"))
@@ -675,6 +784,17 @@ export class TasksView extends ItemView {
 		else menu.showAtPosition(at);
 	}
 
+	/** Ask for a name and create a project under `parent`, then open it. */
+	private async addSubProject(parent: string): Promise<void> {
+		const r = await promptSection(this.app, t("project.addSub"), { withDescription: false, placeholder: t("project.name") });
+		if (!r) return;
+		const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name, parent));
+		if (!name) return;
+		this.openProjects.add(parent);
+		await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
+		this.go({ type: "project", name });
+	}
+
 	/** Trash the project note. Leave the view when it was the open project. */
 	private async deleteProject(name: string): Promise<void> {
 		const ok = await this.plugin.editor.run(() => this.plugin.editor.deleteProject(name));
@@ -694,9 +814,11 @@ export class TasksView extends ItemView {
 	private renderArchivedBanner(el: HTMLElement, name: string): void {
 		const bar = el.createDiv({ cls: "tdt-archived-banner" });
 		setIcon(bar.createSpan({ cls: "tdt-ico" }), "archive");
-		bar.createSpan({ cls: "tdt-archived-text", text: t("project.archived") });
-		const b = bar.createEl("button", { text: t("project.restore"), type: "button" });
-		this.registerDomEvent(b, "click", () => void this.setArchived(name, false));
+		// archived only because a project above it is: restoring means restoring that one
+		const by = this.plugin.index.archivedBy(name) ?? name;
+		bar.createSpan({ cls: "tdt-archived-text", text: by === name ? t("project.archived") : t("project.archivedWith", by) });
+		const b = bar.createEl("button", { text: by === name ? t("project.restore") : t("project.restoreParent", by), type: "button" });
+		this.registerDomEvent(b, "click", () => void this.setArchived(by, false));
 		const del = bar.createEl("button", { text: t("project.delete"), type: "button" });
 		this.registerDomEvent(del, "click", () => {
 			if (window.confirm(t("project.delete.confirm"))) void this.deleteProject(name);

@@ -100,6 +100,8 @@ export function moveSectionLines(lines: string[], ref: SectionRef, target: Secti
 export class CycleError extends Error {}
 export class BlockedError extends Error {}
 export class NestError extends Error {}
+/** A project cannot become a sub-project of itself or of one of its own sub-projects. */
+export class ProjectCycleError extends Error {}
 
 /** Everything the task detail dialog can change; applied together by `saveDetails`. */
 export interface DetailEdits {
@@ -203,6 +205,7 @@ export class TaskEditor {
 			else if (e instanceof CycleError) new Notice(t("task.dep.cycle"));
 			else if (e instanceof BlockedError) new Notice(t("task.completeBlocked"));
 			else if (e instanceof NestError) new Notice(t("task.nest.invalid"));
+			else if (e instanceof ProjectCycleError) new Notice(t("project.cycle"));
 			else {
 				console.error("[obdoist]", e);
 				new Notice(t("notice.writeFailed") + (e instanceof Error ? e.message : String(e)));
@@ -632,21 +635,46 @@ export class TaskEditor {
 		return raw.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
 	}
 
-	/** Create a project note (`# Tasks`) in the projects folder. Returns its name, or undefined if the name is unusable. */
-	async createProject(raw: string): Promise<string | undefined> {
+	/**
+	 * Create a project note (`# Tasks`) in the projects folder, under `parent` when given
+	 * (`parent: "[[Parent]]"` in its frontmatter). Returns its name, or undefined if the name is unusable.
+	 */
+	async createProject(raw: string, parent?: string): Promise<string | undefined> {
 		const name = TaskEditor.projectName(raw);
 		if (!name) return undefined;
 		const existing = this.app.vault.getAbstractFileByPath(this.targetPath(name));
 		if (existing instanceof TFile) return name; // already there: just open it
 		const file = await this.ensureFile(this.targetPath(name));
-		await this.app.vault.process(file, (data) => data || "# Tasks\n");
+		const head = parent && parent !== name ? `---\nparent: "[[${parent}]]"\n---\n` : "";
+		await this.app.vault.process(file, (data) => data || `${head}# Tasks\n`);
 		return name;
 	}
 
-	/** Send the project note, and the tasks inside it, to the trash. No-op when the note is missing. */
+	/** Put a project under `parent` (null = top level) by writing its `parent:` property. */
+	async setProjectParent(name: string, parent: string | null): Promise<void> {
+		const path = this.targetPath(name);
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) throw new StaleError();
+		if (parent) {
+			if (!(this.app.vault.getAbstractFileByPath(this.targetPath(parent)) instanceof TFile)) throw new StaleError();
+			if (parent === name || this.index.descendantsOf(name).includes(parent)) throw new ProjectCycleError();
+		}
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			if (parent) fm.parent = `[[${parent}]]`;
+			else delete fm.parent;
+		});
+		await this.index.reindexPath(path);
+	}
+
+	/**
+	 * Send the project note, and the tasks inside it, to the trash. Its sub-projects move up
+	 * to the deleted project's parent (or to the top level). No-op when the note is missing.
+	 */
 	async deleteProject(name: string): Promise<boolean> {
 		const existing = this.app.vault.getAbstractFileByPath(this.targetPath(name));
 		if (!(existing instanceof TFile)) return false;
+		const grand = this.index.ancestorsOf(name)[0] ?? null; // nearest ancestor that exists
+		for (const child of this.index.childrenOf(name)) await this.setProjectParent(child, grand);
 		await this.app.fileManager.trashFile(existing);
 		return true;
 	}

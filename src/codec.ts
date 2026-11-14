@@ -341,6 +341,27 @@ export function parseFrontmatterStatus(content: string): string | undefined {
 	return undefined;
 }
 
+/**
+ * `parent:` of a project note: the name of the project it sits under. Accepts
+ * `[[Name]]` (quoted or not, with alias/heading/folder), or a plain name.
+ */
+export function parseFrontmatterParent(content: string): string | undefined {
+	const lines = content.split(/\r?\n/);
+	const end = frontmatterEnd(lines);
+	for (let i = 1; i < end - 1; i++) {
+		const m = /^parent:\s*(.*?)\s*$/i.exec(lines[i]);
+		if (!m) continue;
+		let v = m[1];
+		const q = /^(["'])(.*?)\1/.exec(v);
+		v = q ? q[2] : v.replace(/\s+#.*$/, "");
+		const link = /\[\[([^\]]+)\]\]/.exec(v);
+		let name = link ? link[1] : v;
+		name = name.split("|")[0].split("#")[0].replace(/^.*\//, "").replace(/\.md$/i, "").trim();
+		return name || undefined;
+	}
+	return undefined;
+}
+
 /** Project statuses that take a project out of the way (sidebar, Today, Upcoming, filters). */
 export const isArchivedStatus = (status: string | undefined): boolean => status === "done" || status === "archived" || status === "archive";
 

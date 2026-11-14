@@ -156,3 +156,14 @@ describe("taskMatchesQuery", () => {
 		expect(nestedSubtasks(parent, visible, view, "match").map((x) => x.title)).toEqual(["child match"]);
 	});
 });
+
+
+describe("project views with sub-projects", () => {
+	const proj = (name: string, text: string) => parseFileTasks(`projects/${name}.md`, text, { projectOf: () => name });
+	const all = [...proj("Web", "# Tasks\n- [ ] intro\n\n## Plan\n- [ ] plan it\n"), ...proj("Design", "# Tasks\n- [ ] logo\n"), ...proj("Icons", "# Tasks\n- [ ] svg set\n")];
+
+	it("a parent project shows only its own tasks, never those of its sub-projects", () => {
+		const titles = selectTasks({ type: "project", name: "Web" }, all, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title).sort();
+		expect(titles).toEqual(["intro", "plan it"]);
+	});
+});

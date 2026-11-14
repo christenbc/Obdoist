@@ -33,7 +33,7 @@ function withCurrent(label: string, current: string): DocumentFragment {
  * but is missing from the typings. The flyout stays a DOM menu: native menus
  * cannot draw avatars or coloured flags.
  */
-function submenu(menu: Menu, title: string | DocumentFragment, icon: string, fill: (sub: Menu) => void): void {
+export function submenu(menu: Menu, title: string | DocumentFragment, icon: string, fill: (sub: Menu) => void): void {
 	menu.addItem((item) => {
 		item.setTitle(title).setIcon(icon);
 		const sub = (item as unknown as { setSubmenu(): Menu }).setSubmenu();

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { TFile } from "obsidian";
-import { parseFileSections, parseFileTasks, siblingSection } from "../src/codec";
+import { parseFileSections, parseFileTasks, parseFrontmatterParent, siblingSection } from "../src/codec";
+import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
-import { BlockedError, CycleError, NestError, TaskEditor, moveSectionLines } from "../src/editor";
+import { BlockedError, CycleError, NestError, ProjectCycleError, TaskEditor, moveSectionLines } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
 
@@ -47,7 +48,13 @@ function setup(files: Record<string, string>) {
 		const { byId } = linkDependencies(all);
 		return { all, byId };
 	};
+	const projectNames = () => [...vault.files.keys()].filter((p) => p.startsWith("projects/")).map((p) => p.slice(9, -3));
+	const parentOf = (n: string) => parseFrontmatterParent(vault.files.get(`projects/${n}.md`) ?? "");
 	const index = {
+		parentOf,
+		childrenOf: (n: string) => childrenMap(projectNames(), parentOf).get(n) ?? [],
+		descendantsOf: (n: string) => descendantsOf(n, projectNames(), parentOf),
+		ancestorsOf: (n: string) => ancestorsOf(n, projectNames(), parentOf),
 		get all() {
 			return load().all;
 		},
@@ -62,6 +69,21 @@ function setup(files: Record<string, string>) {
 	const app = {
 		vault,
 		fileManager: {
+			// only the `parent` key is modelled: enough for sub-projects
+			processFrontMatter: async (f: TFile, fn: (fm: Record<string, unknown>) => void) => {
+				const text = vault.files.get(f.path)!;
+				const fm: Record<string, unknown> = {};
+				const cur = parseFrontmatterParent(text);
+				if (cur) fm.parent = `[[${cur}]]`;
+				fn(fm);
+				const lines = text.split("\n");
+				const hasFm = lines[0] === "---";
+				const end = hasFm ? lines.indexOf("---", 1) : -1;
+				const body = hasFm ? lines.slice(end + 1) : lines;
+				const other = hasFm ? lines.slice(1, end).filter((l) => !/^parent:/i.test(l)) : [];
+				const head = [...other, ...(fm.parent ? [`parent: "${fm.parent}"`] : [])];
+				vault.files.set(f.path, (head.length ? ["---", ...head, "---"] : []).concat(body).join("\n"));
+			},
 			trashFile: async (f: TFile) => {
 				vault.files.delete(f.path);
 				vault.handles.delete(f.path);
@@ -708,5 +730,52 @@ describe("reordering sections", () => {
 		await ctx.ed.moveSection("projects/s.md", { name: "C", line: 14 }, { name: "A", line: 2 }, "before");
 		expect(order(ctx.vault.files.get("projects/s.md")!)).toEqual(["C", "A", "B", "B sub"]);
 		await expect(ctx.ed.moveSection("projects/s.md", { name: "Gone", line: 1 }, { name: "A", line: 2 }, "before")).rejects.toThrow();
+	});
+});
+
+
+describe("sub-projects", () => {
+	const note = (parent?: string) => `${parent ? `---\nparent: "[[${parent}]]"\n---\n` : ""}# Tasks\n- [ ] t\n`;
+
+	it("creates a project under a parent, with the link in its frontmatter", async () => {
+		const ctx = setup({ "projects/Web.md": note() });
+		expect(await ctx.ed.createProject("Design", "Web")).toBe("Design");
+		expect(ctx.vault.files.get("projects/Design.md")).toBe('---\nparent: "[[Web]]"\n---\n# Tasks\n');
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Design.md")!)).toBe("Web");
+	});
+
+	it("moves a project under another one, and back to the top level", async () => {
+		const ctx = setup({ "projects/A.md": note(), "projects/B.md": note() });
+		await ctx.ed.setProjectParent("B", "A");
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/B.md")!)).toBe("A");
+		expect(ctx.vault.files.get("projects/B.md")).toContain("- [ ] t");
+		await ctx.ed.setProjectParent("B", null);
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/B.md")!)).toBeUndefined();
+		expect(ctx.vault.files.get("projects/B.md")).toBe("# Tasks\n- [ ] t\n");
+	});
+
+	it("refuses to put a project under itself or under its own sub-project", async () => {
+		const ctx = setup({ "projects/A.md": note(), "projects/B.md": note("A"), "projects/C.md": note("B") });
+		await expect(ctx.ed.setProjectParent("A", "A")).rejects.toThrow(ProjectCycleError);
+		await expect(ctx.ed.setProjectParent("A", "C")).rejects.toThrow(ProjectCycleError);
+		expect(ctx.vault.files.get("projects/A.md")).toBe(note());
+	});
+
+	it("rejects a parent or project that does not exist", async () => {
+		const ctx = setup({ "projects/A.md": note() });
+		await expect(ctx.ed.setProjectParent("A", "Nadie")).rejects.toThrow();
+		await expect(ctx.ed.setProjectParent("Nadie", "A")).rejects.toThrow();
+	});
+
+	it("deleting a project moves its sub-projects up to its parent", async () => {
+		const ctx = setup({ "projects/A.md": note(), "projects/B.md": note("A"), "projects/C.md": note("B"), "projects/D.md": note("B") });
+		expect(await ctx.ed.deleteProject("B")).toBe(true);
+		expect(ctx.vault.files.has("projects/B.md")).toBe(false);
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/C.md")!)).toBe("A");
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/D.md")!)).toBe("A");
+		// and a top-level project's children become top level
+		expect(await ctx.ed.deleteProject("A")).toBe(true);
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/C.md")!)).toBeUndefined();
+		expect(ctx.vault.files.get("projects/C.md")).toBe("# Tasks\n- [ ] t\n");
 	});
 });
