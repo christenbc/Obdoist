@@ -209,6 +209,9 @@ button.tdt-view-search-clear:hover { color: var(--text-normal); }
 .tdt-group.is-section > .tdt-group-head { border-bottom-color: transparent; padding-bottom: 2px; }
 .tdt-group.is-section > .tdt-group-body { border-top: 1px solid var(--background-modifier-border); }
 .tdt-group.is-drop { background: var(--tdt-accent-soft); border-radius: 8px; }
+.tdt-group.is-section.is-dragging { opacity: 0.45; }
+.tdt-group.is-drop-before { box-shadow: 0 -3px 0 var(--tdt-accent); }
+.tdt-group.is-drop-after { box-shadow: 0 3px 0 var(--tdt-accent); }
 .tdt-section-more { opacity: 0; }
 .tdt-group-head:hover .tdt-section-more, .tdt-section-more:focus-visible { opacity: 1; }
 button.tdt-add-section { margin-top: 18px; width: 100%; justify-content: center; border-top: 1px dashed var(--background-modifier-border); border-radius: 0; padding-top: 12px; color: var(--text-faint); }
@@ -324,6 +327,10 @@ button.tdt-add-inline:hover { color: var(--tdt-accent); background: transparent;
 	border: 1px solid transparent;
 }
 .tdt-col.is-drop { border-color: var(--tdt-accent); background: var(--tdt-accent-soft); }
+.tdt-col.is-dragging { opacity: 0.45; }
+.tdt-col.is-drop-before { box-shadow: -4px 0 0 var(--tdt-accent); }
+.tdt-col.is-drop-after { box-shadow: 4px 0 0 var(--tdt-accent); }
+.tdt-col-head:hover .tdt-section-more, .tdt-col-head .tdt-section-more:focus-visible { opacity: 1; }
 .tdt-col.is-overdue .tdt-group-title { color: var(--tdt-red); }
 .tdt-col-head { display: flex; gap: 6px; align-items: center; padding: 4px 4px 8px; font-weight: 600; }
 .tdt-col-body { display: flex; flex-direction: column; gap: 8px; }

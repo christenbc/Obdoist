@@ -397,6 +397,20 @@ export function parseFileSections(content: string): Section[] {
 		});
 }
 
+/**
+ * The neighbouring section a section swaps places with: the previous (-1) or
+ * next (1) section of the same level, without leaving its parent heading.
+ */
+export function siblingSection(sections: Section[], s: Section, dir: -1 | 1): Section | undefined {
+	const at = sections.findIndex((x) => x.line === s.line);
+	if (at < 0) return undefined;
+	for (let i = at + dir; i >= 0 && i < sections.length; i += dir) {
+		if (sections[i].level < s.level) return undefined;
+		if (sections[i].level === s.level) return sections[i];
+	}
+	return undefined;
+}
+
 export interface ParseOptions {
 	projectOf?: (path: string) => string | undefined;
 }

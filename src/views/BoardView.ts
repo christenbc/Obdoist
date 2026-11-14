@@ -1,9 +1,14 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
+import { siblingSection } from "../codec";
+import type { SectionRef } from "../editor";
 import type { Group } from "../filters";
 import { t } from "../i18n";
 import type { Priority, Task } from "../model";
 import { datePatch } from "../taskdates";
 import { renderRow, type UICtx } from "./TaskRow";
+
+/** The section column being dragged by its header (dataTransfer data is unreadable during dragover). */
+let draggedSection: SectionRef | null = null;
 
 /** Kanban-style columns; cards can be dragged between columns (mouse only). */
 export function renderBoard(
@@ -21,6 +26,72 @@ export function renderBoard(
 		const head = col.createDiv({ cls: "tdt-col-head" });
 		head.createSpan({ cls: "tdt-group-title", text: g.label || (groupBy === "section" ? t("section.none") : t("board.noGroup")) });
 		head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
+		const sec = groupBy === "section" && g.section && ctx.projectPath ? { path: ctx.projectPath, section: g.section } : null;
+		if (sec) {
+			const ed = ctx.plugin.editor;
+			const ref: SectionRef = { name: sec.section.name, line: sec.section.line };
+			const refOf = (x: { name: string; line: number }): SectionRef => ({ name: x.name, line: x.line });
+			head.createSpan({ cls: "tdt-spacer" });
+			const more = head.createEl("button", { cls: "clickable-icon tdt-section-more", attr: { "aria-label": "More", type: "button" } });
+			setIcon(more, "more-horizontal");
+			ctx.owner.registerDomEvent(more, "click", (e) => {
+				const prev = siblingSection(ctx.sections ?? [], sec.section, -1);
+				const next = siblingSection(ctx.sections ?? [], sec.section, 1);
+				if (!prev && !next) return;
+				const menu = new Menu();
+				if (prev)
+					menu.addItem((i) =>
+						i
+							.setTitle(t("section.left"))
+							.setIcon("arrow-left")
+							.onClick(() => void ed.run(() => ed.moveSection(sec.path, ref, refOf(prev), "before"))),
+					);
+				if (next)
+					menu.addItem((i) =>
+						i
+							.setTitle(t("section.right"))
+							.setIcon("arrow-right")
+							.onClick(() => void ed.run(() => ed.moveSection(sec.path, ref, refOf(next), "after"))),
+					);
+				menu.showAtMouseEvent(e);
+			});
+			// mouse: drag the column header to reorder sections (touch uses the menu)
+			head.draggable = true;
+			ctx.owner.registerDomEvent(head, "dragstart", (e) => {
+				draggedSection = ref;
+				e.dataTransfer?.setData("text/tdt-section", ref.name);
+				if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+				col.addClass("is-dragging");
+			});
+			ctx.owner.registerDomEvent(head, "dragend", () => {
+				draggedSection = null;
+				col.removeClass("is-dragging");
+				board.querySelectorAll(".is-drop-before, .is-drop-after").forEach((el) => el.removeClasses(["is-drop-before", "is-drop-after"]));
+			});
+			// drop a dragged column: left half puts it before this one, right half after
+			const placement = (e: DragEvent): "before" | "after" => {
+				const r = col.getBoundingClientRect();
+				return e.clientX < r.left + r.width / 2 ? "before" : "after";
+			};
+			const clear = () => col.removeClasses(["is-drop-before", "is-drop-after"]);
+			ctx.owner.registerDomEvent(col, "dragover", (e) => {
+				if (!draggedSection || draggedSection.line === ref.line) return;
+				e.preventDefault();
+				const w = placement(e);
+				col.toggleClass("is-drop-before", w === "before");
+				col.toggleClass("is-drop-after", w === "after");
+			});
+			ctx.owner.registerDomEvent(col, "dragleave", (e) => {
+				if (!col.contains(e.relatedTarget as Node)) clear();
+			});
+			ctx.owner.registerDomEvent(col, "drop", (e) => {
+				const from = draggedSection;
+				clear();
+				if (!from || from.line === ref.line) return;
+				e.preventDefault();
+				void ed.run(() => ed.moveSection(sec.path, from, ref, placement(e)));
+			});
+		}
 		if (g.section?.description?.length) col.createDiv({ cls: "tdt-section-desc is-readonly", text: g.section.description.join(" ") });
 		const body = col.createDiv({ cls: "tdt-col-body" });
 		for (const task of g.tasks) renderRow(body, task, ctx, { card: true, draggable: true, showProject: groupBy !== "project" });

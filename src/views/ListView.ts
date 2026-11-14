@@ -1,5 +1,6 @@
 import { Menu, setIcon } from "obsidian";
 import type { SectionRef } from "../editor";
+import { siblingSection } from "../codec";
 import type { Group } from "../filters";
 import { t } from "../i18n";
 import { navKey } from "../model";
@@ -10,6 +11,9 @@ import * as row from "./TaskRow";
 import { renderTaskTree, type UICtx } from "./TaskRow";
 
 const collapsed = new Set<string>();
+
+/** The section currently being dragged by its header (dataTransfer data is unreadable during dragover). */
+let draggedSection: SectionRef | null = null;
 
 const refOf = (g: Group): SectionRef | null => (g.section ? { name: g.section.name, line: g.section.line } : null);
 
@@ -75,6 +79,23 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 								});
 							}),
 					);
+					const prev = siblingSection(ctx.sections ?? [], g.section!, -1);
+					const next = siblingSection(ctx.sections ?? [], g.section!, 1);
+					if (prev || next) menu.addSeparator();
+					if (prev)
+						menu.addItem((i) =>
+							i
+								.setTitle(t("section.up"))
+								.setIcon("arrow-up")
+								.onClick(() => void ed.run(() => ed.moveSection(path, ref, { name: prev.name, line: prev.line }, "before"))),
+						);
+					if (next)
+						menu.addItem((i) =>
+							i
+								.setTitle(t("section.down"))
+								.setIcon("arrow-down")
+								.onClick(() => void ed.run(() => ed.moveSection(path, ref, { name: next.name, line: next.line }, "after"))),
+						);
 					menu.addSeparator();
 					menu.addItem((i) =>
 						i
@@ -85,6 +106,22 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 							}),
 					);
 					menu.showAtMouseEvent(e);
+				});
+			}
+			if (g.section && ctx.projectPath && hasSections) {
+				// mouse: drag the header to reorder sections (touch uses the menu's Move up/down)
+				const ref = refOf(g)!;
+				head.draggable = true;
+				ctx.owner.registerDomEvent(head, "dragstart", (e) => {
+					draggedSection = ref;
+					e.dataTransfer?.setData("text/tdt-section", ref.name);
+					if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+					section.addClass("is-dragging");
+				});
+				ctx.owner.registerDomEvent(head, "dragend", () => {
+					draggedSection = null;
+					section.removeClass("is-dragging");
+					list.querySelectorAll(".is-drop-before, .is-drop-after").forEach((el) => el.removeClasses(["is-drop-before", "is-drop-after"]));
 				});
 			}
 			ctx.owner.registerDomEvent(head, "click", () => {
@@ -166,6 +203,35 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 				if (!task?.parent) return;
 				e.preventDefault();
 				void ed.run(() => ed.unnestTask(task));
+			});
+		}
+
+		// drop a dragged section header: above this section (upper half of its header) or below it
+		if (hasSections && isSectionGroup && g.section && ctx.projectPath) {
+			const path = ctx.projectPath;
+			const placement = (e: DragEvent): "before" | "after" => {
+				const head = section.querySelector<HTMLElement>(":scope > .tdt-group-head");
+				if (!head || !head.contains(e.target as Node)) return "after";
+				const r = head.getBoundingClientRect();
+				return e.clientY < r.top + r.height / 2 ? "before" : "after";
+			};
+			const clear = () => section.removeClasses(["is-drop-before", "is-drop-after"]);
+			ctx.owner.registerDomEvent(section, "dragover", (e) => {
+				if (!draggedSection || draggedSection.line === g.section!.line) return;
+				e.preventDefault();
+				const w = placement(e);
+				section.toggleClass("is-drop-before", w === "before");
+				section.toggleClass("is-drop-after", w === "after");
+			});
+			ctx.owner.registerDomEvent(section, "dragleave", (e) => {
+				if (!section.contains(e.relatedTarget as Node)) clear();
+			});
+			ctx.owner.registerDomEvent(section, "drop", (e) => {
+				const from = draggedSection;
+				clear();
+				if (!from || from.line === g.section!.line) return;
+				e.preventDefault();
+				void ed.run(() => ed.moveSection(path, from, refOf(g)!, placement(e)));
 			});
 		}
 

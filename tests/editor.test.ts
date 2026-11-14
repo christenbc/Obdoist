@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { TFile } from "obsidian";
-import { parseFileSections, parseFileTasks } from "../src/codec";
+import { parseFileSections, parseFileTasks, siblingSection } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { BlockedError, CycleError, NestError, TaskEditor } from "../src/editor";
+import { BlockedError, CycleError, NestError, TaskEditor, moveSectionLines } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
 
@@ -649,5 +649,64 @@ describe("reordering by drag and drop", () => {
 		expect(TaskEditor.canReorder(two, other)).toBe(false);
 		expect(TaskEditor.canReorder(two, two)).toBe(false);
 		await expect(ctx.ed.reorderTask(two, child, "after")).rejects.toBeInstanceOf(NestError);
+	});
+});
+
+
+describe("reordering sections", () => {
+	const NOTE = "# Tasks\n\n## A\ndesc A\n\n- [ ] a1\n\n## B\n- [ ] b1\n\n### B sub\n- [ ] bs1\n\n## C\n- [ ] c1\n";
+	const order = (text: string) => parseFileSections(text).map((x) => x.name);
+	const move = (text: string, name: string, target: string, where: "before" | "after") => {
+		const lines = text.split("\n");
+		const find = (n: string) => ({ name: n, line: parseFileSections(text).find((x) => x.name === n)!.line });
+		const changed = moveSectionLines(lines, find(name), find(target), where);
+		return { changed, text: lines.join("\n") };
+	};
+
+	it("moves a section down and up, keeping its tasks and spacing", () => {
+		const down = move(NOTE, "A", "B", "after");
+		expect(order(down.text)).toEqual(["B", "B sub", "A", "C"]);
+		expect(down.text).toBe("# Tasks\n\n## B\n- [ ] b1\n\n### B sub\n- [ ] bs1\n\n## A\ndesc A\n\n- [ ] a1\n\n## C\n- [ ] c1\n");
+		const back = move(down.text, "A", "B", "before");
+		expect(back.text).toBe(NOTE);
+	});
+
+	it("carries sub-sections along and keeps the file ending intact", () => {
+		const r = move(NOTE, "B", "C", "after");
+		expect(order(r.text)).toEqual(["A", "C", "B", "B sub"]);
+		expect(r.text.endsWith("- [ ] bs1\n")).toBe(true);
+		expect(r.text).toContain("## C\n- [ ] c1\n\n## B\n");
+		const last = move(NOTE, "C", "A", "before");
+		expect(order(last.text)).toEqual(["C", "A", "B", "B sub"]);
+		expect(last.text.endsWith("- [ ] bs1\n")).toBe(true);
+		expect(last.text).toContain("## C\n- [ ] c1\n\n## A\n");
+	});
+
+	it("does nothing when already in place or dropped inside itself", () => {
+		expect(move(NOTE, "A", "B", "before").changed).toBe(false);
+		expect(move(NOTE, "B", "A", "after").changed).toBe(false);
+		expect(move(NOTE, "B", "B sub", "after").changed).toBe(false);
+		expect(move(NOTE, "A", "A", "after").changed).toBe(false);
+	});
+
+	it("rejects a vanished section", () => {
+		expect(() => moveSectionLines(NOTE.split("\n"), { name: "Gone", line: 0 }, { name: "A", line: 2 }, "after")).toThrow();
+	});
+
+	it("finds same-level neighbours without crossing a parent", () => {
+		const secs = parseFileSections(NOTE);
+		const get = (n: string) => secs.find((x) => x.name === n)!;
+		expect(siblingSection(secs, get("A"), -1)).toBeUndefined();
+		expect(siblingSection(secs, get("A"), 1)?.name).toBe("B");
+		expect(siblingSection(secs, get("B"), 1)?.name).toBe("C");
+		expect(siblingSection(secs, get("B sub"), 1)).toBeUndefined();
+		expect(siblingSection(secs, get("B sub"), -1)).toBeUndefined();
+	});
+
+	it("reorders through the editor and persists to the note", async () => {
+		const ctx = setup({ "projects/s.md": NOTE });
+		await ctx.ed.moveSection("projects/s.md", { name: "C", line: 14 }, { name: "A", line: 2 }, "before");
+		expect(order(ctx.vault.files.get("projects/s.md")!)).toEqual(["C", "A", "B", "B sub"]);
+		await expect(ctx.ed.moveSection("projects/s.md", { name: "Gone", line: 1 }, { name: "A", line: 2 }, "before")).rejects.toThrow();
 	});
 });

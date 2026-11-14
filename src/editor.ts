@@ -53,6 +53,50 @@ export function sectionInsertionIndex(lines: string[], ref: SectionRef | null): 
 	while (at > start && lines[at - 1].trim() === "") at--;
 	return at;
 }
+/**
+ * Move a whole section (its heading, description, tasks and deeper subsections)
+ * before or after another section of the same note. Returns false when nothing
+ * changes (same place, or the target lies inside the section itself).
+ */
+export function moveSectionLines(lines: string[], ref: SectionRef, target: SectionRef, where: "before" | "after"): boolean {
+	const heads = scanHeadings(lines);
+	const h = findSectionHeading(lines, ref);
+	const t = findSectionHeading(lines, target);
+	if (h < 0 || t < 0) throw new StaleError();
+	if (h === t) return false;
+	const endOf = (line: number): number => {
+		const level = heads.find((x) => x.line === line)!.level;
+		return heads.find((x) => x.line > line && x.level <= level)?.line ?? lines.length;
+	};
+	const hEnd = endOf(h);
+	if (t > h && t < hEnd) return false; // target is inside the section being moved
+	const tEnd = endOf(t);
+	const at = where === "before" ? t : tEnd;
+	if (at === h || at === hEnd) return false; // already there
+
+	// work without the file's trailing blank lines so the last section carries none of its own
+	let trailing = 0;
+	while (lines.length > 0 && lines[lines.length - 1].trim() === "") {
+		lines.pop();
+		trailing++;
+	}
+	const block = lines.slice(h, hEnd);
+	let blanks = 0;
+	while (block.length > 0 && block[block.length - 1].trim() === "") {
+		block.pop();
+		blanks++;
+	}
+	const rest = [...lines.slice(0, h), ...lines.slice(hEnd)];
+	const dest = Math.min(at > h ? at - (hEnd - h) : at, rest.length);
+	const ins = [...block, ...Array<string>(Math.max(blanks, 1)).fill("")];
+	if (dest > 0 && rest[dest - 1].trim() !== "") ins.unshift("");
+	rest.splice(dest, 0, ...ins);
+	while (rest.length > 0 && rest[rest.length - 1].trim() === "") rest.pop();
+	for (let i = 0; i < trailing; i++) rest.push("");
+	lines.splice(0, lines.length, ...rest);
+	return true;
+}
+
 export class CycleError extends Error {}
 export class BlockedError extends Error {}
 export class NestError extends Error {}
@@ -684,6 +728,27 @@ export class TaskEditor {
 				lines.splice(insertAt, 1); // avoid a doubled blank gap
 			}
 		});
+	}
+
+	/** Reorder sections: put `ref` (with everything under it) before/after `target`, in the same note. */
+	async moveSection(path: string, ref: SectionRef, target: SectionRef, where: "before" | "after"): Promise<void> {
+		let stale = false;
+		await this.app.vault.process(this.file(path), (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const lines = data.split(/\r?\n/);
+			try {
+				if (!moveSectionLines(lines, ref, target, where)) return data;
+			} catch (e) {
+				if (!(e instanceof StaleError)) throw e;
+				stale = true;
+				return data;
+			}
+			return lines.join(eol);
+		});
+		if (stale) {
+			void this.index.reindexPath(path);
+			throw new StaleError();
+		}
 	}
 
 	/** Removes only the heading line; its tasks stay in the note (they join the previous section). */
