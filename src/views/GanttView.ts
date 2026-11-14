@@ -16,6 +16,7 @@ import {
 } from "../gantt";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
+import { plainTitle } from "../parentmatch";
 import { navKey, type GanttZoom, type Task } from "../model";
 import { datePatch } from "../taskdates";
 import { blockerNames, toggleTask, type UICtx } from "./TaskRow";
@@ -289,7 +290,7 @@ function renderBar(lane: HTMLElement, task: Task, span: NonNullable<ReturnType<t
 	});
 	bar.style.left = `${left}px`;
 	bar.style.width = `${width}px`;
-	bar.createSpan({ cls: "tdt-gantt-bar-title", text: task.title });
+	bar.createSpan({ cls: "tdt-gantt-bar-title", text: plainTitle(task.title) });
 
 	if (span.date && days > 1 && span.date >= g.sd) {
 		const dm = bar.createSpan({ cls: "tdt-gantt-date", attr: { "aria-hidden": "true" } });

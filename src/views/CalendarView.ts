@@ -4,6 +4,7 @@ import { taskDate } from "../filters";
 import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
+import { plainTitle } from "../parentmatch";
 import type { CalRange, Task } from "../model";
 import { renderRow, toggleTask, type UICtx } from "./TaskRow";
 
@@ -174,7 +175,7 @@ function renderMonth(
 				const late = date < ctx.todayS;
 				const c = chips.createDiv({
 					cls: `tdt-cal-chip p${task.priority} is-deadline${late ? " is-overdue" : ""}`,
-					attr: { "aria-label": `${t("task.deadline")}: ${task.title}` },
+					attr: { "aria-label": `${t("task.deadline")}: ${plainTitle(task.title)}` },
 				});
 				setIcon(c.createSpan({ cls: "tdt-ico" }), "target");
 				const label = c.createSpan({ cls: "tdt-cal-chip-text" });
@@ -341,7 +342,7 @@ function renderTimeGrid(
 			const late = date < ctx.todayS;
 			const chip = parent.createDiv({
 				cls: `tdt-tg-adchip p${task.priority} is-deadline${late ? " is-overdue" : ""}`,
-				attr: { "aria-label": `${t("task.deadline")}: ${task.title}` },
+				attr: { "aria-label": `${t("task.deadline")}: ${plainTitle(task.title)}` },
 			});
 			setIcon(chip.createSpan({ cls: "tdt-ico" }), "target");
 			paintTitle(chip.createSpan({ cls: "tdt-tg-title" }), task, ctx);

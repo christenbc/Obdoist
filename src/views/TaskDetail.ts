@@ -5,6 +5,7 @@ import { wouldCycle } from "../deps";
 import type { DetailEdits } from "../editor";
 import { locale, t } from "../i18n";
 import { renderInline, titleNoteLink } from "../inline";
+import { plainTitle } from "../parentmatch";
 import type ObdoistPlugin from "../main";
 import { memberKey } from "../members";
 import type { ChildLine, Priority, Task } from "../model";
@@ -25,7 +26,7 @@ class TaskPicker extends FuzzySuggestModal<Task> {
 		return this.items;
 	}
 	getItemText(x: Task): string {
-		return `${x.title}${x.project ? `  ·  ${x.project}` : ""}`;
+		return `${plainTitle(x.title)}${x.project ? `  ·  ${x.project}` : ""}`;
 	}
 	onChooseItem(x: Task): void {
 		this.onPick(x);

@@ -22,6 +22,7 @@ import { submenu, type UICtx } from "./TaskRow";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
 import { PROJECT_COLORS } from "../codec";
+import { activeViewFilters, clearAll, type ActiveViewFilter } from "../viewfilters";
 
 export const VIEW_TYPE = "obdoist-view";
 
@@ -919,6 +920,43 @@ export class TasksView extends ItemView {
 		});
 	}
 
+	/** What a Layout filter says, in words (a member key becomes the member's name). */
+	private filterText(f: ActiveViewFilter, view: ViewState): string {
+		switch (f.key) {
+			case "priority":
+				return t(`p${view.priority}`);
+			case "label":
+				return `#${view.label}`;
+			case "hideBlocked":
+				return t("layout.hideBlocked");
+			case "assignee":
+				if (view.assignee === "me") return t("assignee.me");
+				if (view.assignee === "me+none") return t("assignee.meAndNone");
+				if (view.assignee === "none") return t("assignee.none");
+				return this.plugin.index.members.find((m) => m.key === view.assignee)?.name ?? view.assignee;
+		}
+	}
+
+	/** A strip above the tasks naming the Layout filters that are hiding some of them, each with a way to drop it. */
+	private renderFilterNotice(el: HTMLElement, view: ViewState): void {
+		const active = activeViewFilters(view);
+		if (!active.length) return;
+		const bar = el.createDiv({ cls: "tdt-filter-notice" });
+		setIcon(bar.createSpan({ cls: "tdt-ico" }), "filter");
+		bar.createSpan({ cls: "tdt-filter-notice-text", text: t("filter.active") });
+		for (const f of active) {
+			const chip = bar.createSpan({ cls: "tdt-filter-chip" });
+			chip.createSpan({ text: this.filterText(f, view) });
+			const x = chip.createEl("button", { cls: "clickable-icon tdt-filter-chip-x", attr: { "aria-label": t("filter.clear"), type: "button" } });
+			setIcon(x, "x");
+			this.registerDomEvent(x, "click", () => this.setViewState({ ...view, ...f.clear }));
+		}
+		if (active.length > 1) {
+			const all = bar.createEl("button", { cls: "tdt-link-btn", text: t("filter.clearAll"), type: "button" });
+			this.registerDomEvent(all, "click", () => this.setViewState({ ...view, ...clearAll(active) }));
+		}
+	}
+
 	private renderArchivedBanner(el: HTMLElement, name: string): void {
 		const bar = el.createDiv({ cls: "tdt-archived-banner" });
 		setIcon(bar.createSpan({ cls: "tdt-ico" }), "archive");
@@ -945,6 +983,7 @@ export class TasksView extends ItemView {
 			: selectTasks(nav, pool, todayS, this.plugin.settings, view, wide);
 		const ctx = this.makeCtx(view, new Set(tasks));
 		if (nav.type === "project" && this.plugin.index.archived.has(nav.name)) this.renderArchivedBanner(el, nav.name);
+		if (nav.type !== "completed") this.renderFilterNotice(el, view);
 
 		const open =
 			nav.type === "completed"

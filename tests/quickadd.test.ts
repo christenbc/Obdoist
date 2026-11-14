@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Member } from "../src/members";
-import type { ParentCandidate } from "../src/parentmatch";
+import { plainTitle, type ParentCandidate } from "../src/parentmatch";
 import { parseQuick } from "../src/quickadd";
 import { applyParent, applyProject, currentParentToken, currentProjectToken, setParentInTitle } from "../src/projecttoken";
 
@@ -96,5 +96,14 @@ describe("@project and /task tokens", () => {
 		expect(setParentInTitle("Call Ana tomorrow", "Homepage wireframes")).toBe('Call Ana tomorrow /"Homepage wireframes"');
 		expect(setParentInTitle('Call Ana /"Homepage wireframes"', null)).toBe("Call Ana");
 		expect(setParentInTitle('Call Ana /"Homepage wireframes" p1', "Call Ana")).toBe('Call Ana p1 /"Call Ana"');
+	});
+});
+
+describe("plainTitle", () => {
+	it("shows a wikilink task by its note name, alias or last path segment", () => {
+		expect(plainTitle("[[Document a real menu, without a translator]]")).toBe("Document a real menu, without a translator");
+		expect(plainTitle("[[Notes/Brand brief|the brief]] review")).toBe("the brief review");
+		expect(plainTitle("[[Folder/Brand brief.md#Goals]]")).toBe("Brand brief");
+		expect(plainTitle("plain title")).toBe("plain title");
 	});
 });

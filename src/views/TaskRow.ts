@@ -4,6 +4,7 @@ import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { renderInline } from "../inline";
+import { plainTitle } from "../parentmatch";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
 import { avatarCircle, renderAvatar } from "./Avatar";
 import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
@@ -76,7 +77,7 @@ export function dateLabel(date: string, todayS: string): string {
 export const blockerNames = (task: Task): string =>
 	task.blockers
 		.filter((b) => !b.done)
-		.map((b) => b.title)
+		.map((b) => plainTitle(b.title))
 		.join(", ");
 
 export async function toggleTask(ctx: UICtx, task: Task): Promise<void> {
@@ -222,9 +223,9 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	// a sub-task shown on its own (search, Today, filters…) says whose it is
 	if (task.parent && !opts.depth) {
 		const parent = task.parent;
-		const chip = meta.createEl("button", { cls: "tdt-chip tdt-parentchip", attr: { type: "button", "aria-label": `${t("task.subtaskOf")}: ${parent.title}` } });
+		const chip = meta.createEl("button", { cls: "tdt-chip tdt-parentchip", attr: { type: "button", "aria-label": `${t("task.subtaskOf")}: ${plainTitle(parent.title)}` } });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "corner-up-left");
-		chip.createSpan({ cls: "tdt-parentchip-text", text: parent.title });
+		chip.createSpan({ cls: "tdt-parentchip-text", text: plainTitle(parent.title) });
 		ctx.owner.registerDomEvent(chip, "click", (e) => {
 			e.stopPropagation();
 			ctx.openDetail(parent);
