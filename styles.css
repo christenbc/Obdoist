@@ -939,16 +939,16 @@ body.is-mobile .tdt-modal {
 .tdt-hero { display: flex; align-items: center; gap: 20px; }
 .tdt-stack-wrap { flex: 1; min-width: 0; }
 .tdt-stack { display: flex; height: 16px; gap: 3px; }
-button.tdt-seg, .tdt-seg {
+button.tdt-stack-seg, .tdt-stack-seg {
 	flex: var(--n) 1 0; min-width: 8px; height: 100%; padding: 0; border: 0; border-radius: 99px;
 	background: var(--text-faint); box-shadow: none; cursor: default;
 }
-button.tdt-seg { cursor: pointer; }
-.tdt-seg.is-due { background: var(--tdt-red); }
-.tdt-seg.is-now { background: var(--tdt-accent); }
-.tdt-seg.is-soon { background: color-mix(in srgb, var(--tdt-accent) 55%, transparent); }
-.tdt-seg.is-later { background: color-mix(in srgb, var(--tdt-accent) 28%, var(--background-modifier-border)); }
-.tdt-seg.is-none { background: var(--text-faint); }
+button.tdt-stack-seg { cursor: pointer; }
+.tdt-stack-seg.is-due { background: var(--tdt-red); }
+.tdt-stack-seg.is-now { background: var(--tdt-accent); }
+.tdt-stack-seg.is-soon { background: color-mix(in srgb, var(--tdt-accent) 55%, transparent); }
+.tdt-stack-seg.is-later { background: color-mix(in srgb, var(--tdt-accent) 28%, var(--background-modifier-border)); }
+.tdt-stack-seg.is-none { background: var(--text-faint); }
 .tdt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
 .tdt-legend-i { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .tdt-swatch { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-faint); }
@@ -1063,7 +1063,7 @@ button.tdt-dash-issue, .tdt-dash-issue {
 }
 button.tdt-dash-issue { cursor: pointer; }
 
-button.tdt-seg:focus-visible,
+button.tdt-stack-seg:focus-visible,
 button.tdt-ring:focus-visible,
 button.tdt-hbar:focus-visible,
 button.tdt-dash-alert:focus-visible,

@@ -51,7 +51,7 @@ function renderOpenWork(root: HTMLElement, now: NowStats, open: number, go: (nav
 		const wrap = hero.createDiv({ cls: "tdt-stack-wrap" });
 		const bar = wrap.createDiv({ cls: "tdt-stack", attr: { role: "img", "aria-label": t("dash.openWork") } });
 		for (const part of parts) {
-			const seg = part.nav ? bar.createEl("button", { cls: `tdt-seg ${part.cls}`, type: "button" }) : bar.createDiv({ cls: `tdt-seg ${part.cls}` });
+			const seg = part.nav ? bar.createEl("button", { cls: `tdt-stack-seg ${part.cls}`, type: "button" }) : bar.createDiv({ cls: `tdt-stack-seg ${part.cls}` });
 			seg.style.setProperty("--n", String(part.n));
 			seg.setAttr("title", `${part.title} · ${part.n}`);
 			if (part.nav) seg.addEventListener("click", () => go(part.nav!));
