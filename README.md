@@ -73,6 +73,10 @@ In **Settings → Me** type your name: if no member has it, Obdoist creates your
 
 A project is a note in the projects folder (create one with the **+** next to **My Projects**, or just add a note there). Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.
 
+## Reordering the sidebar
+
+Projects and the filters pinned to the sidebar start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered; anything you have not moved yet follows alphabetically.
+
 ## Sub-projects
 
 A project can sit inside another one. Open a project's **⋯** menu in the sidebar and choose **New sub-project…**, or **Move to…** to put an existing project under another one (or back to **Top level**). The hierarchy lives in the project's note, as a link in its frontmatter:

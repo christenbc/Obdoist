@@ -1,3 +1,5 @@
+import { sortByOrder } from "./order";
+
 /**
  * Project hierarchy. A project's parent is read from its note (`parent:` in the
  * frontmatter); everything here is pure so it can be tested without Obsidian.
@@ -14,13 +16,11 @@ export interface ProjectNode {
 	children: ProjectNode[];
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b);
-
-/** Direct children of every project. Unknown parents and self-parents are ignored (the project is then top level). */
-export function childrenMap(names: string[], parentOf: ParentOf): Map<string, string[]> {
+/** Direct children of every project, in the saved order (then alphabetical). Unknown parents and self-parents are ignored (the project is then top level). */
+export function childrenMap(names: string[], parentOf: ParentOf, order: string[] = []): Map<string, string[]> {
 	const known = new Set(names);
 	const kids = new Map<string, string[]>();
-	for (const n of [...names].sort(byName)) {
+	for (const n of sortByOrder(names, order, (x) => x)) {
 		const p = parentOf(n);
 		if (!p || p === n || !known.has(p)) continue;
 		const list = kids.get(p);
@@ -31,12 +31,12 @@ export function childrenMap(names: string[], parentOf: ParentOf): Map<string, st
 }
 
 /**
- * The project forest, alphabetical at every level. A project whose parent
+ * The project forest, in the saved order (then alphabetical) at every level. A project whose parent
  * does not exist is a root; projects caught in a cycle (A under B under A)
  * become roots too, so every project appears exactly once.
  */
-export function buildProjectTree(names: string[], parentOf: ParentOf): ProjectNode[] {
-	const kids = childrenMap(names, parentOf);
+export function buildProjectTree(names: string[], parentOf: ParentOf, order: string[] = []): ProjectNode[] {
+	const kids = childrenMap(names, parentOf, order);
 	const known = new Set(names);
 	const visited = new Set<string>();
 	const walk = (name: string, depth: number): ProjectNode => {
@@ -45,7 +45,7 @@ export function buildProjectTree(names: string[], parentOf: ParentOf): ProjectNo
 		for (const c of kids.get(name) ?? []) if (!visited.has(c)) children.push(walk(c, depth + 1));
 		return { name, depth, children };
 	};
-	const sorted = [...names].sort(byName);
+	const sorted = sortByOrder(names, order, (x) => x);
 	const roots: ProjectNode[] = [];
 	for (const n of sorted) {
 		const p = parentOf(n);

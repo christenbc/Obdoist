@@ -249,7 +249,7 @@ export class TaskIndex extends Events {
 
 	/** Active projects as a tree (alphabetical, children under their parent). */
 	projectTree(): ProjectNode[] {
-		return buildProjectTree(this.projectNames(), this.parentOf);
+		return buildProjectTree(this.projectNames(), this.parentOf, this.getSettings().projectOrder ?? []);
 	}
 
 	/** Direct sub-projects of `name`, archived ones included. */

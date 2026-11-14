@@ -138,6 +138,9 @@ button.tdt-nav-chev:hover { color: var(--text-normal); background: var(--tdt-sid
 button.tdt-crumb { height: auto; padding: 0; background: transparent; box-shadow: none; border: 0; color: var(--text-muted); font-size: inherit; cursor: pointer; }
 button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }
 .tdt-nav-item:hover { background: var(--tdt-sidebar-hover); }
+.tdt-nav-item.is-dragging { opacity: 0.45; }
+.tdt-nav-item.is-drop-before { box-shadow: inset 0 2px 0 var(--tdt-accent); }
+.tdt-nav-item.is-drop-after { box-shadow: inset 0 -2px 0 var(--tdt-accent); }
 .tdt-nav-item.is-active { background: var(--tdt-sidebar-active); font-weight: 600; }
 .tdt-nav-ico { display: inline-flex; color: var(--text-muted); }
 .tdt-nav-item.is-active .tdt-nav-ico { color: var(--tdt-accent); }

@@ -20,8 +20,12 @@ import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
 import { submenu, type UICtx } from "./TaskRow";
 import type { ProjectNode } from "../projects";
+import { moveInOrder, neighbour, sortByOrder } from "../order";
 
 export const VIEW_TYPE = "obdoist-view";
+
+/** The sidebar row being dragged to a new place (dataTransfer data is unreadable during dragover). */
+let draggedNav: { group: string; key: string } | null = null;
 
 const COMPACT_W = 640;
 const NARROW_W = 900;
@@ -251,6 +255,8 @@ export class TasksView extends ItemView {
 		onMenu?: (at: MouseEvent | { x: number; y: number }) => void,
 		/** project rows: nesting level, and the fold chevron ("spacer" keeps rows without children aligned) */
 		tree?: { depth: number; toggle?: { open: boolean; onToggle(open: boolean): void } | "spacer" },
+		/** rows that can be dragged (mouse) to another place among their siblings: same `group` */
+		reorder?: { group: string; key: string; onDrop(from: string, where: "before" | "after"): void },
 	): void {
 		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
 		const active = navKey(nav) === navKey(this.nav);
@@ -271,6 +277,44 @@ export class TasksView extends ItemView {
 					tg.onToggle(open);
 				});
 			}
+		}
+		if (reorder) {
+			const r = reorder;
+			const clear = () => item.removeClasses(["is-drop-before", "is-drop-after"]);
+			// fingers use the row menu (a long press opens it); only a mouse drags
+			this.registerDomEvent(item, "pointerdown", (e) => {
+				item.draggable = e.pointerType !== "touch";
+			});
+			this.registerDomEvent(item, "dragstart", (e) => {
+				draggedNav = { group: r.group, key: r.key };
+				e.dataTransfer?.setData("text/tdt-nav", r.key);
+				if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+				item.addClass("is-dragging");
+			});
+			this.registerDomEvent(item, "dragend", () => {
+				draggedNav = null;
+				item.removeClass("is-dragging");
+				this.sidebarEl.querySelectorAll(".is-drop-before, .is-drop-after").forEach((el) => el.removeClasses(["is-drop-before", "is-drop-after"]));
+			});
+			this.registerDomEvent(item, "dragover", (e) => {
+				if (!draggedNav || draggedNav.group !== r.group || draggedNav.key === r.key) return;
+				e.preventDefault();
+				const rect = item.getBoundingClientRect();
+				const before = e.clientY < rect.top + rect.height / 2;
+				item.toggleClass("is-drop-before", before);
+				item.toggleClass("is-drop-after", !before);
+			});
+			this.registerDomEvent(item, "dragleave", (e) => {
+				if (!item.contains(e.relatedTarget as Node)) clear();
+			});
+			this.registerDomEvent(item, "drop", (e) => {
+				const from = draggedNav;
+				const rect = item.getBoundingClientRect();
+				clear();
+				if (!from || from.group !== r.group || from.key === r.key) return;
+				e.preventDefault();
+				r.onDrop(from.key, e.clientY < rect.top + rect.height / 2 ? "before" : "after");
+			});
 		}
 		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), icon);
 		item.createSpan({ cls: "tdt-nav-label", text: label });
@@ -335,7 +379,7 @@ export class TasksView extends ItemView {
 	}
 
 	private sortedFilters(): CustomFilter[] {
-		return [...this.plugin.settings.filters].sort((a, b) => a.name.localeCompare(b.name));
+		return sortByOrder(this.plugin.settings.filters, this.plugin.settings.filterOrder, (f) => f.id, (f) => f.name);
 	}
 
 	private customCount(f: CustomFilter): number {
@@ -394,8 +438,25 @@ export class TasksView extends ItemView {
 				flist.toggleClass("is-collapsed", !this.filtersOpen);
 				setIcon(fchev, this.filtersOpen ? "chevron-down" : "chevron-right");
 			});
+			const ids = pinned.map((f) => f.id);
 			for (const f of pinned) {
-				this.navItem(flist, "filter", f.name, { type: "custom", id: f.id }, this.customCount(f), `tdt-fcolor-${f.color || "accent"}`);
+				this.navItem(
+					flist,
+					"filter",
+					f.name,
+					{ type: "custom", id: f.id },
+					this.customCount(f),
+					`tdt-fcolor-${f.color || "accent"}`,
+					(at) => {
+						const menu = new Menu();
+						menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, f).open()));
+						this.addMoveItems(menu, "filter", ids, f.id);
+						if (at instanceof MouseEvent) menu.showAtMouseEvent(at);
+						else menu.showAtPosition(at);
+					},
+					undefined,
+					{ group: "filters", key: f.id, onDrop: (from, where) => void this.reorderNav("filter", ids, from, f.id, where) },
+				);
 			}
 		}
 
@@ -449,7 +510,8 @@ export class TasksView extends ItemView {
 				for (const c of node.children) for (const n of namesUnder(c)) out.add(n);
 				return out;
 			};
-			const renderNodes = (nodes: ProjectNode[], into: HTMLElement) => {
+			const renderNodes = (nodes: ProjectNode[], into: HTMLElement, group: string) => {
+				const siblings = nodes.map((n) => n.name);
 				for (const node of nodes) {
 					const name = node.name;
 					const scope = namesUnder(node);
@@ -461,7 +523,7 @@ export class TasksView extends ItemView {
 						{ type: "project", name },
 						countOpen(idx.all, (x) => !!x.project && scope.has(x.project) && !x.parent),
 						"",
-						this.projectFile(name) ? (at) => this.projectMenu(name, at) : undefined,
+						this.projectFile(name) ? (at) => this.projectMenu(name, at, siblings) : undefined,
 						{
 							depth: node.depth,
 							toggle: hasKids
@@ -470,16 +532,17 @@ export class TasksView extends ItemView {
 									? "spacer"
 									: undefined,
 						},
+						{ group, key: name, onDrop: (from, where) => void this.reorderNav("project", siblings, from, name, where) },
 					);
 					let kids: HTMLElement | undefined;
 					if (hasKids) {
 						kids = into.createDiv({ cls: "tdt-nav-children" });
 						kids.toggleClass("is-collapsed", !this.openProjects.has(name));
-						renderNodes(node.children, kids);
+						renderNodes(node.children, kids, `projects:${name}`);
 					}
 				}
 			};
-			renderNodes(tree, list);
+			renderNodes(tree, list, "projects:");
 		}
 	}
 
@@ -719,7 +782,7 @@ export class TasksView extends ItemView {
 	}
 
 	/** Actions of a project in the sidebar: add a sub-project, move it, archive or delete it. */
-	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }): void {
+	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }, siblings: string[]): void {
 		const menu = new Menu();
 		menu.addItem((i) =>
 			i
@@ -762,6 +825,7 @@ export class TasksView extends ItemView {
 					);
 				}
 			});
+		this.addMoveItems(menu, "project", siblings, name);
 		menu.addSeparator();
 		menu.addItem((i) =>
 			i
@@ -782,6 +846,25 @@ export class TasksView extends ItemView {
 		);
 		if (at instanceof MouseEvent) menu.showAtMouseEvent(at);
 		else menu.showAtPosition(at);
+	}
+
+	/** "Move up" / "Move down" among `siblings` (shown only when there is somewhere to go). */
+	private addMoveItems(menu: Menu, kind: "project" | "filter", siblings: string[], key: string): void {
+		const up = neighbour(siblings, key, -1);
+		const down = neighbour(siblings, key, 1);
+		if (up) menu.addItem((i) => i.setTitle(t("reorder.up")).setIcon("arrow-up").onClick(() => void this.reorderNav(kind, siblings, key, up, "before")));
+		if (down) menu.addItem((i) => i.setTitle(t("reorder.down")).setIcon("arrow-down").onClick(() => void this.reorderNav(kind, siblings, key, down, "after")));
+	}
+
+	/** Put a sidebar project or saved filter before/after a sibling and remember it. */
+	private async reorderNav(kind: "project" | "filter", siblings: string[], moved: string, target: string, where: "before" | "after"): Promise<void> {
+		const s = this.plugin.settings;
+		const field = kind === "project" ? "projectOrder" : "filterOrder";
+		const next = moveInOrder(siblings, s[field], moved, target, where);
+		if (next === s[field]) return;
+		s[field] = next;
+		await this.plugin.saveSettings();
+		this.render();
 	}
 
 	/** Ask for a name and create a project under `parent`, then open it. */
@@ -975,6 +1058,7 @@ export class TasksView extends ItemView {
 				e.stopPropagation();
 				const menu = new Menu();
 				menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, cf).open()));
+				this.addMoveItems(menu, "filter", custom.map((x) => x.id), cf.id);
 				menu.addItem((i) =>
 					i
 						.setTitle(t("filter.duplicate"))

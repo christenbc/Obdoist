@@ -33,6 +33,9 @@ export interface Settings {
 	checkboxShape: CheckboxShape;
 	views: Record<string, ViewState>;
 	filters: CustomFilter[];
+	/** manual order of the sidebar's projects (names) and saved filters (ids); the rest follow alphabetically */
+	projectOrder: string[];
+	filterOrder: string[];
 }
 
 export type CheckboxShape = "circle" | "rounded";
@@ -74,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	checkboxShape: "circle",
 	views: {},
 	filters: [],
+	projectOrder: [],
+	filterOrder: [],
 };
 
 export const DEFAULT_VIEW: ViewState = {
