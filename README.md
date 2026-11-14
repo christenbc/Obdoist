@@ -77,6 +77,10 @@ A project is a note in the projects folder (create one with the **+** next to **
 
 Projects and the filters pinned to the sidebar start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered; anything you have not moved yet follows alphabetically.
 
+## Project colours
+
+Open a project's **⋯** menu in the sidebar and choose **Color** to tint its `#` with the accent, red, orange, blue or gray, the same palette as saved filters. The colour is stored in the project's note (`color: p1`, using `accent`, `p1`, `p2`, `p3` or `gray`), so it travels with your vault. Choose **Default** to remove it.
+
 ## Sub-projects
 
 A project can sit inside another one. Open a project's **⋯** menu in the sidebar and choose **New sub-project…**, or **Move to…** to put an existing project under another one (or back to **Top level**). The hierarchy lives in the project's note, as a link in its frontmatter:

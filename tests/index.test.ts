@@ -123,6 +123,30 @@ describe("sub-projects in the index", () => {
 	});
 });
 
+describe("project colours in the index", () => {
+	it("reads the colour of each project note", () => {
+		const idx = makeIndex({
+			"projects/Red.md": "---\ncolor: p1\n---\n# Tasks\n- [ ] a",
+			"projects/Plain.md": "# Tasks\n- [ ] b",
+			"projects/Odd.md": "---\ncolor: #123456\n---\n# Tasks\n",
+		});
+		expect(idx.projectColor("Red")).toBe("p1");
+		expect(idx.projectColor("Plain")).toBeUndefined();
+		expect(idx.projectColor("Odd")).toBeUndefined();
+	});
+	it("follows a change of colour and clears it when the property goes", () => {
+		const idx = makeIndex({ "projects/A.md": "---\ncolor: p2\n---\n# Tasks\n" });
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const priv = idx as any;
+		priv.setFile("projects/A.md", "---\ncolor: gray\n---\n# Tasks\n");
+		priv.relink();
+		expect(idx.projectColor("A")).toBe("gray");
+		priv.setFile("projects/A.md", "# Tasks\n");
+		priv.relink();
+		expect(idx.projectColor("A")).toBeUndefined();
+	});
+});
+
 describe("members in the index", () => {
 	it("lists the notes of the members folder with their frontmatter", () => {
 		const settings = { ...DEFAULT_SETTINGS, membersFolder: "Obdoist/members" };

@@ -341,6 +341,23 @@ export function parseFrontmatterStatus(content: string): string | undefined {
 	return undefined;
 }
 
+/** Colours a project's `#` can take in the sidebar: the same palette as saved filters. */
+export const PROJECT_COLORS = ["accent", "p1", "p2", "p3", "gray"] as const;
+export type ProjectColor = (typeof PROJECT_COLORS)[number];
+
+/** `color:` of a project note when it is one of the palette names (accent, p1, p2, p3, gray). */
+export function parseFrontmatterColor(content: string): ProjectColor | undefined {
+	const lines = content.split(/\r?\n/);
+	const end = frontmatterEnd(lines);
+	for (let i = 1; i < end - 1; i++) {
+		const m = /^color:\s*["']?([^"'#\s]+)["']?\s*(?:#.*)?$/i.exec(lines[i]);
+		if (!m) continue;
+		const c = m[1].toLowerCase();
+		return (PROJECT_COLORS as readonly string[]).includes(c) ? (c as ProjectColor) : undefined;
+	}
+	return undefined;
+}
+
 /**
  * `parent:` of a project note: the name of the project it sits under. Accepts
  * `[[Name]]` (quoted or not, with alias/heading/folder), or a plain name.

@@ -788,6 +788,15 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .theme-dark .tdt-menu-p1 .menu-item-icon { color: #ff7066; }
 .theme-dark .tdt-menu-p2 .menu-item-icon { color: #ff9a14; }
 .theme-dark .tdt-menu-p3 .menu-item-icon { color: #5297ff; }
+/* project colour menu: the # in each colour */
+.tdt-menu-fcolor-accent .menu-item-icon { color: var(--interactive-accent); }
+.tdt-menu-fcolor-p1 .menu-item-icon { color: #d1453b; }
+.tdt-menu-fcolor-p2 .menu-item-icon { color: #eb8909; }
+.tdt-menu-fcolor-p3 .menu-item-icon { color: #246fe0; }
+.tdt-menu-fcolor-gray .menu-item-icon { color: var(--text-faint); }
+.theme-dark .tdt-menu-fcolor-p1 .menu-item-icon { color: #ff7066; }
+.theme-dark .tdt-menu-fcolor-p2 .menu-item-icon { color: #ff9a14; }
+.theme-dark .tdt-menu-fcolor-p3 .menu-item-icon { color: #5297ff; }
 
 /* the task dialog only writes on Save: pending items are marked */
 .tdt-comment.is-pending, .tdt-sub.is-pending { background: color-mix(in srgb, var(--tdt-accent) 7%, transparent); border-radius: 6px; }

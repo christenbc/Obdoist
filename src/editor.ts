@@ -1,5 +1,5 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch } from "./codec";
+import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
@@ -662,6 +662,18 @@ export class TaskEditor {
 		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
 			if (parent) fm.parent = `[[${parent}]]`;
 			else delete fm.parent;
+		});
+		await this.index.reindexPath(path);
+	}
+
+	/** Colour a project's `#` in the sidebar (`color:` in its note); null removes the property. */
+	async setProjectColor(name: string, color: ProjectColor | null): Promise<void> {
+		const path = this.targetPath(name);
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) throw new StaleError();
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			if (color) fm.color = color;
+			else delete fm.color;
 		});
 		await this.index.reindexPath(path);
 	}

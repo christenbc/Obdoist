@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { TFile } from "obsidian";
-import { parseFileSections, parseFileTasks, parseFrontmatterParent, siblingSection } from "../src/codec";
+import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, siblingSection } from "../src/codec";
 import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
 import { BlockedError, CycleError, NestError, ProjectCycleError, TaskEditor, moveSectionLines } from "../src/editor";
@@ -75,13 +75,15 @@ function setup(files: Record<string, string>) {
 				const fm: Record<string, unknown> = {};
 				const cur = parseFrontmatterParent(text);
 				if (cur) fm.parent = `[[${cur}]]`;
+				const col = parseFrontmatterColor(text);
+				if (col) fm.color = col;
 				fn(fm);
 				const lines = text.split("\n");
 				const hasFm = lines[0] === "---";
 				const end = hasFm ? lines.indexOf("---", 1) : -1;
 				const body = hasFm ? lines.slice(end + 1) : lines;
-				const other = hasFm ? lines.slice(1, end).filter((l) => !/^parent:/i.test(l)) : [];
-				const head = [...other, ...(fm.parent ? [`parent: "${fm.parent}"`] : [])];
+				const other = hasFm ? lines.slice(1, end).filter((l) => !/^(parent|color):/i.test(l)) : [];
+				const head = [...other, ...(fm.parent ? [`parent: "${fm.parent}"`] : []), ...(fm.color ? [`color: ${fm.color}`] : [])];
 				vault.files.set(f.path, (head.length ? ["---", ...head, "---"] : []).concat(body).join("\n"));
 			},
 			trashFile: async (f: TFile) => {
@@ -777,5 +779,26 @@ describe("sub-projects", () => {
 		expect(await ctx.ed.deleteProject("A")).toBe(true);
 		expect(parseFrontmatterParent(ctx.vault.files.get("projects/C.md")!)).toBeUndefined();
 		expect(ctx.vault.files.get("projects/C.md")).toBe("# Tasks\n- [ ] t\n");
+	});
+});
+
+
+describe("project colours", () => {
+	it("sets, changes and clears the colour of a project, keeping its parent and tasks", async () => {
+		const ctx = setup({ "projects/A.md": '---\nparent: "[[B]]"\n---\n# Tasks\n- [ ] t\n', "projects/B.md": "# Tasks\n" });
+		await ctx.ed.setProjectColor("A", "p2");
+		expect(parseFrontmatterColor(ctx.vault.files.get("projects/A.md")!)).toBe("p2");
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/A.md")!)).toBe("B");
+		await ctx.ed.setProjectColor("A", "gray");
+		expect(parseFrontmatterColor(ctx.vault.files.get("projects/A.md")!)).toBe("gray");
+		await ctx.ed.setProjectColor("A", null);
+		expect(parseFrontmatterColor(ctx.vault.files.get("projects/A.md")!)).toBeUndefined();
+		expect(ctx.vault.files.get("projects/A.md")).toContain("- [ ] t");
+	});
+	it("creates the frontmatter when the note has none, and rejects a missing project", async () => {
+		const ctx = setup({ "projects/A.md": "# Tasks\n- [ ] t\n" });
+		await ctx.ed.setProjectColor("A", "p1");
+		expect(ctx.vault.files.get("projects/A.md")).toBe("---\ncolor: p1\n---\n# Tasks\n- [ ] t\n");
+		await expect(ctx.ed.setProjectColor("Nadie", "p1")).rejects.toThrow();
 	});
 });

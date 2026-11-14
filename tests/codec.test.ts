@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChild, isArchivedStatus, parseFileTasks, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
+import { classifyChild, isArchivedStatus, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
 import { parseNatural } from "../src/dates";
 import { nextOccurrence, parseRecurrence } from "../src/recurrence";
 
@@ -279,5 +279,21 @@ describe("parseFrontmatterParent", () => {
 		expect(parseFrontmatterParent("---\nstatus: wip\n---\n# Tasks\n")).toBeUndefined();
 		expect(parseFrontmatterParent(fm("parent:"))).toBeUndefined();
 		expect(parseFrontmatterParent("# Tasks\nparent: Nope\n")).toBeUndefined();
+	});
+});
+
+
+describe("parseFrontmatterColor", () => {
+	const fm = (line: string) => `---\nstatus: wip\n${line}\n---\n# Tasks\n`;
+	it("reads the palette names, quoted or not, in any case", () => {
+		for (const c of ["accent", "p1", "p2", "p3", "gray"]) expect(parseFrontmatterColor(fm(`color: ${c}`))).toBe(c);
+		expect(parseFrontmatterColor(fm('color: "P1"'))).toBe("p1");
+		expect(parseFrontmatterColor(fm("color: gray # muted"))).toBe("gray");
+	});
+	it("ignores anything outside the palette, an empty value, or a note without frontmatter", () => {
+		expect(parseFrontmatterColor(fm("color: #ff0000"))).toBeUndefined();
+		expect(parseFrontmatterColor(fm("color: tomato"))).toBeUndefined();
+		expect(parseFrontmatterColor(fm("color:"))).toBeUndefined();
+		expect(parseFrontmatterColor("# Tasks\ncolor: p1\n")).toBeUndefined();
 	});
 });

@@ -21,6 +21,7 @@ import { TaskDetailModal } from "./TaskDetail";
 import { submenu, type UICtx } from "./TaskRow";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
+import { PROJECT_COLORS } from "../codec";
 
 export const VIEW_TYPE = "obdoist-view";
 
@@ -522,7 +523,7 @@ export class TasksView extends ItemView {
 						name,
 						{ type: "project", name },
 						countOpen(idx.all, (x) => !!x.project && scope.has(x.project) && !x.parent),
-						"",
+						idx.projectColor(name) ? `tdt-fcolor-${idx.projectColor(name)}` : "",
 						this.projectFile(name) ? (at) => this.projectMenu(name, at, siblings) : undefined,
 						{
 							depth: node.depth,
@@ -825,6 +826,30 @@ export class TasksView extends ItemView {
 					);
 				}
 			});
+		const color = idx.projectColor(name);
+		submenu(menu, t("project.color"), "palette", (sub) => {
+			sub.addItem((i) =>
+				i
+					.setTitle(t("color.default"))
+					.setIcon("hash")
+					.setChecked(!color)
+					.onClick(() => {
+						if (color) void this.plugin.editor.run(() => this.plugin.editor.setProjectColor(name, null));
+					}),
+			);
+			for (const c of PROJECT_COLORS) {
+				sub.addItem((i) => {
+					i.setTitle(t(`color.${c}`))
+						.setIcon("hash")
+						.setChecked(c === color)
+						.onClick(() => {
+							if (c !== color) void this.plugin.editor.run(() => this.plugin.editor.setProjectColor(name, c));
+						});
+					// colour the # like the sidebar (MenuItem.dom is not in the public typings)
+					(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-fcolor-${c}`);
+				});
+			}
+		});
 		this.addMoveItems(menu, "project", siblings, name);
 		menu.addSeparator();
 		menu.addItem((i) =>

@@ -1,5 +1,5 @@
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
-import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterParent, parseFrontmatterStatus } from "./codec";
+import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, type ProjectColor } from "./codec";
 import { linkDependencies } from "./deps";
 import { memberFromFile, memberKey, type Member } from "./members";
 import type { Section, Task } from "./model";
@@ -19,8 +19,11 @@ export class TaskIndex extends Events {
 	private statuses = new Map<string, string>();
 	/** project note path -> `parent:` of its frontmatter */
 	private parents = new Map<string, string>();
+	/** project note path -> `color:` of its frontmatter (palette names only) */
+	private colors = new Map<string, ProjectColor>();
 	/** project name -> parent project name (rebuilt on every relink) */
 	private parentByName = new Map<string, string>();
+	private colorByName = new Map<string, ProjectColor>();
 	/** projects whose own frontmatter status is done/archived */
 	private ownArchived = new Set<string>();
 	/** names of archived projects: those with a done/archived status, and everything under them */
@@ -55,10 +58,11 @@ export class TaskIndex extends Events {
 				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
 				// a project note with no tasks is absent from `files`, but still listed until we relink
-				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path) || this.parents.has(f.path);
+				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path) || this.parents.has(f.path) || this.colors.has(f.path);
 				this.sections.delete(f.path);
 				this.statuses.delete(f.path);
 				this.parents.delete(f.path);
+				this.colors.delete(f.path);
 				const hadTasks = this.files.delete(f.path);
 				if (hadTasks || wasProject) this.relink();
 			}),
@@ -70,6 +74,7 @@ export class TaskIndex extends Events {
 				this.sections.delete(oldPath);
 				this.statuses.delete(oldPath);
 				this.parents.delete(oldPath);
+				this.colors.delete(oldPath);
 				const had = this.files.delete(oldPath);
 				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path)) {
 					const content = await vault.cachedRead(f);
@@ -137,10 +142,14 @@ export class TaskIndex extends Events {
 			const parent = parseFrontmatterParent(content);
 			if (parent) this.parents.set(path, parent);
 			else this.parents.delete(path);
+			const color = parseFrontmatterColor(content);
+			if (color) this.colors.set(path, color);
+			else this.colors.delete(path);
 		} else {
 			this.sections.delete(path);
 			this.statuses.delete(path);
 			this.parents.delete(path);
+			this.colors.delete(path);
 		}
 	}
 
@@ -177,6 +186,7 @@ export class TaskIndex extends Events {
 		this.sections.clear();
 		this.statuses.clear();
 		this.parents.clear();
+		this.colors.clear();
 		const candidates = vault.getMarkdownFiles().filter((f) => {
 			if (this.isExcluded(f.path)) return false;
 			if (this.projectOf(f.path)) return true; // project notes may hold only sections
@@ -207,6 +217,11 @@ export class TaskIndex extends Events {
 		for (const [path, parent] of this.parents) {
 			const name = this.projectOf(path);
 			if (name) this.parentByName.set(name, parent);
+		}
+		this.colorByName = new Map();
+		for (const [path, color] of this.colors) {
+			const name = this.projectOf(path);
+			if (name) this.colorByName.set(name, color);
 		}
 		this.ownArchived = new Set();
 		for (const [path, status] of this.statuses) {
@@ -239,6 +254,11 @@ export class TaskIndex extends Events {
 		}
 		for (const t of this.all) if (t.project) names.add(t.project);
 		return [...names].filter((n) => includeArchived || !this.archived.has(n)).sort((a, b) => a.localeCompare(b));
+	}
+
+	/** Colour of a project's `#` in the sidebar (`color:` in its note), if it has one. */
+	projectColor(name: string): ProjectColor | undefined {
+		return this.colorByName.get(name);
 	}
 
 	/** Parent project of `name`, if its note says `parent:` and that project exists. */
