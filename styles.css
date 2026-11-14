@@ -58,6 +58,7 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 }
 
 /* ------------------------------------------------------------ sidebar */
+.tdt-root { --tdt-navbar-clear: calc(96px + env(safe-area-inset-bottom)); }
 .tdt-sidebar {
 	flex: 0 0 280px;
 	width: 280px;
@@ -466,6 +467,8 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 	transform: translateX(-102%); transition: transform 0.2s ease;
 	box-shadow: var(--shadow-l);
 	padding-top: calc(12px + env(safe-area-inset-top));
+	/* Obsidian's floating mobile navbar sits over the bottom of the drawer: leave room to scroll past it */
+	padding-bottom: var(--tdt-navbar-clear);
 }
 .tdt-root.is-compact.is-drawer-open .tdt-sidebar { transform: translateX(0); }
 .tdt-root.is-compact .tdt-drawer-backdrop {
@@ -477,7 +480,7 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 .tdt-root.is-compact .tdt-topbar { padding: 6px 12px 4px; }
 .tdt-root.is-compact .tdt-page-title h1 { font-size: 1.3em; }
 .tdt-root.is-compact .tdt-layout-label { display: none; }
-.tdt-root.is-compact .tdt-content { padding: 2px 12px calc(80px + env(safe-area-inset-bottom)); }
+.tdt-root.is-compact .tdt-content { padding: 2px 12px var(--tdt-navbar-clear); }
 .tdt-root.is-compact .tdt-more { opacity: 1; }
 .tdt-root.is-compact .tdt-board { margin: 0 -12px; padding-inline: 12px; }
 .tdt-root.is-compact .tdt-col { flex-basis: 84%; scroll-snap-align: start; }
