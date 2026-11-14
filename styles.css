@@ -269,7 +269,11 @@ body.tdt-check-circle { --tdt-check-radius: 50%; }
 body.tdt-check-rounded { --tdt-check-radius: 22%; }
 
 button.tdt-check {
-	flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; padding: 0;
+	--tdt-check-size: 20px;
+	/* Obsidian's tablet/mobile theme sizes buttons with higher-specificity rules (min-width, width...): pin the size so the circle stays square */
+	box-sizing: border-box !important; min-width: 0 !important; min-height: 0 !important;
+	width: var(--tdt-check-size) !important; height: var(--tdt-check-size) !important; max-width: none !important; max-height: none !important;
+	flex: 0 0 auto; margin-top: 1px; padding: 0 !important;
 	border-radius: var(--tdt-check-radius, 50%); corner-shape: round; border: 2px solid var(--tdt-p4); background: transparent; box-shadow: none;
 	display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 	color: var(--tdt-p4); position: relative;
@@ -512,7 +516,7 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 	.tdt-filters-row { min-height: 48px; }
 	.tdt-more { opacity: 1; width: 36px; height: 36px; }
 	.tdt-section-more { opacity: 1; }
-	button.tdt-check { width: 24px; height: 24px; }
+	button.tdt-check { --tdt-check-size: 24px; }
 	button.tdt-add-inline, button.tdt-link-btn { min-height: 44px; }
 	.tdt-field input, .tdt-field select { min-height: 40px; }
 	.tdt-comment-actions { opacity: 1; }
@@ -560,7 +564,9 @@ button.tdt-tg-more:hover { color: var(--text-normal); background: var(--backgrou
 .tdt-tg-adchip.is-done .tdt-tg-title, .tdt-tg-ev.is-done .tdt-tg-title { text-decoration: line-through; }
 .tdt-tg-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 button.tdt-tg-check {
-	flex: 0 0 auto; width: 12px; height: 12px; padding: 0; margin: 1px 0 0; border-radius: var(--tdt-check-radius, 50%); corner-shape: round; box-shadow: none;
+	box-sizing: border-box !important; min-width: 0 !important; min-height: 0 !important;
+	width: 12px !important; height: 12px !important; max-width: none !important; max-height: none !important;
+	flex: 0 0 auto; padding: 0 !important; margin: 1px 0 0; border-radius: var(--tdt-check-radius, 50%); corner-shape: round; box-shadow: none;
 	border: 1.5px solid var(--tdt-p4); background: transparent; cursor: pointer; position: relative;
 }
 button.tdt-tg-check::before { content: ""; position: absolute; inset: -6px; }
@@ -687,7 +693,7 @@ button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-o
 .tdt-gantt-row.is-group .tdt-gantt-lane { background: color-mix(in srgb, var(--background-secondary) 70%, transparent); }
 .tdt-gantt-label.is-clickable { cursor: pointer; }
 .tdt-gantt-group-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tdt-gantt-label button.tdt-check { width: 16px; height: 16px; margin: 0; flex: none; }
+.tdt-gantt-label button.tdt-check { --tdt-check-size: 16px; margin: 0; flex: none; }
 .tdt-gantt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-small); cursor: pointer; }
 .tdt-gantt-title.is-done { color: var(--text-faint); text-decoration: line-through; }
 .tdt-gantt-lane { position: relative; flex: none; height: 100%; }
