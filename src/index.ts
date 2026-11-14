@@ -110,7 +110,8 @@ export class TaskIndex extends Events {
 	memberByName(name: string | undefined): Member | undefined {
 		if (!name) return undefined;
 		const k = memberKey(name);
-		return this.members.find((m) => m.key === k);
+		// by note name (what tasks write), else by display name (the frontmatter `name` can differ from the file)
+		return this.members.find((m) => m.key === k) ?? this.members.find((m) => memberKey(m.name) === k);
 	}
 
 	isExcluded(path: string): boolean {

@@ -67,6 +67,8 @@ A **member** is a note in the members folder (default `Obdoist/members`; optiona
 
 `avatar` is a wikilink or vault path to an image (`[[avatars/ana.jpg]]`), or an `https://` URL. Without one, the avatar is the member's initials on their colour. A missing image falls back to the initials.
 
+The **Members** page in the sidebar manages them without opening the notes. **+** creates a member; click one to edit its **name**, **colour** and **avatar** (a vault image picker, or paste an `https://` URL), with a live preview. Changing the name **renames the note** too, so with Obsidian's "Automatically update internal links" on, every `👤 [[Name]]` follows; if that option is off, Obdoist warns you first. Other frontmatter (`email`, `role`...) and the note's text are never touched. The ⋯ menu also sets or clears **Me**, opens the note, and deletes the member: the note goes to the trash, and the confirmation says how many tasks and comments mention them, which keep the name without a link. "Me" and any saved Layout assignee filter follow a rename.
+
 In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`.
 
 ## Archiving projects

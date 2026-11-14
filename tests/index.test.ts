@@ -163,6 +163,7 @@ describe("members in the index", () => {
 		expect(idx.members.map((m) => m.name)).toEqual(["Ana López", "Marta Vidal"]);
 		expect(idx.members[0].color).toBe("#0a0");
 		expect(idx.memberByName("ana lopez")?.path).toBe("Obdoist/members/Ana López.md");
+		expect(idx.memberByName("Ana López")?.path).toBe("Obdoist/members/Ana López.md");
 		expect(idx.memberByName("Nobody")).toBeUndefined();
 		expect(idx.memberByName(undefined)).toBeUndefined();
 	});

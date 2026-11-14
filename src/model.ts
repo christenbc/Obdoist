@@ -113,6 +113,7 @@ export type NavTarget =
 	| { type: "upcoming" }
 	| { type: "dashboard" }
 	| { type: "filters" }
+	| { type: "members" }
 	| { type: "completed" }
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }

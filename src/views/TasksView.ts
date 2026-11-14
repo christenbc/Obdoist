@@ -11,7 +11,9 @@ import { DEFAULT_VIEW } from "../settings";
 import { renderBoard } from "./BoardView";
 import { renderDashboard } from "./DashboardView";
 import { FilterDialog } from "./FilterDialog";
-import { memberKey } from "../members";
+import { memberKey, memberReferences } from "../members";
+import { memberAvatar } from "./Avatar";
+import { confirmDeleteMember, MemberDialog } from "./MemberDialog";
 import { promptSection } from "./Prompt";
 import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
@@ -38,7 +40,7 @@ export function parseNav(key: string | undefined): NavTarget {
 	if (key.startsWith("label:")) return { type: "label", name: key.slice(6) };
 	if (key.startsWith("custom:")) return { type: "custom", id: key.slice(7) };
 	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
-	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "filters" || key === "completed") return { type: key };
+	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "filters" || key === "members" || key === "completed") return { type: key };
 	if (key === "search") return { type: "search", query: "" };
 	return { type: "today" };
 }
@@ -206,7 +208,7 @@ export class TasksView extends ItemView {
 
 	/** Task views get the field. The filters catalog and the global search page do not. */
 	private showsViewSearch(n: NavTarget): boolean {
-		return n.type !== "filters" && n.type !== "search" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id));
+		return n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id));
 	}
 
 	private isSearchOpen(): boolean {
@@ -424,6 +426,7 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
 		this.navItem(nav, "pie-chart", t("nav.dashboard"), { type: "dashboard" });
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
+		this.navItem(nav, "users", t("nav.members"), { type: "members" });
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
 
 		const pinned = this.sortedFilters().filter((f) => f.sidebar);
@@ -632,7 +635,7 @@ export class TasksView extends ItemView {
 			this.registerDomEvent(clear, "mousedown", (e) => e.preventDefault());
 			this.registerDomEvent(clear, "click", () => closeSearch());
 		}
-		if (n.type !== "filters" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id))) {
+		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
 			btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
@@ -693,6 +696,8 @@ export class TasksView extends ItemView {
 				return t("nav.dashboard");
 			case "filters":
 				return t("filters.title");
+			case "members":
+				return t("members.title");
 			case "completed":
 				return t("nav.completed");
 			case "custom":
@@ -733,6 +738,10 @@ export class TasksView extends ItemView {
 		}
 		if (this.nav.type === "filters") {
 			this.renderFilters(el);
+			return;
+		}
+		if (this.nav.type === "members") {
+			this.renderMembers(el);
 			return;
 		}
 		if (this.nav.type === "search") {
@@ -918,6 +927,58 @@ export class TasksView extends ItemView {
 			if (archived) fm.status = "archived";
 			else delete fm.status;
 		});
+	}
+
+	/** The members page: everyone with a note in the members folder, with create, edit and delete. */
+	private renderMembers(el: HTMLElement): void {
+		const idx = this.plugin.index;
+		const s = this.plugin.settings;
+		const wrap = el.createDiv({ cls: "tdt-filters tdt-members" });
+		const head = wrap.createDiv({ cls: "tdt-filters-titlerow" });
+		head.createSpan({ cls: "tdt-filters-title", text: t("members.title") });
+		const add = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("member.add"), type: "button" } });
+		setIcon(add, "plus");
+		this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());
+		const list = wrap.createDiv({ cls: "tdt-filters-list" });
+		if (!idx.members.length) list.createDiv({ cls: "tdt-muted", text: t("members.empty") });
+		for (const m of idx.members) {
+			const row = list.createDiv({ cls: "tdt-filters-row tdt-member-row", attr: { role: "button", tabindex: "0" } });
+			memberAvatar(row, this.app, m);
+			row.createSpan({ cls: "tdt-filters-label", text: m.name });
+			if (s.me === m.key) row.createSpan({ cls: "tdt-member-me", text: t("assignee.me") });
+			const open = memberReferences(idx.all, m.key).openAssigned;
+			if (open) row.createSpan({ cls: "tdt-nav-count", text: String(open), attr: { title: t("member.tasks") } });
+			const more = row.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": "More", type: "button" } });
+			setIcon(more, "more-horizontal");
+			this.registerDomEvent(more, "click", (e) => {
+				e.stopPropagation();
+				const menu = new Menu();
+				menu.addItem((i) => i.setTitle(t("member.edit")).setIcon("pencil").onClick(() => new MemberDialog(this.plugin, m).open()));
+				menu.addItem((i) =>
+					i
+						.setTitle(s.me === m.key ? t("member.unsetMe") : t("member.asMe"))
+						.setIcon("user-check")
+						.onClick(async () => {
+							s.me = s.me === m.key ? "" : m.key;
+							await this.plugin.saveSettings();
+							this.plugin.refreshViews();
+						}),
+				);
+				menu.addItem((i) => i.setTitle(t("member.openNote")).setIcon("file-text").onClick(() => void this.app.workspace.openLinkText(m.path, "", false)));
+				menu.addSeparator();
+				menu.addItem((i) =>
+					i
+						.setTitle(t("member.delete"))
+						.setIcon("trash-2")
+						.onClick(() => void confirmDeleteMember(this.plugin, m)),
+				);
+				menu.showAtMouseEvent(e);
+			});
+			this.registerDomEvent(row, "click", () => new MemberDialog(this.plugin, m).open());
+			this.registerDomEvent(row, "keydown", (e) => {
+				if (e.key === "Enter") new MemberDialog(this.plugin, m).open();
+			});
+		}
 	}
 
 	/** What a Layout filter says, in words (a member key becomes the member's name). */

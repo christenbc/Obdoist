@@ -4,6 +4,7 @@
  * Pure helpers (no Obsidian), unit-tested.
  */
 import { linkName } from "./codec";
+import type { Task } from "./model";
 import { norm } from "./query";
 
 export interface Member {
@@ -72,6 +73,56 @@ export function initials(name: string): string {
 }
 
 const CSS_COLOR = /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d\s.,%/-]+\))$/i;
+
+/** A plain CSS colour (hex, rgb(), hsl()): the only kind a member's `color` may be. */
+export const isCssColor = (c: string | undefined): boolean => !!c && CSS_COLOR.test(c.trim());
+
+const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+
+/** `#rrggbb` for an `<input type="color">`, from any colour a member can have (hex, rgb(), hsl()). */
+export function colorForInput(color: string | undefined): string {
+	const c = (color ?? "").trim();
+	if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+	if (/^#[0-9a-f]{3,4}$/i.test(c)) return "#" + [...c.slice(1, 4)].map((d) => d + d).join("").toLowerCase();
+	if (/^#[0-9a-f]{8}$/i.test(c)) return c.slice(0, 7).toLowerCase();
+	const nums = (c.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+	if (/^rgba?\(/i.test(c) && nums.length >= 3) return "#" + hex2(nums[0]) + hex2(nums[1]) + hex2(nums[2]);
+	if (/^hsla?\(/i.test(c) && nums.length >= 3) {
+		const h = (((nums[0] % 360) + 360) % 360) / 360;
+		const s = Math.max(0, Math.min(1, nums[1] / 100));
+		const l = Math.max(0, Math.min(1, nums[2] / 100));
+		const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+		const p = 2 * l - q;
+		const ch = (t: number) => {
+			const x = (t + 1) % 1;
+			return 255 * (x < 1 / 6 ? p + (q - p) * 6 * x : x < 1 / 2 ? q : x < 2 / 3 ? p + (q - p) * (2 / 3 - x) * 6 : p);
+		};
+		return "#" + hex2(ch(h + 1 / 3)) + hex2(ch(h)) + hex2(ch(h - 1 / 3));
+	}
+	return "#808080";
+}
+
+export interface MemberReferences {
+	/** tasks assigned to the member (`👤 [[Name]]`) */
+	assigned: number;
+	/** of those, the ones still open */
+	openAssigned: number;
+	/** comments the member wrote */
+	comments: number;
+}
+
+/** How many tasks and comments mention the member (matched by key, like everywhere else). */
+export function memberReferences(tasks: Task[], key: string): MemberReferences {
+	const out: MemberReferences = { assigned: 0, openAssigned: 0, comments: 0 };
+	for (const t of tasks) {
+		if (t.assignee && memberKey(t.assignee) === key) {
+			out.assigned++;
+			if (!t.done) out.openAssigned++;
+		}
+		for (const c of t.comments) if (c.author && memberKey(c.author) === key) out.comments++;
+	}
+	return out;
+}
 
 /** The member's own colour when it is a plain CSS colour, else a stable one derived from the name. */
 export function memberColor(m: Pick<Member, "key" | "color">): string {

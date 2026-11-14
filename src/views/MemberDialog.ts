@@ -1,0 +1,230 @@
+import { FuzzySuggestModal, Modal, TFile, type App } from "obsidian";
+import { t } from "../i18n";
+import type ObdoistPlugin from "../main";
+import { colorForInput, isCssColor, memberColor, memberKey, memberReferences, parseAvatar, sanitizeMemberName, type Member } from "../members";
+import { memberAvatar } from "./Avatar";
+import { fitModalToViewport } from "./viewport";
+
+const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
+
+/** Pick an image of the vault for an avatar. */
+class ImagePicker extends FuzzySuggestModal<TFile> {
+	constructor(app: App, private onPick: (file: TFile) => void) {
+		super(app);
+		this.setPlaceholder(t("member.pick"));
+	}
+	getItems(): TFile[] {
+		return this.app.vault.getFiles().filter((f) => IMAGE.test(f.path));
+	}
+	getItemText(f: TFile): string {
+		return f.path;
+	}
+	onChooseItem(f: TFile): void {
+		this.onPick(f);
+	}
+}
+
+/** `settings.me` and the saved Layout assignee filters hold a member key: follow a rename. */
+export async function memberRenamed(plugin: ObdoistPlugin, oldKey: string, newKey: string): Promise<void> {
+	if (oldKey === newKey) return;
+	const s = plugin.settings;
+	let changed = false;
+	if (s.me === oldKey) {
+		s.me = newKey;
+		changed = true;
+	}
+	for (const v of Object.values(s.views)) {
+		if (v.assignee === oldKey) {
+			v.assignee = newKey;
+			changed = true;
+		}
+	}
+	if (changed) await plugin.saveSettings();
+}
+
+/**
+ * Ask, then send a member's note to the trash. The question says how many tasks and comments
+ * mention them: those keep the name, without a link. Clears "Me" when it was this member.
+ */
+export async function confirmDeleteMember(plugin: ObdoistPlugin, member: Member): Promise<boolean> {
+	const r = memberReferences(plugin.index.all, member.key);
+	if (!window.confirm(t("member.delete.confirm", member.name, r.assigned, r.openAssigned, r.comments))) return false;
+	const ok = await plugin.editor.run(() => plugin.editor.deleteMember(member));
+	if (!ok) return false;
+	if (plugin.settings.me === member.key) {
+		plugin.settings.me = "";
+		await plugin.saveSettings();
+	}
+	plugin.refreshViews();
+	return true;
+}
+
+/** Create or edit a member: name (renames the note), colour and avatar. */
+export class MemberDialog extends Modal {
+	private nameEl!: HTMLInputElement;
+	private avatarEl!: HTMLInputElement;
+	private colorEl!: HTMLInputElement;
+	private previewEl!: HTMLElement;
+	private statusEl!: HTMLElement;
+	private saveBtn!: HTMLButtonElement;
+	/** undefined = automatic (derived from the name) */
+	private color: string | undefined;
+	/** the colour was changed in this dialog (an odd value already in the note stays unless it is) */
+	private colorTouched = false;
+	private unfit?: () => void;
+
+	constructor(private plugin: ObdoistPlugin, private existing?: Member) {
+		super(plugin.app);
+		this.color = existing?.color && isCssColor(existing.color) ? existing.color : undefined;
+	}
+
+	onOpen(): void {
+		this.modalEl.addClass("tdt-modal", "tdt-member-dialog");
+		this.unfit = fitModalToViewport(this);
+		const el = this.contentEl;
+		el.createEl("h3", { text: this.existing ? t("member.edit") : t("member.new") });
+
+		this.previewEl = el.createDiv({ cls: "tdt-member-preview" });
+
+		const f1 = el.createDiv({ cls: "tdt-field" });
+		f1.createEl("label", { text: t("member.name") });
+		this.nameEl = f1.createEl("input", { type: "text", value: this.existing?.name ?? "", attr: { placeholder: t("member.name.ph") } });
+		this.statusEl = f1.createDiv({ cls: "tdt-query-status" });
+
+		const f2 = el.createDiv({ cls: "tdt-field" });
+		f2.createEl("label", { text: t("member.color") });
+		const colorRow = f2.createDiv({ cls: "tdt-member-colorrow" });
+		this.colorEl = colorRow.createEl("input", { type: "color" });
+		const auto = colorRow.createEl("button", { text: t("member.auto"), type: "button" });
+		this.colorEl.addEventListener("input", () => {
+			this.color = this.colorEl.value;
+			this.colorTouched = true;
+			this.refresh();
+		});
+		auto.addEventListener("click", () => {
+			this.color = undefined;
+			this.colorTouched = true;
+			this.refresh();
+		});
+
+		const f3 = el.createDiv({ cls: "tdt-field" });
+		f3.createEl("label", { text: t("member.avatar") });
+		const avatarRow = f3.createDiv({ cls: "tdt-member-avatarrow" });
+		this.avatarEl = avatarRow.createEl("input", { type: "text", value: this.existing?.avatar ?? "", attr: { placeholder: t("member.avatar.ph"), spellcheck: "false" } });
+		const pick = avatarRow.createEl("button", { text: t("member.pick.btn"), type: "button" });
+		pick.addEventListener("click", () =>
+			new ImagePicker(this.app, (file) => {
+				this.avatarEl.value = `[[${this.app.metadataCache.fileToLinktext(file, this.memberPath())}]]`;
+				this.refresh();
+			}).open(),
+		);
+		const clear = avatarRow.createEl("button", { text: t("member.avatar.clear"), type: "button" });
+		clear.addEventListener("click", () => {
+			this.avatarEl.value = "";
+			this.refresh();
+		});
+
+		const footer = el.createDiv({ cls: "tdt-modal-footer" });
+		const left = footer.createDiv({ cls: "tdt-footer-left" });
+		if (this.existing) {
+			const del = left.createEl("button", { cls: "mod-warning", text: t("member.delete"), type: "button" });
+			del.addEventListener("click", () => void this.remove());
+		}
+		const right = footer.createDiv({ cls: "tdt-footer-right" });
+		const cancel = right.createEl("button", { text: t("task.cancel"), type: "button" });
+		cancel.addEventListener("click", () => this.close());
+		this.saveBtn = right.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
+		this.saveBtn.addEventListener("click", () => void this.save());
+
+		this.nameEl.addEventListener("input", () => this.refresh());
+		this.avatarEl.addEventListener("input", () => this.refresh());
+		for (const input of [this.nameEl, this.avatarEl]) {
+			input.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" && !e.isComposing) {
+					e.preventDefault();
+					void this.save();
+				}
+			});
+		}
+		this.refresh();
+		setTimeout(() => this.nameEl.focus(), 30);
+	}
+
+	onClose(): void {
+		this.unfit?.();
+		this.contentEl.empty();
+	}
+
+	private memberPath(): string {
+		return this.existing?.path ?? `${this.plugin.settings.membersFolder}/${sanitizeMemberName(this.nameEl?.value ?? "") || "member"}.md`;
+	}
+
+	/** The member as the form describes it so far. */
+	private draft(): Member {
+		const name = sanitizeMemberName(this.nameEl.value);
+		const note = this.existing && name === this.existing.name ? this.existing.note : name;
+		return {
+			key: memberKey(note || "?"),
+			name: name || "?",
+			note: note || "?",
+			path: this.memberPath(),
+			color: this.color,
+			avatar: this.avatarEl.value.trim() || undefined,
+		};
+	}
+
+	/** Another member already goes by this name. */
+	private taken(name: string): boolean {
+		const key = memberKey(name);
+		return !!name && this.plugin.index.members.some((m) => m.key === key && m.path !== this.existing?.path);
+	}
+
+	/** Redraw the preview and check the form. Returns true when it can be saved. */
+	private refresh(): boolean {
+		const d = this.draft();
+		this.previewEl.empty();
+		memberAvatar(this.previewEl, this.app, d);
+		this.colorEl.value = colorForInput(this.color ?? memberColor(d));
+		const name = sanitizeMemberName(this.nameEl.value);
+		const avatar = this.avatarEl.value.trim();
+		const nameOk = !!name && !this.taken(name);
+		const avatarOk = !avatar || !!parseAvatar(avatar);
+		this.statusEl.empty();
+		this.statusEl.toggleClass("is-error", !nameOk || !avatarOk);
+		if (name && this.taken(name)) this.statusEl.setText(t("member.exists"));
+		else if (!avatarOk) this.statusEl.setText(t("member.avatar.invalid"));
+		this.saveBtn.disabled = !nameOk || !avatarOk;
+		return nameOk && avatarOk;
+	}
+
+	private async save(): Promise<void> {
+		if (!this.refresh()) return;
+		const name = sanitizeMemberName(this.nameEl.value);
+		const avatar = this.avatarEl.value.trim();
+		const editor = this.plugin.editor;
+		if (!this.existing) {
+			const m = await editor.run(() => editor.createMember(name, { color: this.color, avatar }));
+			if (!m) return;
+		} else {
+			const cur = this.existing;
+			const renamed = name !== cur.name;
+			if (renamed && !(this.app.vault as unknown as { getConfig(k: string): unknown }).getConfig("alwaysUpdateLinks") && !window.confirm(t("member.linksOff"))) return;
+			const updated = await editor.run(() =>
+				editor.updateMember(cur, {
+					name: renamed ? name : undefined,
+					color: this.colorTouched ? (this.color ?? null) : undefined,
+					avatar: avatar === (cur.avatar ?? "") ? undefined : avatar || null,
+				}),
+			);
+			if (!updated) return;
+			await memberRenamed(this.plugin, cur.key, updated.key);
+		}
+		this.plugin.refreshViews();
+		this.close();
+	}
+
+	private async remove(): Promise<void> {
+		if (!this.existing) return;
+		if (await confirmDeleteMember(this.plugin, this.existing)) this.close();
+	}
+}

@@ -4,12 +4,25 @@ import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
-import { memberFromFile, sanitizeMemberName, type Member } from "./members";
+import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
 import type { ChildLine, Priority, Task } from "./model";
 import { nextOccurrence } from "./recurrence";
 import type { Settings } from "./settings";
 
 export class StaleError extends Error {}
+
+/** Optional frontmatter of a new member. */
+export interface MemberFields {
+	color?: string;
+	avatar?: string;
+}
+
+/** What `updateMember` can change. `undefined` leaves a field alone; `null` removes colour or avatar. */
+export interface MemberEdits {
+	name?: string;
+	color?: string | null;
+	avatar?: string | null;
+}
 
 /** Reference to a project section (a heading). `line` is only a hint: the heading text is what is verified. */
 export interface SectionRef {
@@ -100,6 +113,8 @@ export function moveSectionLines(lines: string[], ref: SectionRef, target: Secti
 export class CycleError extends Error {}
 export class BlockedError extends Error {}
 export class NestError extends Error {}
+/** Another member (or another note) already has that name. */
+export class MemberExistsError extends Error {}
 /** A project cannot become a sub-project of itself or of one of its own sub-projects. */
 export class ProjectCycleError extends Error {}
 
@@ -206,6 +221,7 @@ export class TaskEditor {
 			else if (e instanceof BlockedError) new Notice(t("task.completeBlocked"));
 			else if (e instanceof NestError) new Notice(t("task.nest.invalid"));
 			else if (e instanceof ProjectCycleError) new Notice(t("project.cycle"));
+			else if (e instanceof MemberExistsError) new Notice(t("member.exists"));
 			else {
 				console.error("[obdoist]", e);
 				new Notice(t("notice.writeFailed") + (e instanceof Error ? e.message : String(e)));
@@ -693,18 +709,81 @@ export class TaskEditor {
 
 	// ----------------------------------------------------------------- members
 
-	/** Create a member note (frontmatter `name`) in the members folder, or reuse the existing one. */
-	async createMember(raw: string): Promise<Member | undefined> {
+	/**
+	 * Create a member note (frontmatter `name`, and `color` / `avatar` when given) in the members
+	 * folder, or reuse the existing one (then `fields` are ignored).
+	 */
+	async createMember(raw: string, fields: MemberFields = {}): Promise<Member | undefined> {
 		const name = sanitizeMemberName(raw);
 		if (!name) return undefined;
 		const path = normalizePath(`${this.settings().membersFolder}/${name}.md`);
 		const existing = this.app.vault.getAbstractFileByPath(path);
+		const fm: Record<string, unknown> = { name };
 		if (!(existing instanceof TFile)) {
 			const file = await this.ensureFile(path);
 			await this.app.vault.process(file, (data) => data || `---\nname: ${name}\n---\n`);
+			const color = fields.color?.trim();
+			const avatar = fields.avatar?.trim();
+			if ((color && isCssColor(color)) || (avatar && parseAvatar(avatar))) {
+				await this.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => {
+					if (color && isCssColor(color)) f.color = color;
+					if (avatar && parseAvatar(avatar)) f.avatar = avatar;
+				});
+				if (color && isCssColor(color)) fm.color = color;
+				if (avatar && parseAvatar(avatar)) fm.avatar = avatar;
+			}
 		}
 		this.index.refreshMembers();
-		return memberFromFile(path, name, { name });
+		return memberFromFile(path, name, fm);
+	}
+
+	/**
+	 * Change a member: `name` renames the note too (links in tasks follow when Obsidian's
+	 * "Automatically update internal links" is on) and sets the display name; `color` and
+	 * `avatar` set (string) or remove (null) their property. Other frontmatter is left alone.
+	 * Invalid colours and avatars are ignored. Returns the member as it is now.
+	 */
+	async updateMember(member: Member, edits: MemberEdits): Promise<Member> {
+		const file = this.app.vault.getAbstractFileByPath(member.path);
+		if (!(file instanceof TFile)) throw new StaleError();
+		let { path, note, name } = member;
+		const clean = edits.name === undefined ? "" : sanitizeMemberName(edits.name);
+		if (clean && clean !== member.name) {
+			const key = memberKey(clean);
+			if (this.index.members.some((m) => m.path !== member.path && m.key === key)) throw new MemberExistsError();
+			const dir = member.path.includes("/") ? member.path.slice(0, member.path.lastIndexOf("/")) : "";
+			const target = normalizePath(`${dir ? dir + "/" : ""}${clean}.md`);
+			const other = this.app.vault.getAbstractFileByPath(target);
+			if (other && other !== file) throw new MemberExistsError();
+			if (target !== member.path) await this.app.fileManager.renameFile(file, target);
+			path = target;
+			note = clean;
+			name = clean;
+		}
+		let color = member.color;
+		let avatar = member.avatar;
+		const newColor = edits.color === undefined ? undefined : edits.color === null ? null : isCssColor(edits.color) ? edits.color.trim() : undefined;
+		const newAvatar = edits.avatar === undefined ? undefined : edits.avatar === null ? null : parseAvatar(edits.avatar) ? edits.avatar.trim() : undefined;
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			if (clean && clean !== member.name) fm.name = name;
+			if (newColor === null) delete fm.color;
+			else if (newColor) fm.color = newColor;
+			if (newAvatar === null) delete fm.avatar;
+			else if (newAvatar) fm.avatar = newAvatar;
+		});
+		if (newColor !== undefined) color = newColor ?? undefined;
+		if (newAvatar !== undefined) avatar = newAvatar ?? undefined;
+		this.index.refreshMembers();
+		return { ...member, key: memberKey(note), name, note, path, color, avatar };
+	}
+
+	/** Send the member's note to the trash. Tasks that mention them keep the text. No-op when the note is missing. */
+	async deleteMember(member: Member): Promise<boolean> {
+		const file = this.app.vault.getAbstractFileByPath(member.path);
+		if (!(file instanceof TFile)) return false;
+		await this.app.fileManager.trashFile(file);
+		this.index.refreshMembers();
+		return true;
 	}
 
 	// ---------------------------------------------------------------- sections

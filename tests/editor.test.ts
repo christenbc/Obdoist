@@ -2,13 +2,26 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { TFile } from "obsidian";
 import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, siblingSection } from "../src/codec";
+import { memberFromFile } from "../src/members";
 import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
-import { BlockedError, CycleError, NestError, ProjectCycleError, TaskEditor, moveSectionLines } from "../src/editor";
+import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleError, TaskEditor, moveSectionLines } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
 
 const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members" };
+
+/** Frontmatter of a note as key -> value (quotes dropped, empty value = null): enough for member and project notes. */
+function frontmatterOf(text: string): Record<string, string | null> {
+	const lines = text.split("\n");
+	const end = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+	const out: Record<string, string | null> = {};
+	for (const l of end > 0 ? lines.slice(1, end) : []) {
+		const m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(l);
+		if (m) out[m[1]] = m[2] === "" ? null : m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+	}
+	return out;
+}
 
 class MemVault {
 	files = new Map<string, string>();
@@ -51,6 +64,12 @@ function setup(files: Record<string, string>) {
 	const projectNames = () => [...vault.files.keys()].filter((p) => p.startsWith("projects/")).map((p) => p.slice(9, -3));
 	const parentOf = (n: string) => parseFrontmatterParent(vault.files.get(`projects/${n}.md`) ?? "");
 	const index = {
+		/** members as the index would list them: every note of the members folder */
+		get members() {
+			return [...vault.files.entries()]
+				.filter(([p]) => p.startsWith("members/"))
+				.map(([p, c]) => memberFromFile(p, p.replace(/^.*\//, "").replace(/\.md$/, ""), frontmatterOf(c) as Record<string, unknown>));
+		},
 		parentOf,
 		childrenOf: (n: string) => childrenMap(projectNames(), parentOf).get(n) ?? [],
 		descendantsOf: (n: string) => descendantsOf(n, projectNames(), parentOf),
@@ -62,29 +81,45 @@ function setup(files: Record<string, string>) {
 			return load().byId;
 		},
 		reindexPath: async () => {},
-		members: [] as unknown[],
 		refreshMembers: () => {},
 	};
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const app = {
 		vault,
 		fileManager: {
-			// only the `parent` key is modelled: enough for sub-projects
+			// keeps the lines of untouched keys (and any other line) exactly as they are
 			processFrontMatter: async (f: TFile, fn: (fm: Record<string, unknown>) => void) => {
-				const text = vault.files.get(f.path)!;
-				const fm: Record<string, unknown> = {};
-				const cur = parseFrontmatterParent(text);
-				if (cur) fm.parent = `[[${cur}]]`;
-				const col = parseFrontmatterColor(text);
-				if (col) fm.color = col;
+				const lines = vault.files.get(f.path)!.split("\n");
+				const end = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+				const body = end > 0 ? lines.slice(end + 1) : lines;
+				const raw = end > 0 ? lines.slice(1, end) : [];
+				const fm: Record<string, unknown> = { ...frontmatterOf(vault.files.get(f.path)!) };
+				const before = { ...fm };
 				fn(fm);
-				const lines = text.split("\n");
-				const hasFm = lines[0] === "---";
-				const end = hasFm ? lines.indexOf("---", 1) : -1;
-				const body = hasFm ? lines.slice(end + 1) : lines;
-				const other = hasFm ? lines.slice(1, end).filter((l) => !/^(parent|color):/i.test(l)) : [];
-				const head = [...other, ...(fm.parent ? [`parent: "${fm.parent}"`] : []), ...(fm.color ? [`color: ${fm.color}`] : [])];
-				vault.files.set(f.path, (head.length ? ["---", ...head, "---"] : []).concat(body).join("\n"));
+				const fmt = (k: string, v: unknown) => `${k}: ${typeof v === "string" && /^[[#]/.test(v) ? `"${v}"` : v}`;
+				const out: string[] = [];
+				const seen = new Set<string>();
+				for (const l of raw) {
+					const m = /^([A-Za-z_][\w-]*):/.exec(l);
+					if (!m) {
+						out.push(l);
+						continue;
+					}
+					seen.add(m[1]);
+					if (!(m[1] in fm)) continue; // removed
+					out.push(fm[m[1]] === before[m[1]] ? l : fmt(m[1], fm[m[1]]));
+				}
+				for (const [k, v] of Object.entries(fm)) if (!seen.has(k)) out.push(fmt(k, v));
+				vault.files.set(f.path, (out.length ? ["---", ...out, "---"] : []).concat(body).join("\n"));
+			},
+			renameFile: async (f: TFile, to: string) => {
+				const text = vault.files.get(f.path)!;
+				vault.files.delete(f.path);
+				vault.handles.delete(f.path);
+				f.path = to;
+				f.basename = to.replace(/^.*\//, "").replace(/\.md$/, "");
+				vault.files.set(to, text);
+				vault.handles.set(to, f);
 			},
 			trashFile: async (f: TFile) => {
 				vault.files.delete(f.path);
@@ -800,5 +835,83 @@ describe("project colours", () => {
 		await ctx.ed.setProjectColor("A", "p1");
 		expect(ctx.vault.files.get("projects/A.md")).toBe("---\ncolor: p1\n---\n# Tasks\n- [ ] t\n");
 		await expect(ctx.ed.setProjectColor("Nadie", "p1")).rejects.toThrow();
+	});
+});
+
+
+describe("managing members", () => {
+	const NOTE = '---\nname: Ana López\nemail: ana@x.org\ncolor: "#e5484d"\nrole: Product\navatar: "[[avatars/ana.jpg]]"\n---\n# Ana López\nbody text\n';
+	const ana = () => memberFromFile("members/Ana López.md", "Ana López", frontmatterOf(NOTE) as Record<string, unknown>);
+
+	it("creates a member with a colour and an avatar, ignoring invalid ones", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		const m = await ctx.ed.createMember("Marta Vidal", { color: "#7c66dc", avatar: "https://example.org/m.png" });
+		expect(m).toMatchObject({ name: "Marta Vidal", color: "#7c66dc", avatar: "https://example.org/m.png" });
+		expect(ctx.vault.files.get("members/Marta Vidal.md")).toBe('---\nname: Marta Vidal\ncolor: "#7c66dc"\navatar: https://example.org/m.png\n---\n');
+		await ctx.ed.createMember("Carlos Ruiz", { color: "tomato", avatar: "javascript:alert(1)" });
+		expect(ctx.vault.files.get("members/Carlos Ruiz.md")).toBe("---\nname: Carlos Ruiz\n---\n");
+	});
+
+	it("changes colour and avatar, keeps every other key and the body, and removes them with null", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE });
+		const m = await ctx.ed.updateMember(ana(), { color: "#112233", avatar: "https://example.org/a.png" });
+		expect(m).toMatchObject({ color: "#112233", avatar: "https://example.org/a.png", name: "Ana López" });
+		const text = ctx.vault.files.get("members/Ana López.md")!;
+		expect(text).toContain("role: Product");
+		expect(text).toContain("email: ana@x.org");
+		expect(text).toContain("body text");
+		expect(frontmatterOf(text)).toMatchObject({ color: "#112233", avatar: "https://example.org/a.png" });
+		await ctx.ed.updateMember(m, { color: null, avatar: null });
+		const cleared = frontmatterOf(ctx.vault.files.get("members/Ana López.md")!);
+		expect(cleared.color).toBeUndefined();
+		expect(cleared.avatar).toBeUndefined();
+		expect(cleared.role).toBe("Product");
+	});
+
+	it("does not write a colour or avatar that cannot be shown", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE });
+		await ctx.ed.updateMember(ana(), { color: "tomato", avatar: "javascript:x" });
+		expect(ctx.vault.files.get("members/Ana López.md")).toBe(NOTE);
+	});
+
+	it("renames the note and the display name together", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE });
+		const m = await ctx.ed.updateMember(ana(), { name: "Ana: López/Díaz" });
+		expect(m).toMatchObject({ name: "Ana López Díaz", note: "Ana López Díaz", key: "ana lopez diaz", path: "members/Ana López Díaz.md" });
+		expect(ctx.vault.files.has("members/Ana López.md")).toBe(false);
+		const text = ctx.vault.files.get("members/Ana López Díaz.md")!;
+		expect(frontmatterOf(text)).toMatchObject({ name: "Ana López Díaz", role: "Product", email: "ana@x.org" });
+		expect(text).toContain("body text");
+	});
+
+	it("keeps the note when only the colour changes, even if the display name differs from the file", async () => {
+		const note = "---\nname: Marta V.\n---\n";
+		const ctx = setup({ "members/Marta Vidal.md": note });
+		const m = memberFromFile("members/Marta Vidal.md", "Marta Vidal", { name: "Marta V." });
+		const next = await ctx.ed.updateMember(m, { name: "Marta V.", color: "#abcdef" });
+		expect(next).toMatchObject({ note: "Marta Vidal", name: "Marta V.", path: "members/Marta Vidal.md" });
+		expect(ctx.vault.files.has("members/Marta Vidal.md")).toBe(true);
+	});
+
+	it("refuses a name another member already has, ignoring case and accents", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE, "members/Carlos Ruiz.md": "---\nname: Carlos Ruiz\n---\n" });
+		const carlos = memberFromFile("members/Carlos Ruiz.md", "Carlos Ruiz", { name: "Carlos Ruiz" });
+		await expect(ctx.ed.updateMember(carlos, { name: "ANA LOPEZ" })).rejects.toThrow(MemberExistsError);
+		expect(ctx.vault.files.has("members/Carlos Ruiz.md")).toBe(true);
+		expect(ctx.vault.files.get("members/Ana López.md")).toBe(NOTE);
+	});
+
+	it("refuses to rename onto an existing note and reports a vanished member", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE, "members/Otro.md": "no frontmatter" });
+		await expect(ctx.ed.updateMember(ana(), { name: "Otro" })).rejects.toThrow(MemberExistsError);
+		await expect(ctx.ed.updateMember(memberFromFile("members/Nadie.md", "Nadie"), { color: "#000000" })).rejects.toThrow();
+	});
+
+	it("deletes a member note and leaves other notes and tasks alone", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE, "tasks/active.md": "- [ ] call 👤 [[Ana López]]" });
+		expect(await ctx.ed.deleteMember(ana())).toBe(true);
+		expect(ctx.vault.files.has("members/Ana López.md")).toBe(false);
+		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] call 👤 [[Ana López]]");
+		expect(await ctx.ed.deleteMember(ana())).toBe(false);
 	});
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findMember, initials, memberColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName } from "../src/members";
+import { parseFileTasks } from "../src/codec";
+import { colorForInput, findMember, initials, isCssColor, memberColor, memberFromFile, memberKey, memberReferences, parseAvatar, sanitizeMemberName } from "../src/members";
 
 const members = [
 	memberFromFile("Obdoist/members/Ana López.md", "Ana López", { name: "Ana López", color: "#ff0000", email: "ana@x.org" }),
@@ -57,5 +58,44 @@ describe("members", () => {
 	it("sanitizes names", () => {
 		expect(sanitizeMemberName(" Ana: López/Díaz? ")).toBe("Ana López Díaz");
 		expect(sanitizeMemberName("[[x]]#^")).toBe("x");
+	});
+});
+
+
+describe("member colours", () => {
+	it("knows which values are plain CSS colours", () => {
+		for (const c of ["#fff", "#e5484d", "rgb(10, 20, 30)", "hsl(120 50% 40%)", "hsla(0, 0%, 0%, .5)"]) expect(isCssColor(c)).toBe(true);
+		for (const c of ["tomato", "", undefined, "url(x)", "#12", "p1"]) expect(isCssColor(c)).toBe(false);
+	});
+	it("gives the colour input a #rrggbb whatever the note holds", () => {
+		expect(colorForInput("#E5484D")).toBe("#e5484d");
+		expect(colorForInput("#abc")).toBe("#aabbcc");
+		expect(colorForInput("#11223344")).toBe("#112233");
+		expect(colorForInput("rgb(255, 0, 128)")).toBe("#ff0080");
+		expect(colorForInput("hsl(0 100% 50%)")).toBe("#ff0000");
+		expect(colorForInput("hsl(120, 100%, 25%)")).toBe("#008000");
+		expect(colorForInput("tomato")).toBe("#808080");
+		expect(colorForInput(undefined)).toBe("#808080");
+		expect(colorForInput(memberColor({ key: "ana lopez", color: undefined }))).toMatch(/^#[0-9a-f]{6}$/);
+	});
+});
+
+describe("memberReferences", () => {
+	const tasks = parseFileTasks(
+		"a.md",
+		[
+			"- [ ] one 👤 [[Ana López]]",
+			"- [x] two 👤 [[members/Ana López.md|Ana]]",
+			"- [ ] three 👤 [[Carlos Ruiz]]",
+			"- [ ] four",
+			"\t- [ ] sub 👤 [[ana lopez]]",
+			"\t- 2026-11-01T10:00:00+01:00: 👤 [[Ana López]] a comment",
+			"\t- 2026-11-02T10:00:00+01:00: 👤 [[Carlos Ruiz]] another",
+		].join("\n"),
+	);
+	it("counts assigned, open and comments for one member only", () => {
+		expect(memberReferences(tasks, "ana lopez")).toEqual({ assigned: 3, openAssigned: 2, comments: 1 });
+		expect(memberReferences(tasks, "carlos ruiz")).toEqual({ assigned: 1, openAssigned: 1, comments: 1 });
+		expect(memberReferences(tasks, "nadie")).toEqual({ assigned: 0, openAssigned: 0, comments: 0 });
 	});
 });

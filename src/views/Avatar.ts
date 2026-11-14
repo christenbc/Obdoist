@@ -29,14 +29,24 @@ export function renderAvatar(parent: HTMLElement, env: AvatarEnv, name: string, 
 /** The avatar circle alone (no click handler), e.g. for menu entries. */
 export function avatarCircle(parent: HTMLElement | DocumentFragment, plugin: ObdoistPlugin, name: string, opts: { small?: boolean } = {}): HTMLElement {
 	const member = plugin.index.memberByName(name);
-	const label = member?.name ?? name;
-	const src = member ? resolveMemberAvatar(plugin.app, member) : undefined;
+	if (member) return memberAvatar(parent, plugin.app, member, opts);
+	return parent.createSpan({
+		cls: `tdt-avatar is-unknown${opts.small ? " is-sm" : ""}`,
+		text: initials(name),
+		attr: { "aria-label": name, title: name },
+	});
+}
+
+/** The avatar circle of a given member, which may be a draft that is not saved yet (the member dialog's preview). */
+export function memberAvatar(parent: HTMLElement | DocumentFragment, app: App, member: Member, opts: { small?: boolean } = {}): HTMLElement {
+	const label = member.name;
+	const src = resolveMemberAvatar(app, member);
 	const el = parent.createSpan({
-		cls: `tdt-avatar${member ? "" : " is-unknown"}${opts.small ? " is-sm" : ""}${src ? " has-image" : ""}`,
+		cls: `tdt-avatar${opts.small ? " is-sm" : ""}${src ? " has-image" : ""}`,
 		text: src ? "" : initials(label),
 		attr: { "aria-label": label, title: label },
 	});
-	if (member) el.style.setProperty("--tdt-avatar", memberColor(member));
+	el.style.setProperty("--tdt-avatar", memberColor(member));
 	if (src) {
 		const img = el.createEl("img", { attr: { src, alt: "", draggable: "false" } });
 		// a missing file or a blocked URL falls back to the initials

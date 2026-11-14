@@ -1116,3 +1116,14 @@ button.tdt-dash-issue:focus-visible {
 	.tdt-ring, button.tdt-ring { align-self: flex-start; }
 	.tdt-hbar, button.tdt-hbar { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto; }
 }
+
+/* members page and dialog */
+.tdt-member-row .tdt-avatar { flex: none; }
+.tdt-member-me { padding: 0 8px; border-radius: 99px; background: var(--tdt-accent-soft); color: var(--tdt-accent); font-size: var(--font-ui-smaller); }
+.tdt-member-dialog .tdt-field { margin-bottom: 12px; }
+.tdt-member-dialog .tdt-field input[type="text"] { width: 100%; }
+.tdt-member-preview { display: flex; justify-content: center; margin: 4px 0 14px; }
+.tdt-member-preview .tdt-avatar { width: 64px; height: 64px; font-size: 22px; }
+.tdt-member-colorrow, .tdt-member-avatarrow { display: flex; align-items: center; gap: 8px; }
+.tdt-member-avatarrow input[type="text"] { flex: 1; min-width: 0; }
+.tdt-member-colorrow input[type="color"] { width: 44px; height: 32px; padding: 2px; }
