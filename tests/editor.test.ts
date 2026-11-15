@@ -9,9 +9,10 @@ import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleErr
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
 import { labelsAfter, withoutDescendants } from "../src/bulk";
+import { parseHabitLog, periodOf } from "../src/habitlog";
 import { t as tr } from "../src/i18n";
 
-const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members" };
+const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members", habitsFolder: "habits" };
 
 /** Frontmatter of a note as key -> value (quotes dropped, empty value = null): enough for member and project notes. */
 function frontmatterOf(text: string): Record<string, string | null> {
@@ -87,6 +88,16 @@ function setup(files: Record<string, string>) {
 		},
 		reindexPath: async () => {},
 		refreshMembers: () => {},
+		refreshHabits: async () => {},
+		/** habit logs as the index would list them */
+		get habits() {
+			const m = new Map<string, ReturnType<typeof parseHabitLog> & object>();
+			for (const [p, c] of vault.files) {
+				const log = p.startsWith("habits/") ? parseHabitLog(c, p) : null;
+				if (log) m.set(log.id, log);
+			}
+			return m;
+		},
 	};
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const app = {
@@ -181,7 +192,7 @@ describe("TaskEditor against an in-memory vault", () => {
 		// children of the completed task stay, then the new instance follows the block
 		expect(lines[i + 1]).toBe("\t- > rec desc");
 		expect(lines[i + 2]).toContain("a comment");
-		expect(lines[i + 3]).toMatch(/^- \[ \] rec 🔁 every day 📅 \d{4}-\d{2}-\d{2}$/);
+		expect(lines[i + 3]).toMatch(/^- \[ \] rec 🔁 every day 📅 \d{4}-\d{2}-\d{2} \^hb-[a-z0-9]{6}$/); // the habit id travels to the next occurrence
 		expect(lines[i + 3]).not.toContain("🆔");
 		expect(lines[i + 3]).toContain(`📅 ${addDays(today(), 1)}`);
 		expect(lines[i + 4]).toBe("\t- > rec desc");
@@ -509,10 +520,12 @@ describe("new tasks with a date and a deadline", () => {
 
 describe("recurring tasks follow the ⏳ date", () => {
 	it("shifts ⏳ and keeps the 📅 deadline distance", async () => {
-		const ctx = setup({ "a.md": "- [ ] weekly 🔁 every week ⏳ 2026-11-09 📅 2026-11-12" });
+		// dates relative to today: the next occurrence is always the first one after today
+		const base = addDays(today(), -7);
+		const ctx = setup({ "a.md": `- [ ] weekly 🔁 every week ⏳ ${base} 📅 ${addDays(base, 3)}` });
 		await ctx.ed.toggle(ctx.find("weekly"));
 		const lines = ctx.vault.files.get("a.md")!.split("\n");
-		expect(lines[1]).toBe("- [ ] weekly 🔁 every week ⏳ 2026-11-16 📅 2026-11-19");
+		expect(lines[1]).toMatch(new RegExp(`^- \\[ \\] weekly 🔁 every week ⏳ ${addDays(today(), 7)} 📅 ${addDays(today(), 10)} \\^hb-[a-z0-9]{6}$`));
 	});
 });
 
@@ -581,11 +594,11 @@ describe("members and comment authors", () => {
 	});
 
 	it("a recurring task keeps its assignee in the next occurrence", async () => {
-		const ctx = setup({ "a.md": "- [ ] weekly 👤 [[Ana]] 🔁 every week ⏳ 2026-11-09" });
+		const ctx = setup({ "a.md": `- [ ] weekly 👤 [[Ana]] 🔁 every week ⏳ ${addDays(today(), -7)}` });
 		await ctx.ed.toggle(ctx.find("weekly"));
 		const lines = ctx.vault.files.get("a.md")!.split("\n");
 		expect(lines[1]).toContain("👤 [[Ana]]");
-		expect(lines[1]).toContain("⏳ 2026-11-16");
+		expect(lines[1]).toContain(`⏳ ${addDays(today(), 7)}`);
 	});
 });
 
@@ -664,11 +677,11 @@ describe("saveDetails applies everything in one write", () => {
 	});
 
 	it("completing a recurring task keeps working through saveDetails", async () => {
-		const ctx = setup({ "a.md": "- [ ] weekly 🔁 every week ⏳ 2026-11-09" });
+		const ctx = setup({ "a.md": `- [ ] weekly 🔁 every week ⏳ ${addDays(today(), -7)}` });
 		await ctx.ed.saveDetails(ctx.find("weekly"), { toggleDone: true });
 		const lines = ctx.vault.files.get("a.md")!.split("\n");
 		expect(lines[0]).toMatch(/^- \[x\] weekly/);
-		expect(lines[1]).toBe("- [ ] weekly 🔁 every week ⏳ 2026-11-16");
+		expect(lines[1]).toMatch(new RegExp(`^- \\[ \\] weekly 🔁 every week ⏳ ${addDays(today(), 7)} \\^hb-[a-z0-9]{6}$`));
 	});
 });
 
@@ -1149,5 +1162,174 @@ describe("in progress", () => {
 		expect(ctx.vault.files.get("a.md")).not.toContain("✅");
 		expect(await ctx.ed.undoLast()).toBe("ok");
 		expect(ctx.vault.files.get("a.md")).toBe(before);
+	});
+});
+
+describe("habit logs", () => {
+	let ctx: ReturnType<typeof setup>;
+	const logs = () => [...ctx.vault.files.entries()].filter(([p]) => p.startsWith("habits/"));
+	const only = () => {
+		expect(logs()).toHaveLength(1);
+		return parseHabitLog(logs()[0][1], logs()[0][0])!;
+	};
+	const snapshot = () => JSON.stringify([...ctx.vault.files.entries()].sort());
+	const T = today();
+	beforeEach(() => {
+		ctx = setup({
+			"a.md": [`- [ ] Meditar 🔁 every day ⏳ ${addDays(T, -1)}`, "\t- > ten minutes", "- [ ] plain", "- [ ] other 🔁 every day ^mine-1"].join("\n"),
+			"projects/Casa.md": `# Tasks\n- [x] Regar 🔁 every day ⏳ ${addDays(T, -3)} ✅ ${addDays(T, -3)}\n- [x] Regar 🔁 every day ⏳ ${addDays(T, -2)} ✅ ${addDays(T, -2)}\n- [ ] Regar 🔁 every day ⏳ ${addDays(T, -1)}\n- [x] Regar 🔁 every week ⏳ ${addDays(T, -9)} ✅ ${addDays(T, -9)}`,
+		});
+	});
+
+	it("completing a recurring task creates its log, gives the line a habit id and keeps it on the next occurrence", async () => {
+		await ctx.ed.toggle(ctx.find("Meditar"));
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		const id = /\^(hb-[a-z0-9]{6})$/.exec(lines[0])![1];
+		expect(lines[0]).toMatch(/^- \[x\] Meditar/);
+		expect(lines.find((l) => l.startsWith("- [ ] Meditar"))).toMatch(new RegExp(`\\^${id}$`));
+		const log = only();
+		expect(log).toMatchObject({ id, title: "Meditar" });
+		expect([...log.entries]).toEqual([[T, "done"]]);
+		expect(log.schedule).toEqual([{ from: addDays(T, -1), rule: "every day" }]);
+		expect(logs()[0][0]).toBe(`habits/${id}.md`);
+	});
+
+	it("a task that does not repeat leaves no log and no id", async () => {
+		await ctx.ed.toggle(ctx.find("plain"));
+		expect(logs()).toHaveLength(0);
+		expect(ctx.vault.files.get("a.md")).toContain("- [x] plain ✅");
+		expect(ctx.vault.files.get("a.md")).not.toContain("^hb-");
+	});
+
+	it("starts the log with the earlier completions of the same recurring task, and the project", async () => {
+		await ctx.ed.toggle(ctx.index.all.find((x) => x.title === "Regar" && !x.done)!);
+		const log = only();
+		expect(log.project).toBe("Casa");
+		// the two daily ones count, the weekly one is another schedule and does not
+		expect([...log.entries.keys()].sort()).toEqual([addDays(T, -3), addDays(T, -2), T]);
+		expect(log.schedule[0].from).toBe(addDays(T, -3));
+	});
+
+	it("reopening takes that day back out of the log", async () => {
+		await ctx.ed.toggle(ctx.find("Meditar"));
+		const done = ctx.findMany("Meditar").find((x) => x.done)!;
+		await ctx.ed.toggle(done);
+		expect(only().entries.size).toBe(0);
+	});
+
+	it("undoes the completion, the id and the new log in one step", async () => {
+		const before = snapshot();
+		await ctx.ed.toggle(ctx.find("Meditar"));
+		expect(logs()).toHaveLength(1);
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(snapshot()).toBe(before);
+	});
+
+	it("completing from the detail dialog is logged too", async () => {
+		await ctx.ed.saveDetails(ctx.find("Meditar"), { toggleDone: true });
+		expect([...only().entries]).toEqual([[T, "done"]]);
+		expect(ctx.vault.files.get("a.md")).toMatch(/- \[x\] Meditar.*\^hb-/);
+	});
+
+	it("a task whose block id is the user's own still completes, with no log", async () => {
+		await ctx.ed.toggle(ctx.find("other"));
+		expect(logs()).toHaveLength(0);
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines.filter((l) => l.includes("other"))).toHaveLength(2);
+		expect(lines.filter((l) => l.endsWith("^mine-1"))).toHaveLength(2);
+	});
+
+	it("does nothing when the habits folder is switched off", async () => {
+		const off = setup({ "a.md": "- [ ] Meditar 🔁 every day" });
+		(off.ed as unknown as { settings: () => object }).settings = () => ({ ...DEFAULT_SETTINGS, habitsFolder: "" });
+		await off.ed.toggle(off.find("Meditar"));
+		expect([...off.vault.files.keys()]).toEqual(["a.md"]);
+		expect(off.vault.files.get("a.md")).not.toContain("^hb-");
+	});
+
+	it("skipping moves the dates on without a completed copy, and logs the skipped day", async () => {
+		await ctx.ed.skipHabit(ctx.find("Meditar"));
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toMatch(new RegExp(`^- \\[ \\] Meditar 🔁 every day ⏳ ${addDays(T, 1)} \\^hb-`));
+		expect(lines.some((l) => l.startsWith("- [x] Meditar"))).toBe(false);
+		expect([...only().entries]).toEqual([[addDays(T, -1), "skip"]]);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(logs()).toHaveLength(0);
+	});
+
+	it("setHabitDay fills in and clears a past day, and refuses an unknown habit", async () => {
+		await ctx.ed.toggle(ctx.find("Meditar"));
+		const id = only().id;
+		await ctx.ed.setHabitDay(id, addDays(T, -5), "done");
+		await ctx.ed.setHabitDay(id, addDays(T, -4), "skip");
+		expect([...only().entries.keys()].sort()).toEqual([addDays(T, -5), addDays(T, -4), T]);
+		await ctx.ed.setHabitDay(id, addDays(T, -5), null);
+		expect(only().entries.has(addDays(T, -5))).toBe(false);
+		await expect(ctx.ed.setHabitDay("hb-zzzzzz", T, "done")).rejects.toThrow();
+	});
+
+	it("a bulk completion of several habits is one undo step", async () => {
+		const before = snapshot();
+		await ctx.ed.bulk(ctx.index.all.filter((x) => (x.title === "Meditar" || x.title === "Regar") && !x.done), (x) => ctx.ed.toggle(x));
+		expect(logs()).toHaveLength(2);
+		expect(ctx.ed.undo.size).toBe(1);
+		await ctx.ed.undoLast();
+		expect(snapshot()).toBe(before);
+	});
+});
+
+describe("flexible habits (🎯 N per week)", () => {
+	const T = today();
+	const per = periodOf("week", T, 1);
+	const others = (n: number) => {
+		const out: string[] = [];
+		for (let d = per.start; d <= per.end && out.length < n; d = addDays(d, 1)) if (d !== T) out.push(d);
+		return out;
+	};
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({ "a.md": `- [ ] Correr 🎯 3 🔁 every week ⏳ ${per.start}` });
+	});
+	const logOf = () => {
+		const e = [...ctx.vault.files.entries()].find(([p]) => p.startsWith("habits/"));
+		return e ? parseHabitLog(e[1], e[0])! : null;
+	};
+
+	it("a check logs today and the line stays open, with its habit id", async () => {
+		await ctx.ed.toggle(ctx.find("Correr"));
+		const text = ctx.vault.files.get("a.md")!;
+		expect(text).toMatch(/^- \[ \] Correr 🎯 3 🔁 every week ⏳ \d{4}-\d{2}-\d{2} \^hb-[a-z0-9]{6}$/);
+		expect([...logOf()!.entries]).toEqual([[T, "done"]]);
+		expect(logOf()!.schedule[0]).toMatchObject({ rule: "every week", target: 3 });
+	});
+
+	it("checking again the same day takes it back", async () => {
+		await ctx.ed.toggle(ctx.find("Correr"));
+		await ctx.ed.toggle(ctx.find("Correr"));
+		expect(logOf()!.entries.size).toBe(0);
+		expect(ctx.vault.files.get("a.md")).toContain("- [ ] Correr");
+	});
+
+	it("the check that reaches the target completes the line and moves it to the next week", async () => {
+		await ctx.ed.toggle(ctx.find("Correr"));
+		const id = logOf()!.id;
+		for (const d of others(1)) await ctx.ed.setHabitDay(id, d, "done");
+		await ctx.ed.setHabitDay(id, addDays(T, -20), "done"); // another week: does not count
+		await ctx.ed.toggle(ctx.find("Correr")); // takes today back (it was already logged)
+		expect(logOf()!.entries.has(T)).toBe(false);
+		await ctx.ed.setHabitDay(id, others(2)[1], "done");
+		await ctx.ed.toggle(ctx.find("Correr")); // 2 + today = 3
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toMatch(/^- \[x\] Correr 🎯 3/);
+		expect(lines[1]).toMatch(new RegExp(`^- \\[ \\] Correr 🎯 3 🔁 every week ⏳ ${per.next} \\^hb-`));
+		expect(logOf()!.entries.get(T)).toBe("done");
+	});
+
+	it("undo takes back a check, log and all", async () => {
+		const before = JSON.stringify([...ctx.vault.files.entries()].sort());
+		await ctx.ed.toggle(ctx.find("Correr"));
+		await ctx.ed.undoLast();
+		expect(JSON.stringify([...ctx.vault.files.entries()].sort())).toBe(before);
 	});
 });

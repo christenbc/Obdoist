@@ -10,6 +10,8 @@ import { avatarCircle, renderAvatar } from "./Avatar";
 import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
 import type { NavTarget, Section, Task, ViewState } from "../model";
 import { Selection } from "./selection";
+import { effectiveTarget, periodOf } from "../habitlog";
+import { parseRecurrence } from "../recurrence";
 import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
 
@@ -133,6 +135,9 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 				.setIcon(task.inProgress ? "square" : "play")
 				.onClick(() => void ed.run(() => ed.setInProgress(task, !task.inProgress))),
 		);
+	}
+	if (!task.done && task.recurrence && ctx.plugin.settings.habitsFolder && parseRecurrence(task.recurrence) && !effectiveTarget(task.recurrence, task.target)) {
+		menu.addItem((i) => i.setTitle(t("task.skip")).setIcon("skip-forward").onClick(() => void ed.run(() => ed.skipHabit(task))));
 	}
 	menu.addItem((i) =>
 		i
@@ -302,8 +307,22 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		chip.createSpan({ text: dateLabel(deadline, ctx.todayS) });
 	}
 	if (task.recurrence) {
-		const chip = meta.createSpan({ cls: "tdt-chip tdt-ico-only", attr: { "aria-label": task.recurrence } });
-		setIcon(chip, "repeat");
+		const goal = effectiveTarget(task.recurrence, task.target);
+		if (goal && !task.done) {
+			// flexible habit: how many times it is done in the current week or month
+			const unit = parseRecurrence(task.recurrence)!.unit as "week" | "month";
+			const per = periodOf(unit, ctx.todayS, ctx.plugin.settings.weekStart);
+			const log = task.habitId ? ctx.plugin.index.habits.get(task.habitId) : undefined;
+			let count = 0;
+			for (const [d, s] of log?.entries ?? []) if (s === "done" && d >= per.start && d <= per.end) count++;
+			const label = t("habit.progress", count, goal, t(`habit.period.${unit}`));
+			const chip = meta.createSpan({ cls: `tdt-chip tdt-habit${count >= goal ? " is-met" : ""}`, attr: { "aria-label": label } });
+			setIcon(chip.createSpan({ cls: "tdt-ico" }), "target");
+			chip.createSpan({ text: `${count}/${goal}` });
+		} else {
+			const chip = meta.createSpan({ cls: "tdt-chip tdt-ico-only", attr: { "aria-label": task.recurrence } });
+			setIcon(chip, "repeat");
+		}
 	}
 	if (task.isBlocked) {
 		const names = task.blockers.filter((b) => !b.done).map((b) => b.title).join(", ");

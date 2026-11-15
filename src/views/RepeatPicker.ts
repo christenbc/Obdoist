@@ -5,13 +5,28 @@ import { fitModalToViewport } from "./viewport";
 import type ObdoistPlugin from "../main";
 import { nextOccurrence, ordinal, parseRecurrence, repeatSuggestions, ruleToText, typedSuggestions, weekdayName } from "../recurrence";
 import type { RepeatOption, Rule } from "../recurrence";
+import { isRepeatText, splitRule } from "../habitlog";
 
 type Item = ({ kind: "rule" } & RepeatOption) | { kind: "custom" } | { kind: "none" };
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-function nextLabel(rule: string, date: string | undefined): string | null {
+/** "3 times a week" / "4 times a month" when the user types a number (the target of a flexible habit). */
+function flexibleSuggestions(q: string): RepeatOption[] {
+	const m = /^(?:every\s+)?(\d{1,2})(?:\s*(?:x|times?))?$/i.exec(q.trim());
+	if (!m || Number(m[1]) < 2) return [];
+	const n = Number(m[1]);
+	return [
+		{ rule: `every week x${n}`, label: t("repeat.timesWeek", n) },
+		{ rule: `every month x${n}`, label: t("repeat.timesMonth", n) },
+	];
+}
+
+function nextLabel(text: string, date: string | undefined): string | null {
 	const todayS = today();
+	const { rule, target } = splitRule(text);
+	// a flexible habit has no next date: it is due every day until the target is met
+	if (target) return null;
 	const next = nextOccurrence(rule, date, todayS);
 	if (!next) return null;
 	return new Intl.DateTimeFormat(navigator.language, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseYmd(next));
@@ -32,11 +47,11 @@ class RepeatSuggest extends AbstractInputSuggest<Item> {
 	getSuggestions(query: string): Item[] {
 		const q = norm(query);
 		const date = this.getDate() || today();
-		const rules: Item[] = [...typedSuggestions(q), ...repeatSuggestions(date)].map((o) => ({ kind: "rule", ...o }));
+		const rules: Item[] = [...typedSuggestions(q), ...flexibleSuggestions(q), ...repeatSuggestions(date)].map((o) => ({ kind: "rule", ...o }));
 		const known = new Set(rules.map((r) => (r.kind === "rule" ? norm(r.rule) : "")));
 		const out = q ? rules.filter((r) => r.kind === "rule" && (norm(r.rule).includes(q) || norm(`${r.label} ${r.detail ?? ""}`).includes(q))) : rules;
 		// something typed that is a valid rule but not in the list: offer it as is
-		if (q && !known.has(q) && parseRecurrence(q)) out.unshift({ kind: "rule", rule: q, label: q });
+		if (q && !known.has(q) && isRepeatText(q)) out.unshift({ kind: "rule", rule: q, label: q });
 		out.push({ kind: "custom" });
 		if (this.el.value.trim()) out.push({ kind: "none" });
 		return out;
@@ -73,9 +88,13 @@ export function attachRepeatPicker(plugin: ObdoistPlugin, input: HTMLInputElemen
 		hint.empty();
 		hint.removeClass("is-error");
 		if (!v) return;
-		if (!parseRecurrence(v)) {
+		if (!isRepeatText(v)) {
 			hint.addClass("is-error");
 			hint.setText(t("repeat.invalid"));
+			return;
+		}
+		if (splitRule(v).target) {
+			hint.setText(t(splitRule(v).rule.endsWith("month") ? "repeat.flexibleMonth" : "repeat.flexibleWeek", splitRule(v).target!));
 			return;
 		}
 		const next = nextLabel(v, getDate());

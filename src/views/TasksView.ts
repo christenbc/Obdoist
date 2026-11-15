@@ -17,6 +17,8 @@ import { confirmDeleteMember, MemberDialog } from "./MemberDialog";
 import { promptSection } from "./Prompt";
 import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
+import { renderHabits } from "./HabitsView";
+import { plainTitle } from "../parentmatch";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
@@ -41,8 +43,9 @@ export function parseNav(key: string | undefined): NavTarget {
 	if (key.startsWith("project:")) return { type: "project", name: key.slice(8) };
 	if (key.startsWith("label:")) return { type: "label", name: key.slice(6) };
 	if (key.startsWith("custom:")) return { type: "custom", id: key.slice(7) };
+	if (key.startsWith("habit:")) return { type: "habit", id: key.slice(6) };
 	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
-	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "filters" || key === "members" || key === "completed") return { type: key };
+	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "habits" || key === "filters" || key === "members" || key === "completed") return { type: key };
 	if (key === "search") return { type: "search", query: "" };
 	return { type: "today" };
 }
@@ -218,7 +221,7 @@ export class TasksView extends ItemView {
 
 	/** Task views get the field. The filters catalog and the global search page do not. */
 	private showsViewSearch(n: NavTarget): boolean {
-		return n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id));
+		return n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "dashboard" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
 	}
 
 	private isSearchOpen(): boolean {
@@ -298,7 +301,8 @@ export class TasksView extends ItemView {
 		reorder?: { group: string; key: string; onDrop(from: string, where: "before" | "after"): void },
 	): void {
 		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
-		const active = navKey(nav) === navKey(this.nav);
+		// a habit in detail still belongs to the Habits entry
+		const active = navKey(nav) === navKey(this.nav) || (nav.type === "habits" && this.nav.type === "habit");
 		if (active) item.addClass("is-active");
 		if (tree) {
 			item.style.setProperty("--tdt-depth", String(tree.depth));
@@ -460,6 +464,7 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "calendar-check", t("nav.today"), { type: "today" }, todayCount, "is-today");
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
 		this.navItem(nav, "pie-chart", t("nav.dashboard"), { type: "dashboard" });
+		this.navItem(nav, "repeat", t("nav.habits"), { type: "habits" });
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
 		this.navItem(nav, "users", t("nav.members"), { type: "members" });
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
@@ -669,7 +674,7 @@ export class TasksView extends ItemView {
 			this.registerDomEvent(clear, "mousedown", (e) => e.preventDefault());
 			this.registerDomEvent(clear, "click", () => closeSearch());
 		}
-		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id))) {
+		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			// bulk edit: pick several tasks (Gantt labels are not task rows)
 			if (this.viewState().mode !== "gantt") {
 				const sb = row.createEl("button", { cls: `tdt-layout-btn tdt-select-btn${this.selection.selecting ? " is-active" : ""}`, type: "button", attr: { "aria-label": t("nav.select"), "aria-pressed": String(this.selection.selecting) } });
@@ -739,6 +744,12 @@ export class TasksView extends ItemView {
 				return t("nav.upcoming");
 			case "dashboard":
 				return t("nav.dashboard");
+			case "habits":
+				return t("nav.habits");
+			case "habit": {
+				const log = this.plugin.index.habits.get(n.id);
+				return log ? plainTitle(log.title) || log.id : t("nav.habits");
+			}
 			case "filters":
 				return t("filters.title");
 			case "members":
@@ -770,7 +781,7 @@ export class TasksView extends ItemView {
 		const el = this.contentEl2;
 		const scroll = el.scrollTop;
 		el.empty();
-		el.toggleClass("is-dashboard", this.nav.type === "dashboard");
+		el.toggleClass("is-dashboard", this.nav.type === "dashboard" || this.nav.type === "habits" || this.nav.type === "habit");
 		const idx = this.plugin.index;
 		if (!idx.built) {
 			el.createDiv({ cls: "tdt-muted tdt-loading", text: t("loading") });
@@ -778,6 +789,11 @@ export class TasksView extends ItemView {
 		}
 		if (this.nav.type === "dashboard") {
 			this.renderDashboard(el);
+			el.scrollTop = scroll;
+			return;
+		}
+		if (this.nav.type === "habits" || this.nav.type === "habit") {
+			this.renderHabits(el);
 			el.scrollTop = scroll;
 			return;
 		}
@@ -1188,6 +1204,20 @@ export class TasksView extends ItemView {
 			(nav) => this.go(nav),
 			{ plugin: this.plugin, owner: this, app: this.app },
 		);
+	}
+
+	private renderHabits(el: HTMLElement): void {
+		const idx = this.plugin.index;
+		const ed = this.plugin.editor;
+		renderHabits(el, {
+			logs: [...idx.habits.values()],
+			today: today(),
+			weekStart: this.plugin.settings.weekStart,
+			open: this.nav.type === "habit" ? this.nav.id : null,
+			// the detail is a page of its own, so the back and forward arrows move between it and the list
+			setOpen: (id) => this.go(id ? { type: "habit", id } : { type: "habits" }),
+			setDay: (id, date, state) => void ed.run(() => ed.setHabitDay(id, date, state)),
+		});
 	}
 
 	private renderFilters(el: HTMLElement): void {

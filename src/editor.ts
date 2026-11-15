@@ -1,12 +1,14 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
+import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
 import type { ChildLine, Priority, Task } from "./model";
-import { nextOccurrence } from "./recurrence";
+import { nextOccurrence, parseRecurrence } from "./recurrence";
+import { plainTitle } from "./parentmatch";
+import { effectiveTarget, splitRule, habitPath, newHabitId, parseHabitLog, periodOf, renderHabitLog, scheduleSeg, setEntry, updateMeta, type HabitLog, type HabitState } from "./habitlog";
 import type { Settings } from "./settings";
 import { UndoStack, addChange, type FileChange, type UndoEntry, type UndoFS, type UndoResult } from "./undo";
 
@@ -167,6 +169,11 @@ function locate(lines: string[], task: Task): number {
 	return best;
 }
 
+/** What toggling a task did, for the habit log. */
+type ToggleOutcome =
+	| { kind: "reopen"; habitId?: string; date?: string }
+	| { kind: "complete"; habit?: { id: string; title: string; project?: string; rule: string; target?: number; anchor?: string } };
+
 /** How each action that writes is called in the "undo" toast; a function gets the call's arguments. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
@@ -181,6 +188,8 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	removeDependency: "undo.taskUpdated",
 	toggle: (task: Task) => (task.done ? "undo.taskReopened" : "undo.taskCompleted"),
 	setInProgress: (_task: Task, on: boolean) => (on ? "undo.taskStarted" : "undo.taskStopped"),
+	skipHabit: "undo.habitSkipped",
+	setHabitDay: "undo.habitUpdated",
 	delete: "undo.taskDeleted",
 	addTask: "undo.taskAdded",
 	moveTask: "undo.taskMoved",
@@ -305,6 +314,7 @@ export class TaskEditor {
 		};
 		const res = await this.undo.undo(fs);
 		this.index.refreshMembers();
+		await this.index.refreshHabits();
 		return res;
 	}
 
@@ -394,40 +404,197 @@ export class TaskEditor {
 		return this.update(task, { status: on ? "/" : " ", doneDate: null });
 	}
 
+	// ------------------------------------------------------------- toggling
+
+	private habitsOn(): boolean {
+		return !!this.settings().habitsFolder;
+	}
+
+	private takenHabitIds(): Set<string> {
+		const taken = new Set<string>(this.index.habits.keys());
+		for (const x of this.index.all) if (x.habitId) taken.add(x.habitId);
+		return taken;
+	}
+
+	private habitFile(id: string): TFile | null {
+		const f = this.app.vault.getAbstractFileByPath(habitPath(this.settings().habitsFolder, id));
+		return f instanceof TFile ? f : null;
+	}
+
+	private async readHabit(id: string): Promise<HabitLog | null> {
+		const f = this.habitFile(id);
+		return f ? parseHabitLog(await this.app.vault.read(f), f.path) : null;
+	}
+
 	async toggle(task: Task): Promise<void> {
 		// a task blocked by an unfinished one cannot be completed (it can still be reopened)
 		if (!task.done && task.isBlocked) throw new BlockedError();
-		return this.mutate(task, (lines, i) => this.toggleLine(lines, i));
+		const p = parseLine(task.raw);
+		const target = p && !task.done && this.habitsOn() ? effectiveTarget(p.recurrence, p.target) : undefined;
+		if (p && target) return this.toggleFlexible(task, p, target);
+		await this.toggleAndLog(task);
 	}
 
-	/** Complete or reopen the task on line `i`; completing a recurring one inserts its next occurrence after its block. */
-	private toggleLine(lines: string[], i: number): void {
-		const p = parseLine(lines[i]);
-		if (!p) return;
-		const end = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
-		const todayS = today();
-		if (isDoneStatus(p.status)) {
-			lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
+	/** Complete or reopen, and write what happened to the habit log (recurring tasks only). */
+	private async toggleAndLog(task: Task, period = false): Promise<void> {
+		let outcome: ToggleOutcome | undefined;
+		await this.mutate(task, (lines, i) => {
+			outcome = this.toggleLine(lines, i, { habit: this.habitsOn(), period });
+		});
+		await this.logOutcome(task, outcome);
+	}
+
+	private async logOutcome(task: Task, outcome: ToggleOutcome | undefined): Promise<void> {
+		if (!outcome || !this.habitsOn()) return;
+		if (outcome.kind === "reopen") {
+			// the day this completion counted for no longer does
+			if (outcome.habitId && outcome.date && this.habitFile(outcome.habitId)) await this.writeHabitDay(outcome.habitId, outcome.date, null);
 			return;
 		}
-		const original = lines[i];
-		lines[i] = patchLine(original, { status: "x", doneDate: todayS });
-		if (!p.recurrence) return;
+		if (outcome.habit) await this.logHabit(task, { ...outcome.habit, title: task.title, project: task.project }, today(), "done");
+	}
 
-		const base = p.scheduled ?? p.due ?? p.start;
-		const next = nextOccurrence(p.recurrence, base, todayS);
-		if (!next) return;
-		const patch: LinePatch = { status: " ", doneDate: null, id: null };
+	/**
+	 * A flexible habit (`🔁 every week` + `🎯 3`): each check logs today; the line stays open until the
+	 * target of the week/month is reached, and then it completes and moves to the next period.
+	 * Checking again the same day takes today's entry back.
+	 */
+	private async toggleFlexible(task: Task, p: ParsedLine, target: number): Promise<void> {
+		const todayS = today();
+		const unit = parseRecurrence(p.recurrence!)!.unit as "week" | "month";
+		const per = periodOf(unit, todayS, this.settings().weekStart);
+		let t = task;
+		if (!p.habitId) {
+			// the line needs its habit id first (a block id of the user's own: no habit log, plain behaviour)
+			let raw = "";
+			await this.mutate(task, (lines, i) => {
+				lines[i] = patchLine(lines[i], { habitId: newHabitId(this.takenHabitIds()) });
+				raw = lines[i];
+			});
+			t = { ...task, raw };
+			if (!parseLine(raw)?.habitId) return this.toggleAndLog(t);
+		}
+		const id = parseLine(t.raw)!.habitId!;
+		const ref = { id, title: task.title, project: task.project, rule: p.recurrence!, target, anchor: p.scheduled ?? p.due ?? p.start };
+		const log = await this.readHabit(id);
+		const days = [...(log?.entries ?? [])].filter(([d, s]) => s === "done" && d >= per.start && d <= per.end).map(([d]) => d);
+		if (days.includes(todayS)) {
+			await this.writeHabitDay(id, todayS, null); // second check on the same day: take it back
+			return;
+		}
+		if (days.length + 1 >= target) {
+			await this.toggleAndLog(t, true);
+			return;
+		}
+		await this.logHabit(t, ref, todayS, "done");
+	}
+
+	/**
+	 * Skip this occurrence of a recurring task on purpose: the dates move to the next one with no
+	 * completed copy, and the habit log records the skipped day (it breaks no streak).
+	 */
+	async skipHabit(task: Task): Promise<void> {
+		const todayS = today();
+		let ref: { id: string; day: string; rule: string; target?: number } | undefined;
+		await this.mutate(task, (lines, i) => {
+			const p = parseLine(lines[i]);
+			if (!p?.recurrence || isDoneStatus(p.status)) return;
+			const base = p.scheduled ?? p.due ?? p.start;
+			const next = nextOccurrence(p.recurrence, base, todayS);
+			if (!next) return;
+			const line = !p.habitId && this.habitsOn() ? patchLine(lines[i], { habitId: newHabitId(this.takenHabitIds()) }) : lines[i];
+			lines[i] = patchLine(line, this.shiftDates(p, next, base));
+			const id = parseLine(lines[i])?.habitId;
+			if (id) ref = { id, day: base ?? todayS, rule: p.recurrence, target: p.target };
+		});
+		if (!ref || !this.habitsOn()) return;
+		await this.logHabit(task, { id: ref.id, title: task.title, project: task.project, rule: ref.rule, target: ref.target }, ref.day, "skip");
+	}
+
+	/** Mark a day of a habit as done, skipped, or (null) nothing, in its log only. */
+	async setHabitDay(habitId: string, date: string, state: HabitState | null): Promise<void> {
+		if (!this.habitFile(habitId)) throw new StaleError();
+		await this.writeHabitDay(habitId, date, state);
+	}
+
+	private async writeHabitDay(id: string, date: string, state: HabitState | null): Promise<void> {
+		const f = this.habitFile(id);
+		if (f) await this.proc(f, (data) => setEntry(data, date, state));
+	}
+
+	/** Write `state` for `date` in the task's habit log, creating the log (seeded with past completions) on first use. */
+	private async logHabit(
+		task: Task,
+		h: { id: string; title: string; project?: string; rule: string; target?: number; anchor?: string },
+		date: string,
+		state: HabitState,
+	): Promise<void> {
+		const path = habitPath(this.settings().habitsFolder, h.id);
+		h = { ...h, title: plainTitle(h.title) || h.title }; // a task titled `[[Go to the gym]]` is logged as `Go to the gym`
+		const existing = this.app.vault.getAbstractFileByPath(path);
+		if (existing instanceof TFile) {
+			await this.proc(existing, (data) => updateMeta(setEntry(data, date, state), { title: h.title, project: h.project, schedule: scheduleSeg(date, h.rule, h.target) }));
+			return;
+		}
+		// first completion: the past completions of this same recurring task in the same note count too
+		const rule = scheduleSeg(date, h.rule).rule;
+		const entries = new Map<string, HabitState>();
+		for (const x of this.index.all) {
+			if (x.path !== task.path || x.titleRaw !== task.titleRaw || !x.done || x.cancelled || !x.doneDate || !x.recurrence) continue;
+			const r = parseRecurrence(x.recurrence);
+			if (r && scheduleSeg(date, x.recurrence).rule === rule) entries.set(x.doneDate, "done");
+		}
+		entries.set(date, state);
+		const first = [h.anchor ?? date, date, ...entries.keys()].sort()[0];
+		const file = await this.ensureFile(path);
+		await this.proc(file, () => renderHabitLog({ id: h.id, title: h.title, project: h.project, schedule: [scheduleSeg(first, h.rule, h.target)], entries }));
+	}
+
+	/** The date fields of the next occurrence of a recurring task (next = its date, base = the date it is moved from). */
+	private shiftDates(p: ParsedLine, next: string, base: string | undefined): LinePatch {
+		const patch: LinePatch = {};
 		if (base) {
 			const delta = diffDays(next, base);
 			if (p.due) patch.due = addDays(p.due, delta);
 			if (p.scheduled) patch.scheduled = addDays(p.scheduled, delta);
 			if (p.start) patch.start = addDays(p.start, delta);
 		} else patch.due = next;
+		return patch;
+	}
+
+	/**
+	 * Complete or reopen the task on line `i`; completing a recurring one inserts its next occurrence after its block.
+	 * `habit` also gives a recurring task its `^hb-` id (so it can be logged); `period` moves a flexible habit to the
+	 * start of the next week/month instead of the next date of its rule.
+	 */
+	private toggleLine(lines: string[], i: number, opts: { habit?: boolean; period?: boolean } = {}): ToggleOutcome | undefined {
+		const p = parseLine(lines[i]);
+		if (!p) return;
+		const end = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
+		const todayS = today();
+		if (isDoneStatus(p.status)) {
+			lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
+			return { kind: "reopen", habitId: p.habitId, date: p.doneDate };
+		}
+		let original = lines[i];
+		const recurring = !!p.recurrence && !!parseRecurrence(p.recurrence);
+		if (opts.habit && recurring && !p.habitId) original = patchLine(original, { habitId: newHabitId(this.takenHabitIds()) });
+		const habitId = parseLine(original)?.habitId; // stays empty when the line already has a block id of its own
+		lines[i] = patchLine(original, { status: "x", doneDate: todayS });
+		if (!p.recurrence) return { kind: "complete" };
+		const habit = opts.habit && recurring && habitId ? { id: habitId, title: p.title, project: undefined, rule: p.recurrence, target: p.target, anchor: p.scheduled ?? p.due ?? p.start } : undefined;
+
+		const base = p.scheduled ?? p.due ?? p.start;
+		const target = effectiveTarget(p.recurrence, p.target);
+		const rule = parseRecurrence(p.recurrence);
+		const next = opts.period && target && rule ? periodOf(rule.unit as "week" | "month", todayS, this.settings().weekStart).next : nextOccurrence(p.recurrence, base, todayS);
+		if (!next) return { kind: "complete", habit };
+		const patch: LinePatch = { status: " ", doneDate: null, id: null, ...this.shiftDates(p, next, base) };
 		if (p.created) patch.created = todayS;
 		const copy = [patchLine(original, patch)];
 		for (const c of directChildren(lines, i, end)) if (c.kind === "desc") copy.push(c.raw);
 		lines.splice(end + 1, 0, ...copy);
+		return { kind: "complete", habit };
 	}
 
 	delete(task: Task): Promise<void> {
@@ -484,6 +651,10 @@ export class TaskEditor {
 		}
 		if (opts.toggleDone && !task.done && finalBlocked) throw new BlockedError();
 
+		// completing is done afterwards through `toggle` (so a recurring task is logged as a habit), unless the
+		// task also changes note: the block that moves must already hold the result
+		const moving = opts.project !== undefined && this.targetPath(opts.project ?? undefined) !== task.path;
+		const toggleAfter = !!opts.toggleDone && !moving;
 		let block: string[] = [];
 		await this.mutate(task, (lines, i, end0) => {
 			const width = indentWidth(/^\s*/.exec(lines[i])![0]);
@@ -543,10 +714,14 @@ export class TaskEditor {
 			}
 
 			if (Object.keys(patch).length) lines[i] = patchLine(lines[i], patch);
-			if (opts.toggleDone) this.toggleLine(lines, i); // last: a recurring task adds its next occurrence after the block
+			if (opts.toggleDone && !toggleAfter) this.toggleLine(lines, i); // last: a recurring task adds its next occurrence after the block
 			refresh();
 			block = lines.slice(i, end + 1);
 		});
+		if (toggleAfter) {
+			await this.toggle({ ...task, raw: block[0], isBlocked: finalBlocked });
+			return;
+		}
 		if (opts.project === undefined) return;
 		const project = opts.project ?? undefined;
 		if (this.targetPath(project) === task.path) return;
@@ -648,6 +823,14 @@ export class TaskEditor {
 		return normalizePath(s.inboxFile || "tasks/active.md");
 	}
 
+	/** `every week x3` → `🔁 every week` + `🎯 3`. */
+	private recurrencePatch(text: string | undefined): LinePatch {
+		if (!text?.trim()) return {};
+		const { rule, target } = splitRule(text);
+		const n = effectiveTarget(rule, target);
+		return n ? { recurrence: rule, target: n } : { recurrence: rule };
+	}
+
 	private buildLine(n: NewTask, indent: string): string {
 		let line = `${indent}- [ ] ${n.title.trim()}`;
 		line = patchLine(line, {
@@ -655,7 +838,7 @@ export class TaskEditor {
 			scheduled: n.due ?? undefined, // NewTask.due is the task's date: written as ⏳
 			due: n.deadline ?? undefined,
 			assignee: n.assignee,
-			recurrence: n.recurrence ?? undefined,
+			...this.recurrencePatch(n.recurrence),
 			priority: n.priority && n.priority < 4 ? n.priority : undefined,
 			created: today(),
 		});

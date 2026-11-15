@@ -145,6 +145,10 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 					onClick: () => choose(o.rule),
 				});
 			}
+			for (const [n, per] of [[2, "week"], [3, "week"], [4, "week"], [5, "week"], [4, "month"]] as const) {
+				const rule = `every ${per} x${n}`;
+				popItem(list, { icon: "target", label: t(per === "week" ? "repeat.timesWeek" : "repeat.timesMonth", n), checked: rule === cur.toLowerCase(), onClick: () => choose(rule) });
+			}
 			popItem(list, {
 				icon: "settings-2",
 				label: t("repeat.custom"),

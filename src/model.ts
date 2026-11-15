@@ -54,6 +54,10 @@ export interface Task {
 	duration?: number;
 	priority: Priority;
 	recurrence?: string;
+	/** `🎯 N`: times per period for a flexible habit */
+	target?: number;
+	/** `^hb-xxxxxx`: the habit log this recurring task writes to */
+	habitId?: string;
 	id?: string;
 	blockedBy: string[];
 	/** member the task is assigned to: the note name from `👤 [[Name]]` */
@@ -116,6 +120,9 @@ export type NavTarget =
 	| { type: "today" }
 	| { type: "upcoming" }
 	| { type: "dashboard" }
+	| { type: "habits" }
+	/** one habit in detail (its id is the `hb-…` of the log) */
+	| { type: "habit"; id: string }
 	| { type: "filters" }
 	| { type: "members" }
 	| { type: "completed" }
@@ -134,6 +141,8 @@ export function navKey(n: NavTarget): string {
 			return `filter:${n.id}`;
 		case "custom":
 			return `custom:${n.id}`;
+		case "habit":
+			return `habit:${n.id}`;
 		case "search":
 			return "search";
 		default:

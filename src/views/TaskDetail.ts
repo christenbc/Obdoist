@@ -1,3 +1,4 @@
+import { effectiveTarget, joinRule, splitRule } from "../habitlog";
 import { App, Component, FuzzySuggestModal, Menu, Modal, Notice, setIcon } from "obsidian";
 import type { LinePatch } from "../codec";
 import { parseYmd } from "../dates";
@@ -68,7 +69,7 @@ function snapshot(task: Task): Draft {
 		priority: task.priority,
 		assignee: task.assignee ?? "",
 		project: task.project ?? "",
-		recurrence: task.recurrence ?? "",
+		recurrence: joinRule(task.recurrence, task.target),
 		labels: task.labels.map((l) => `#${l}`).join(" "),
 		description: task.description.join("\n"),
 	};
@@ -342,7 +343,11 @@ export class TaskDetailModal extends Modal {
 		if (d.time !== b.time) patch.time = d.time || null;
 		if (d.priority !== b.priority) patch.priority = d.priority;
 		if (d.assignee !== b.assignee) patch.assignee = d.assignee || null;
-		if (d.recurrence.trim() !== b.recurrence) patch.recurrence = d.recurrence.trim() || null;
+		if (d.recurrence.trim() !== b.recurrence) {
+			const { rule, target } = splitRule(d.recurrence);
+			patch.recurrence = rule || null;
+			patch.target = rule && effectiveTarget(rule, target) ? target! : null;
+		}
 		const edits: DetailEdits = {
 			patch,
 			description: d.description !== b.description ? d.description : undefined,

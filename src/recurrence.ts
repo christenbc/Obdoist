@@ -141,7 +141,7 @@ const daysInMonth = (s: string) => {
 };
 
 /** n-th (or last, n = -1) `wd` of the month that contains `anyDay`. */
-function nthWeekday(anyDay: string, n: number, wd: number): string {
+export function nthWeekday(anyDay: string, n: number, wd: number): string {
 	const first = monthStart(anyDay);
 	if (n > 0) return addDays(first, ((wd - weekday(first) + 7) % 7) + 7 * (n - 1));
 	const last = addDays(first, daysInMonth(first) - 1);

@@ -8,12 +8,14 @@
 import type { ChildKind, ChildLine, Priority, Section, Task } from "./model";
 
 const VS = "\\uFE0F?";
-const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
+const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🎯|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
 const MARKER_RE = new RegExp(`(?:${MARKERS})`, "u");
-/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration and 👤 assignee). */
-const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "")})`, "u");
+/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration, 👤 assignee and 🎯 target). */
+const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "").replace("|🎯", "")})`, "u");
 const PRIORITY_RE = new RegExp(`\\s*(?:🔺|⏫|🔼|🔽|⏬)${VS}`, "gu");
 const BLOCK_ID_RE = /\s\^[A-Za-z0-9-]+$/;
+/** The block id Obdoist gives a recurring task so its habit log can find it again. */
+const HABIT_ID_RE = /^\s\^(hb-[a-z0-9]{6})$/;
 const TASK_LINE_RE = /^(\s*)([-*+])\s+\[(.)\](?:\s+(.*))?$/;
 const BULLET_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 const TS_RE = /^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?):\s?(.*)$/;
@@ -30,6 +32,7 @@ const RE = {
 	time: tok("⏰", "(\\d{1,2}:\\d{2})"),
 	duration: tok("⏱", "(\\d+h\\d+m|\\d+h|\\d+m)"),
 	id: tok("🆔", "([A-Za-z0-9_-]+)"),
+	target: tok("🎯", "(\\d{1,2})"),
 	assignee: new RegExp(`👤${VS}\\s*(?:\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|[^\\]]*)?\\]\\]|([^\\s]+))`, "u"),
 	blockedBy: tok("⛔", "([A-Za-z0-9_,-]+)"),
 	recurrence: new RegExp(`🔁${VS}\\s*((?:(?!${MARKERS}).)+)`, "u"),
@@ -79,6 +82,10 @@ export interface ParsedLine {
 	duration?: number;
 	priority: Priority;
 	recurrence?: string;
+	/** 🎯 N: times per period for a flexible habit (`🔁 every week` + `🎯 3`) */
+	target?: number;
+	/** `^hb-xxxxxx` block id: the habit this recurring task is logged under */
+	habitId?: string;
 	id?: string;
 	blockedBy: string[];
 	assignee?: string;
@@ -120,11 +127,17 @@ function stripLabels(text: string): string {
 		.trim();
 }
 
+/** `🎯 3` → 3 (1–99); anything else is no target. */
+function parseTarget(s: string | undefined): number | undefined {
+	const n = s ? Number(s) : NaN;
+	return n >= 1 && n <= 99 ? n : undefined;
+}
+
 export function parseLine(line: string): ParsedLine | null {
 	const m = TASK_LINE_RE.exec(line);
 	if (!m) return null;
 	const [, indent, , status] = m;
-	const [body] = splitBlockId(m[4] ?? "");
+	const [body, blockId] = splitBlockId(m[4] ?? "");
 	const idx = body.search(MARKER_RE);
 	const titleRaw = (idx === -1 ? body : body.slice(0, idx)).trim();
 	const g = (re: RegExp) => re.exec(body)?.[1];
@@ -144,6 +157,8 @@ export function parseLine(line: string): ParsedLine | null {
 		duration: parseDuration(g(RE.duration)),
 		priority: prio as Priority,
 		recurrence: g(RE.recurrence)?.trim(),
+		target: parseTarget(g(RE.target)),
+		habitId: HABIT_ID_RE.exec(blockId)?.[1],
 		id: g(RE.id),
 		blockedBy: blocked ? blocked.split(",").filter(Boolean) : [],
 		assignee: parseAssignee(body),
@@ -169,6 +184,10 @@ export interface LinePatch {
 	duration?: number | null;
 	priority?: Priority;
 	recurrence?: string | null;
+	/** times per period (🎯); null removes */
+	target?: number | null;
+	/** habit id for the trailing `^hb-…` block id; null removes it. A line that already has some other block id keeps it. */
+	habitId?: string | null;
 	id?: string | null;
 	blockedBy?: string[] | null;
 	/** member note name; null removes */
@@ -208,7 +227,8 @@ export function patchLine(line: string, patch: LinePatch): string {
 	const m = TASK_LINE_RE.exec(line);
 	if (!m) return line;
 	const [, indent, bullet, status] = m;
-	const [bodyWithSpace, blockId] = splitBlockId(m[4] ?? "");
+	const [bodyWithSpace, blockId0] = splitBlockId(m[4] ?? "");
+	let blockId = blockId0;
 	let body = bodyWithSpace;
 	let newStatus = status;
 
@@ -240,6 +260,8 @@ export function patchLine(line: string, patch: LinePatch): string {
 		body = setToken(body, "⏱️", RE.duration, patch.duration === null ? null : formatDuration(patch.duration), afterTime);
 	}
 	if (patch.recurrence !== undefined) body = setToken(body, "🔁", RE.recurrence, patch.recurrence);
+	if (patch.target !== undefined) body = setToken(body, "🎯", RE.target, patch.target === null ? null : String(patch.target), "afterTitle");
+	if (patch.habitId !== undefined && (!blockId || HABIT_ID_RE.test(blockId))) blockId = patch.habitId ? ` ^${patch.habitId}` : "";
 	if (patch.assignee !== undefined) {
 		// Obdoist extension: after ⏱️/⏰ if present, else right after the title (before the Tasks fields)
 		const afterTimes = (b: string, text: string) =>
@@ -522,6 +544,8 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			duration: p.duration,
 			priority: p.priority,
 			recurrence: p.recurrence,
+			target: p.target,
+			habitId: p.habitId,
 			id: p.id,
 			blockedBy: p.blockedBy,
 			assignee: p.assignee,

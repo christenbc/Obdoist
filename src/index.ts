@@ -1,3 +1,4 @@
+import { parseHabitLog, type HabitLog } from "./habitlog";
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
 import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, type ProjectColor } from "./codec";
 import { linkDependencies } from "./deps";
@@ -35,6 +36,8 @@ export class TaskIndex extends Events {
 	all: Task[] = [];
 	byId = new Map<string, Task>();
 	duplicateIds: string[] = [];
+	/** habit logs by habit id */
+	habits = new Map<string, HabitLog>();
 	built = false;
 	private building: Promise<void> | null = null;
 	private emitChanged = debounce(() => this.trigger("changed"), 60, true);
@@ -50,6 +53,10 @@ export class TaskIndex extends Events {
 			metadataCache.on("changed", (file, data) => {
 				if (this.isMember(file.path)) this.refreshMembers();
 				if (!this.built) return;
+				if (this.isHabitLog(file.path)) {
+					this.applyHabit(file.path, data);
+					return;
+				}
 				this.applyContent(file, data);
 			}),
 		);
@@ -57,6 +64,10 @@ export class TaskIndex extends Events {
 			vault.on("delete", (f: TAbstractFile) => {
 				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
+				if (this.isHabitLog(f.path)) {
+					this.dropHabit(f.path);
+					return;
+				}
 				// a project note with no tasks is absent from `files`, but still listed until we relink
 				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path) || this.parents.has(f.path) || this.colors.has(f.path);
 				this.sections.delete(f.path);
@@ -71,6 +82,11 @@ export class TaskIndex extends Events {
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
 				if (this.isMember(f.path) || this.isMember(oldPath)) this.refreshMembers();
 				if (!this.built) return;
+				if (this.isHabitLog(oldPath)) this.dropHabit(oldPath);
+				if (this.isHabitLog(f.path)) {
+					if (f instanceof TFile) this.applyHabit(f.path, await vault.cachedRead(f));
+					return;
+				}
 				this.sections.delete(oldPath);
 				this.statuses.delete(oldPath);
 				this.parents.delete(oldPath);
@@ -114,10 +130,41 @@ export class TaskIndex extends Events {
 		return this.members.find((m) => m.key === k) ?? this.members.find((m) => memberKey(m.name) === k);
 	}
 
+	/** a note in the habits folder: a log, never a source of tasks */
+	isHabitLog(path: string): boolean {
+		const folder = this.getSettings().habitsFolder;
+		return !!folder && path.startsWith(folder + "/") && path.endsWith(".md");
+	}
+
+	private applyHabit(path: string, content: string): void {
+		this.dropHabit(path, false);
+		const log = parseHabitLog(content, path);
+		if (log) this.habits.set(log.id, log);
+		this.emitChanged();
+	}
+
+	private dropHabit(path: string, emit = true): void {
+		for (const [id, h] of this.habits) if (h.path === path) this.habits.delete(id);
+		if (emit) this.emitChanged();
+	}
+
+	/** Read every habit log again (the folder is small: one note per recurring task). */
+	async refreshHabits(): Promise<void> {
+		const next = new Map<string, HabitLog>();
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			if (!this.isHabitLog(f.path)) continue;
+			const log = parseHabitLog(await this.app.vault.cachedRead(f), f.path);
+			if (log) next.set(log.id, log);
+		}
+		this.habits = next;
+		this.emitChanged();
+	}
+
 	isExcluded(path: string): boolean {
 		const s = this.getSettings();
 		if (!path.endsWith(".md")) return true;
 		if (path.startsWith(".obsidian/")) return true;
+		if (this.isHabitLog(path)) return true;
 		const ex = s.excludeFolders
 			.split(",")
 			.map((x) => x.trim().replace(/\/$/, ""))
@@ -205,6 +252,7 @@ export class TaskIndex extends Events {
 		this.built = true;
 		this.building = null;
 		this.refreshMembers();
+		await this.refreshHabits();
 		this.relink();
 	}
 

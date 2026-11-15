@@ -41,6 +41,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `⏰ 19:20`                                           | time of day                                                                        | Abyss Tasks (not in Tasks)                                           |
 | `⏱️ 1h30m`                                           | planned duration                                                                   | Abyss Tasks (not in Tasks)                                           |
 | `👤 [[Ana López]]`                                   | assignee: a member note                                                            | Obdoist (not in Tasks)                                               |
+| `🎯 3`                                               | times per week or month, with `🔁 every week` / `🔁 every month` (a flexible habit) | Obdoist (not in Tasks)                                               |
+| `^hb-3f9a2c`                                         | block id that ties a recurring task to its habit log                               | Obdoist (an ordinary Obsidian block id)                              |
 | `- > text`                                           | description, as an indented child line                                             | Abyss Tasks                                                          |
 | `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Abyss Tasks                                                          |
 | `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
@@ -82,6 +84,28 @@ Completing skips tasks blocked by an unfinished dependency, and says how many it
 ## Undo
 
 Every change made through the plugin (completing, editing, moving or deleting a task, bulk edits, adding a task, projects, sections, members) shows a toast with an **Undo** button for a few seconds. The command **Undo the last change** goes back further, one action at a time (the last 30 are kept while Obsidian is open). Undo puts the affected notes back as they were, but only if none of them has changed since the action: if you or a sync edited one in the meantime, nothing is touched and you are told why. Edits you make directly in the notes are not part of this history.
+
+## Habits
+
+Every recurring task (`🔁`) is a habit. The first time you complete one, Obdoist gives the line a block id (`^hb-3f9a2c`, copied to every occurrence) and starts a log note for it in the habits folder (`Obdoist/habits` by default; see **Settings → Habits folder**, leave it empty to switch the log off). The task stays a line; the log holds one line per day:
+
+```markdown
+---
+obdoist: habit
+habit: hb-3f9a2c
+title: "Meditar"
+schedule:
+  - "2026-11-10 every day"
+---
+- 2026-11-14 ✅
+- 2026-11-13 ⏭
+```
+
+`✅` is done and `⏭` is skipped on purpose; a day the schedule asked for with no line is a miss. Completing a task adds today, reopening it takes that day back, and **Skip this time** (task menu) moves a recurring task to its next date and logs the skipped day. The schedule is kept with the day it started to apply, so changing `every day` to `every weekday` does not rewrite the past. The first log also counts the earlier completions of the same recurring task in the same note. Renaming the task does not split its history: the block id is the identity. Logs are plain notes, so you can edit them by hand or query them from other tools. Undo covers the task and its log in one step.
+
+**Flexible habits.** `🔁 every week` plus `🎯 3` (pick **3 times a week** in the repeat menu, or type `3`) means "three times per week" (or per month). Each check logs today and the row shows `2/3`; when the target is met the task completes and moves to the start of the next week or month. Checking again the same day takes it back. Weeks start on the day set in **Settings**.
+
+The **Habits** page lists every habit with its last 56 days, current and best streak and 30-day completion rate. Open one for its 12-month heatmap, completion by period (30 days, 90 days, 12 months), a pattern by day of the week and a weekly trend. Click a past day in the heatmap to mark it done, skipped or empty, which is how you fill in a day you forgot. A streak counts days in a row asked for (or weeks/months for a flexible habit); skipped days do not break it.
 
 ## Archiving projects
 

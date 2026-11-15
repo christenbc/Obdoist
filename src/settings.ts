@@ -9,6 +9,8 @@ export interface Settings {
 	projectsFolder: string;
 	/** folder whose notes are the members (people tasks can be assigned to) */
 	membersFolder: string;
+	/** folder of the habit logs (one note per recurring task, one line per day) */
+	habitsFolder: string;
 	/** key of the member that means "me" (default author of comments) */
 	me: string;
 	inboxScope: "all" | "file";
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	inboxFile: "Obdoist/inbox.md",
 	projectsFolder: "Obdoist/projects",
 	membersFolder: "Obdoist/members",
+	habitsFolder: "Obdoist/habits",
 	me: "",
 	inboxScope: "all",
 	language: "auto",
@@ -132,6 +135,10 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			.setName(t("set.members"))
 			.setDesc(t("set.members.desc"))
 			.addText((x) => x.setValue(s.membersFolder).onChange(async (v) => { s.membersFolder = v.trim().replace(/\/$/, ""); await save(true); }));
+		new Setting(el)
+			.setName(t("set.habits"))
+			.setDesc(t("set.habits.desc"))
+			.addText((x) => x.setValue(s.habitsFolder).onChange(async (v) => { s.habitsFolder = v.trim().replace(/\/$/, ""); await save(true); }));
 
 		// "Me": the default member (author of your comments). Typing a new name creates the member note.
 		this.plugin.index.refreshMembers();
