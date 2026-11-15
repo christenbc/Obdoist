@@ -9,6 +9,7 @@ import { datePatch, taskDate, taskDeadline } from "../taskdates";
 import { avatarCircle, renderAvatar } from "./Avatar";
 import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
 import type { NavTarget, Section, Task, ViewState } from "../model";
+import { Selection } from "./selection";
 import { TaskEditor, type SectionRef } from "../editor";
 import type ObdoistPlugin from "../main";
 
@@ -59,6 +60,30 @@ export interface UICtx {
 	openDetail(task: Task): void;
 	quickAdd(opts?: { due?: string; time?: string; project?: string; label?: string; section?: SectionRef | null }): void;
 	setView(patch: Partial<ViewState>): void;
+	/** tasks picked for a bulk edit (one per view) */
+	selection: Selection;
+	/** the selection changed: the view repaints the boxes and the action bar */
+	onSelectionChange(): void;
+	/** the bulk-actions menu, for a right click on a task that is part of the selection */
+	bulkMenu(at: MouseEvent | { x: number; y: number }): void;
+}
+
+/** Ids of the rows on screen, top to bottom (Shift-click selects the range between two of them). */
+function visibleIds(from: HTMLElement): string[] {
+	const root = from.closest(".tdt-root") ?? from.ownerDocument.body;
+	return Array.from(root.querySelectorAll<HTMLElement>(".tdt-row[data-id]")).map((r) => r.dataset.id!);
+}
+
+/** Click on a row while selecting, or with Cmd/Ctrl/Shift held: select instead of opening. Returns true if handled. */
+function selectClick(ctx: UICtx, task: Task, row: HTMLElement, e: MouseEvent | KeyboardEvent): boolean {
+	const sel = ctx.selection;
+	if (e.shiftKey) {
+		sel.range(Selection.id(task), visibleIds(row));
+	} else if (sel.selecting || e.metaKey || e.ctrlKey) {
+		sel.toggle(task);
+	} else return false;
+	ctx.onSelectionChange();
+	return true;
 }
 
 export function dateClass(date: string, todayS: string): string {
@@ -92,10 +117,25 @@ export async function toggleTask(ctx: UICtx, task: Task): Promise<void> {
 }
 
 export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y: number }): void {
+	// a task that is part of a selection of several: the menu acts on all of them
+	if (ctx.selection.size > 1 && ctx.selection.has(task)) {
+		ctx.bulkMenu(ev);
+		return;
+	}
 	const ed = ctx.plugin.editor;
 	// native macOS menus can't show custom DOM (avatars, coloured flags), so use Obsidian's own
 	const menu = new Menu().setUseNativeMenu(false);
 	menu.addItem((i) => i.setTitle(t("task.edit")).setIcon("pencil").onClick(() => ctx.openDetail(task)));
+	menu.addItem((i) =>
+		i
+			.setTitle(t("task.select"))
+			.setIcon("check-square")
+			.onClick(() => {
+				ctx.selection.active = true;
+				if (!ctx.selection.has(task)) ctx.selection.toggle(task);
+				ctx.onSelectionChange();
+			}),
+	);
 	menu.addSeparator();
 	const setDue = (date: string | null) => void ed.run(() => ed.update(task, datePatch(task, date)));
 	const due = taskDate(task);
@@ -197,6 +237,8 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	if (task.done) row.addClass("is-done");
 	if (task.isBlocked) row.addClass("is-blocked");
 	row.dataset.key = task.key;
+	row.dataset.id = Selection.id(task);
+	if (ctx.selection.has(task)) row.addClass("is-selected");
 	if (opts.depth) row.style.setProperty("--tdt-depth", String(opts.depth));
 
 	const locked = task.isBlocked && !task.done;
@@ -212,6 +254,8 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	setIcon(check.firstElementChild as HTMLElement, "check");
 	ctx.owner.registerDomEvent(check, "click", (e) => {
 		e.stopPropagation();
+		// while selecting, the circle is a selection box
+		if (selectClick(ctx, task, row, e)) return;
 		void toggleTask(ctx, task);
 	});
 
@@ -312,8 +356,9 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		taskMenu(ctx, task, e);
 	});
 
-	ctx.owner.registerDomEvent(row, "click", () => {
+	ctx.owner.registerDomEvent(row, "click", (e) => {
 		if (touchDragJustEnded()) return; // the tap that ends a drag is not a click
+		if (selectClick(ctx, task, row, e)) return;
 		ctx.openDetail(task);
 	});
 	let touch: { lastWasTouch(): boolean } | undefined;
@@ -325,13 +370,19 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	});
 	ctx.owner.registerDomEvent(row, "keydown", (e) => {
 		if (e.target !== row) return;
-		if (e.key === "Enter") ctx.openDetail(task);
-		else if (e.key === " ") {
+		if (e.key === "Enter") {
+			if (!selectClick(ctx, task, row, e)) ctx.openDetail(task);
+		} else if (e.key === " ") {
 			e.preventDefault();
-			void toggleTask(ctx, task);
+			if (ctx.selection.selecting) selectClick(ctx, task, row, e);
+			else void toggleTask(ctx, task);
 		}
 	});
 	row.tabIndex = 0;
+	// Shift-click selects a range: do not also select the text between the rows
+	ctx.owner.registerDomEvent(row, "mousedown", (e) => {
+		if (e.shiftKey) e.preventDefault();
+	});
 
 	if (opts.draggable) {
 		row.draggable = true;

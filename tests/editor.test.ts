@@ -8,6 +8,7 @@ import { linkDependencies } from "../src/deps";
 import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleError, TaskEditor, moveSectionLines } from "../src/editor";
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
+import { labelsAfter, withoutDescendants } from "../src/bulk";
 
 const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members" };
 
@@ -913,5 +914,84 @@ describe("managing members", () => {
 		expect(ctx.vault.files.has("members/Ana López.md")).toBe(false);
 		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] call 👤 [[Ana López]]");
 		expect(await ctx.ed.deleteMember(ana())).toBe(false);
+	});
+});
+
+describe("TaskEditor.bulk", () => {
+	let ctx: ReturnType<typeof setup>;
+	beforeEach(() => {
+		ctx = setup({
+			"b.md": [
+				"- [ ] one",
+				"\t- [ ] sub",
+				"- [ ] two 📅 2026-01-01",
+				"- [ ] rec 🔁 every day 📅 2026-01-01",
+				"- [ ] four #x",
+				"- [ ] blocker 🆔 b1",
+				"- [ ] waits ⛔ b1",
+			].join("\n"),
+			"tasks/active.md": "- [ ] inbox one",
+			"projects/p.md": "---\nstatus: wip\n---\n# Tasks\n- [ ] in project",
+		});
+	});
+
+	it("applies one change to several tasks of the same note, leaving the rest alone", async () => {
+		const tasks = ctx.findMany("one", "two", "four");
+		const res = await ctx.ed.bulk(tasks, (x) => ctx.ed.update(x, { priority: 1 }));
+		expect(res).toEqual({ ok: 3, failed: 0, blocked: 0 });
+		for (const title of ["one", "two", "four"]) expect(ctx.find(title).priority).toBe(1);
+		expect(ctx.find("rec").priority).not.toBe(1);
+		expect(ctx.find("two").due).toBe("2026-01-01");
+		expect(ctx.find("sub").title).toBe("sub");
+	});
+
+	it("completes several tasks, including a recurring one that adds a line", async () => {
+		const res = await ctx.ed.bulk(ctx.findMany("rec", "two", "four"), (x) => ctx.ed.toggle(x));
+		expect(res.ok).toBe(3);
+		const text = ctx.vault.files.get("b.md")!;
+		expect(text).toContain(`- [x] two 📅 2026-01-01 ✅ ${today()}`);
+		expect(text).toContain("- [x] four");
+		expect(text.match(/- \[ \] rec/g)).toHaveLength(1); // the next occurrence
+		expect(text).toContain("- [x] rec");
+	});
+
+	it("skips blocked tasks and finishes the others", async () => {
+		const res = await ctx.ed.bulk(ctx.findMany("waits", "two"), (x) => ctx.ed.toggle(x));
+		expect(res).toEqual({ ok: 1, failed: 0, blocked: 1 });
+		expect(ctx.find("two").done).toBe(true);
+		expect(ctx.find("waits").done).toBe(false);
+	});
+
+	it("a stale task counts as failed without stopping the rest", async () => {
+		const [one, two, four] = ctx.findMany("one", "two", "four");
+		ctx.vault.files.set("b.md", ctx.vault.files.get("b.md")!.replace("- [ ] two 📅 2026-01-01\n", ""));
+		const res = await ctx.ed.bulk([one, two, four], (x) => ctx.ed.update(x, { priority: 2 }));
+		expect(res).toEqual({ ok: 2, failed: 1, blocked: 0 });
+		expect(ctx.find("four").priority).toBe(2);
+	});
+
+	it("deletes a selected parent and sub-task without a stale error", async () => {
+		const tasks = withoutDescendants(ctx.findMany("one", "sub", "four"));
+		expect(tasks.map((x) => x.title)).toEqual(["one", "four"]);
+		const res = await ctx.ed.bulk(tasks, (x) => ctx.ed.delete(x));
+		expect(res).toEqual({ ok: 2, failed: 0, blocked: 0 });
+		expect(ctx.vault.files.get("b.md")!.startsWith("- [ ] two")).toBe(true);
+		expect(ctx.vault.files.get("b.md")).not.toContain("sub");
+	});
+
+	it("moves several tasks to a project, a parent taking its sub-task along", async () => {
+		const tasks = withoutDescendants(ctx.findMany("one", "sub", "two"));
+		await ctx.ed.bulk(tasks, (x) => ctx.ed.moveTask(x, "p", { quiet: true }));
+		const dest = ctx.vault.files.get("projects/p.md")!;
+		expect(dest).toContain("- [ ] one\n\t- [ ] sub");
+		expect(dest).toContain("- [ ] two");
+		expect(ctx.vault.files.get("b.md")).not.toContain("- [ ] two");
+	});
+
+	it("adds and removes labels per task", async () => {
+		const tasks = ctx.findMany("one", "four");
+		await ctx.ed.bulk(tasks, (x) => ctx.ed.setLabels(x, labelsAfter(x.labels, ["new"], ["x"])));
+		expect(ctx.find("one").labels).toEqual(["new"]);
+		expect(ctx.find("four").labels).toEqual(["new"]);
 	});
 });

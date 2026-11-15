@@ -71,6 +71,12 @@ The **Members** page in the sidebar manages them without opening the notes. **+*
 
 In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`.
 
+## Editing several tasks at once
+
+Hold **Cmd/Ctrl** and click a task to select it, or **Shift**-click to select the range from the last one you clicked. On touch (or with the mouse) use the **Select** button in the header, or **Select** in a task's **⋯** menu: the circles turn into selection boxes and a bar appears at the bottom with **Select all**, **Complete / Reopen**, **Date**, **Priority**, **Labels**, **Assignee**, **Project** and **Delete**. Right-clicking a selected task opens the same actions as a menu. **Esc** (or ✕) leaves the selection.
+
+Completing skips tasks blocked by an unfinished dependency, and says how many it skipped. Labels show a box per label: checked when every selected task has it, a dash when only some do. Moving or deleting a task takes its sub-tasks along, so a sub-task selected together with its parent is not touched twice. Works in the list, board and calendar agenda; changes are written one task after another and there is no undo, as with single edits.
+
 ## Archiving projects
 
 A project is a note in the projects folder (create one with the **+** next to **My Projects**, or just add a note there). Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.

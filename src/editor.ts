@@ -546,7 +546,7 @@ export class TaskEditor {
 	}
 
 	/** Move a task block into another project note (or the inbox when `project` is undefined). */
-	async moveTask(task: Task, project?: string): Promise<void> {
+	async moveTask(task: Task, project?: string, opts: { quiet?: boolean } = {}): Promise<void> {
 		if (this.targetPath(project) === task.path) return;
 		let block: string[] = [];
 		await this.mutate(task, (lines, i, end) => {
@@ -554,7 +554,29 @@ export class TaskEditor {
 		});
 		await this.appendBlock(project, block, task.indent);
 		await this.delete(task); // remove from the source only after the copy succeeded
-		new Notice(t("task.moved"));
+		if (!opts.quiet) new Notice(t("task.moved"));
+	}
+
+	/**
+	 * Apply `op` to each task, one after another (writes to the same note must not
+	 * overlap). A task that fails, or is blocked, does not stop the rest. Each task
+	 * gets ONE operation: a Task's `raw` is out of date as soon as it has been written.
+	 */
+	async bulk(tasks: Task[], op: (task: Task) => Promise<void>): Promise<{ ok: number; failed: number; blocked: number }> {
+		const res = { ok: 0, failed: 0, blocked: 0 };
+		for (const task of tasks) {
+			try {
+				await op(task);
+				res.ok++;
+			} catch (e) {
+				if (e instanceof BlockedError) res.blocked++;
+				else {
+					res.failed++;
+					if (!(e instanceof StaleError)) console.error("[obdoist]", e);
+				}
+			}
+		}
+		return res;
 	}
 
 	// ----------------------------------------------------------------- nesting

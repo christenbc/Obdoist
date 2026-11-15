@@ -308,6 +308,47 @@ button.tdt-check:hover .tdt-check-mark { opacity: 0.6; }
 .tdt-row.is-done > button.tdt-check, button.tdt-check.is-done { background: var(--tdt-p4); border-color: var(--tdt-p4); color: var(--background-primary); }
 .tdt-row.is-done > button.tdt-check .tdt-check-mark, button.tdt-check.is-done .tdt-check-mark { opacity: 1; }
 
+/* ------------------------------------------------- bulk edit: selection */
+.tdt-row.is-selected, .tdt-row.is-selected:hover { background: var(--tdt-accent-soft); }
+/* while selecting, the completion circle becomes a plain selection box */
+.tdt-root.is-selecting .tdt-row { user-select: none; -webkit-user-select: none; }
+.tdt-root.is-selecting .tdt-row > button.tdt-check {
+	border-radius: 5px; border-color: var(--text-faint); color: var(--background-primary);
+	background: transparent; opacity: 1; border-style: solid; cursor: pointer;
+}
+.tdt-root.is-selecting .tdt-row > button.tdt-check .tdt-check-mark { opacity: 0; }
+.tdt-root.is-selecting .tdt-row > button.tdt-check:hover .tdt-check-mark { opacity: 0; }
+.tdt-root.is-selecting .tdt-row.is-selected > button.tdt-check { background: var(--tdt-accent); border-color: var(--tdt-accent); }
+.tdt-root.is-selecting .tdt-row.is-selected > button.tdt-check .tdt-check-mark { opacity: 1; }
+button.tdt-select-btn.is-active { color: var(--tdt-accent); background: var(--tdt-accent-soft); }
+
+.tdt-bulkbar { display: none; }
+.tdt-bulkbar.is-visible {
+	display: flex; align-items: center; gap: 4px;
+	position: sticky; bottom: 0; z-index: 5; flex: 0 0 auto;
+	padding: 8px 12px; overflow-x: auto; scrollbar-width: none;
+	background: var(--background-primary);
+	border-top: 1px solid var(--background-modifier-border);
+	box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+}
+.tdt-bulkbar.is-visible::-webkit-scrollbar { display: none; }
+.tdt-bulk-count { font-weight: 600; white-space: nowrap; margin: 0 6px 0 2px; }
+.tdt-bulk-sep { flex: 0 0 1px; align-self: stretch; margin: 2px 6px; background: var(--background-modifier-border); }
+.tdt-bulk-hint { color: var(--text-faint); font-size: var(--font-ui-small); white-space: nowrap; }
+button.tdt-bulk-btn {
+	display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+	padding: 4px 8px; height: auto; box-shadow: none; background: transparent;
+	color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; cursor: pointer;
+}
+button.tdt-bulk-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+button.tdt-bulk-btn.is-danger:hover { color: var(--tdt-red); }
+.tdt-pop-field .tdt-bulk-apply { margin-top: 6px; width: 100%; }
+.tdt-root.is-compact .tdt-bulkbar.is-visible { padding-bottom: calc(8px + var(--tdt-navbar-clear)); }
+@media (max-width: 640px) {
+	.tdt-bulk-label { display: none; }
+	button.tdt-bulk-btn { padding: 8px 10px; }
+}
+
 .tdt-more { opacity: 0; flex: 0 0 auto; align-self: flex-start; }
 .tdt-row:hover .tdt-more, .tdt-row:focus-within .tdt-more { opacity: 1; }
 

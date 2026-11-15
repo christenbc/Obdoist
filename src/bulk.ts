@@ -1,0 +1,38 @@
+import type { Task } from "./model";
+
+/**
+ * Drop every task that lives inside another task of the set. Deleting or moving a
+ * task takes its sub-tasks along, so touching the child afterwards would find nothing.
+ */
+export function withoutDescendants(tasks: Task[]): Task[] {
+	const set = new Set(tasks);
+	return tasks.filter((x) => {
+		for (let p = x.parent; p; p = p.parent) if (set.has(p)) return false;
+		return true;
+	});
+}
+
+/** What "complete / reopen" does to a selection: reopen only when every task is already done. */
+export function toggleTargets(tasks: Task[]): { mode: "complete" | "reopen"; run: Task[]; blocked: Task[] } {
+	if (tasks.length && tasks.every((x) => x.done)) return { mode: "reopen", run: tasks, blocked: [] };
+	const open = tasks.filter((x) => !x.done);
+	return { mode: "complete", run: open.filter((x) => !x.isBlocked), blocked: open.filter((x) => x.isBlocked) };
+}
+
+/** Labels shared by all, by some, or by none of the tasks (to draw the tri-state boxes). */
+export function labelState(tasks: Task[]): { all: string[]; some: string[] } {
+	const count = new Map<string, number>();
+	for (const x of tasks) for (const l of new Set(x.labels)) count.set(l, (count.get(l) ?? 0) + 1);
+	const all: string[] = [];
+	const some: string[] = [];
+	for (const [l, n] of count) (n === tasks.length ? all : some).push(l);
+	return { all, some };
+}
+
+/** A task's labels after adding and removing some (existing ones keep their order). */
+export function labelsAfter(labels: string[], add: string[], remove: string[]): string[] {
+	const drop = new Set(remove.map((l) => l.toLowerCase()));
+	const out = labels.filter((l) => !drop.has(l.toLowerCase()));
+	for (const l of add) if (!out.some((o) => o.toLowerCase() === l.toLowerCase())) out.push(l);
+	return out;
+}

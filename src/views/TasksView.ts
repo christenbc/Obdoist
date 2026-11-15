@@ -21,6 +21,8 @@ import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
 import { submenu, type UICtx } from "./TaskRow";
+import { endSelection, openBulkMenu, renderBulkBar, type BulkHost } from "./BulkBar";
+import { Selection } from "./selection";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
 import { PROJECT_COLORS } from "../codec";
@@ -69,6 +71,9 @@ export class TasksView extends ItemView {
 	/** Views whose search field is expanded. A non-empty query also keeps it open. */
 	private searchOpen = new Set<string>();
 	private searchInput?: HTMLInputElement;
+	/** tasks picked for a bulk edit; cleared when the view changes */
+	private selection = new Selection();
+	private bulkEl!: HTMLElement;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: ObdoistPlugin) {
 		super(leaf);
@@ -96,6 +101,7 @@ export class TasksView extends ItemView {
 			if (navKey(next) !== navKey(this.nav)) {
 				result.history = true;
 				clearRecentlyDone();
+				this.selection.clear();
 			}
 			this.nav = next;
 			if (navKey(next) !== "search") {
@@ -127,12 +133,16 @@ export class TasksView extends ItemView {
 		this.mainEl = this.rootEl.createDiv({ cls: "tdt-main" });
 		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
 		this.contentEl2 = this.mainEl.createDiv({ cls: "tdt-content" });
+		this.bulkEl = this.mainEl.createDiv({ cls: "tdt-bulkbar" });
 
 		this.registerDomEvent(backdrop, "click", () => this.setDrawer(false));
 		this.registerDomEvent(this.rootEl, "keydown", (e) => {
 			if (e.key === "Escape" && this.rootEl.hasClass("is-drawer-open")) {
 				e.stopPropagation();
 				this.setDrawer(false);
+			} else if (e.key === "Escape" && this.selection.selecting && !(e.target instanceof HTMLInputElement)) {
+				e.stopPropagation();
+				endSelection(this.bulkHost());
 			}
 		});
 
@@ -243,9 +253,34 @@ export class TasksView extends ItemView {
 		const sidebarColor = this.plugin.settings.sidebarColor;
 		this.rootEl.toggleClass("is-sb-content", sidebarColor === "content");
 		this.rootEl.toggleClass("is-sb-obsidian", sidebarColor === "obsidian");
+		// tasks that moved, were renamed or deleted drop out of the selection
+		this.selection.prune(this.plugin.index.all);
 		this.renderSidebar();
 		this.renderTop();
 		this.renderContent();
+		this.syncSelection();
+	}
+
+	private bulkHost(): BulkHost {
+		return {
+			plugin: this.plugin,
+			owner: this,
+			selection: this.selection,
+			visibleIds: () => Array.from(this.contentEl2.querySelectorAll<HTMLElement>(".tdt-row[data-id]")).map((r) => r.dataset.id!),
+			changed: () => this.syncSelection(),
+		};
+	}
+
+	/** Repaint the selection boxes and the action bar without rebuilding the list. */
+	private syncSelection(): void {
+		if (!this.rootEl) return;
+		const sel = this.selection;
+		this.rootEl.toggleClass("is-selecting", sel.selecting);
+		this.contentEl2.querySelectorAll<HTMLElement>(".tdt-row[data-id]").forEach((r) => r.toggleClass("is-selected", sel.hasId(r.dataset.id!)));
+		renderBulkBar(this.bulkEl, this.bulkHost());
+		const sb = this.topEl.querySelector<HTMLElement>(".tdt-select-btn");
+		sb?.toggleClass("is-active", sel.selecting);
+		sb?.setAttr("aria-pressed", String(sel.selecting));
 	}
 
 	private navItem(
@@ -636,6 +671,19 @@ export class TasksView extends ItemView {
 			this.registerDomEvent(clear, "click", () => closeSearch());
 		}
 		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id))) {
+			// bulk edit: pick several tasks (Gantt labels are not task rows)
+			if (this.viewState().mode !== "gantt") {
+				const sb = row.createEl("button", { cls: `tdt-layout-btn tdt-select-btn${this.selection.selecting ? " is-active" : ""}`, type: "button", attr: { "aria-pressed": String(this.selection.selecting) } });
+				setIcon(sb.createSpan({ cls: "tdt-ico" }), "check-square");
+				sb.createSpan({ cls: "tdt-layout-label", text: t("nav.select") });
+				this.registerDomEvent(sb, "click", () => {
+					if (this.selection.selecting) endSelection(this.bulkHost());
+					else {
+						this.selection.active = true;
+						this.syncSelection();
+					}
+				});
+			}
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
 			btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
@@ -778,6 +826,9 @@ export class TasksView extends ItemView {
 			openDetail: (task) => new TaskDetailModal(this.app, this.plugin, task).open(),
 			quickAdd: (o) => this.plugin.openQuickAdd(o),
 			setView: (patch) => this.setViewState({ ...view, ...patch }),
+			selection: this.selection,
+			onSelectionChange: () => this.syncSelection(),
+			bulkMenu: (at) => openBulkMenu(this.bulkHost(), at),
 		};
 	}
 
