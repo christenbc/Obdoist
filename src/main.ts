@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
 import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
@@ -6,6 +6,7 @@ import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
+import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
 export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
@@ -46,11 +47,14 @@ export default class ObdoistPlugin extends Plugin {
 		this.index = new TaskIndex(this.app, () => this.settings);
 		this.index.attach(this);
 		this.editor = new TaskEditor(this.app, this.index, () => this.settings);
+		// every change offers to be undone
+		this.editor.onCommit = (entry) => showUndoToast(entry.label, () => void this.undoLast());
 
 		this.registerView(VIEW_TYPE, (leaf) => new TasksView(leaf, this));
 		this.addRibbonIcon("check-circle-2", t("view.openCmd"), () => void this.activateView());
 
 		this.addCommand({ id: "open", name: t("view.openCmd"), callback: () => void this.activateView() });
+		this.addCommand({ id: "undo", name: t("undo.cmd"), callback: () => void this.undoLast() });
 		this.addCommand({ id: "quick-add", name: t("view.quickAdd"), callback: () => this.openQuickAdd() });
 		for (const [id, nav] of [
 			["go-inbox", "inbox"],
@@ -93,6 +97,18 @@ export default class ObdoistPlugin extends Plugin {
 			await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { nav } });
 		}
 		void workspace.revealLeaf(leaf);
+	}
+
+	/** Undo the last change made through the plugin, and say how it went. */
+	async undoLast(): Promise<void> {
+		hideUndoToast();
+		try {
+			const res = await this.editor.undoLast();
+			new Notice(t(res === "ok" ? "undo.done" : res === "conflict" ? "undo.conflict" : "undo.empty"));
+		} catch (e) {
+			console.error("[obdoist]", e);
+			new Notice(t("undo.failed"));
+		}
 	}
 
 	openQuickAdd(prefill?: QuickAddPrefill): void {

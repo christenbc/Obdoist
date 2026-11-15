@@ -8,6 +8,7 @@ import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName,
 import type { ChildLine, Priority, Task } from "./model";
 import { nextOccurrence } from "./recurrence";
 import type { Settings } from "./settings";
+import { UndoStack, addChange, type FileChange, type UndoEntry, type UndoFS, type UndoResult } from "./undo";
 
 export class StaleError extends Error {}
 
@@ -166,12 +167,155 @@ function locate(lines: string[], task: Task): number {
 	return best;
 }
 
+/** How each action that writes is called in the "undo" toast; a function gets the call's arguments. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
+	update: "undo.taskUpdated",
+	setLabels: "undo.taskUpdated",
+	setDescription: "undo.taskUpdated",
+	saveDetails: "undo.taskUpdated",
+	addComment: "undo.taskUpdated",
+	editComment: "undo.taskUpdated",
+	deleteComment: "undo.taskUpdated",
+	addDependency: "undo.taskUpdated",
+	removeDependency: "undo.taskUpdated",
+	toggle: (task: Task) => (task.done ? "undo.taskReopened" : "undo.taskCompleted"),
+	delete: "undo.taskDeleted",
+	addTask: "undo.taskAdded",
+	moveTask: "undo.taskMoved",
+	moveToSection: "undo.taskMoved",
+	reorderTask: "undo.taskMoved",
+	nestTask: "undo.taskMoved",
+	unnestTask: "undo.taskMoved",
+	createProject: "undo.projectCreated",
+	deleteProject: "undo.projectDeleted",
+	setProjectParent: "undo.projectUpdated",
+	setProjectColor: "undo.projectUpdated",
+	setProjectArchived: "undo.projectUpdated",
+	createMember: "undo.memberCreated",
+	updateMember: "undo.memberUpdated",
+	deleteMember: "undo.memberDeleted",
+	renameSection: "undo.sectionUpdated",
+	setSectionDescription: "undo.sectionUpdated",
+	moveSection: "undo.sectionUpdated",
+	deleteSection: "undo.sectionUpdated",
+	addSection: "undo.sectionUpdated",
+	bulk: "undo.bulk",
+};
+
 export class TaskEditor {
+	/** the actions that can still be undone, newest last */
+	readonly undo = new UndoStack();
+	/** called after every action that wrote something (the plugin shows the "undo" toast) */
+	onCommit: ((entry: UndoEntry) => void) | null = null;
+	private group: { label: string; changes: FileChange[] } | null = null;
+	private depth = 0;
+
 	constructor(
 		private app: App,
 		private index: TaskIndex,
 		private settings: () => Settings,
-	) {}
+	) {
+		// every action that writes is one undo step, however many notes it touches: nested calls
+		// (saveDetails → update, bulk → toggle…) join the outermost one
+		for (const [name, label] of Object.entries(UNDO_LABELS)) {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const self = this as any;
+			const original = self[name] as (...args: unknown[]) => Promise<unknown>;
+			self[name] = (...args: unknown[]) => {
+				const key = typeof label === "function" ? label(...args) : label;
+				return this.track(key === "undo.bulk" ? t(key, (args[0] as unknown[]).length) : t(key), () => original.apply(this, args));
+			};
+		}
+	}
+
+	// ------------------------------------------------------------------- undo
+
+	private async track<T>(label: string, fn: () => Promise<T>): Promise<T> {
+		if (this.depth === 0) this.group = { label, changes: [] };
+		this.depth++;
+		try {
+			return await fn();
+		} finally {
+			this.depth--;
+			if (this.depth === 0) {
+				const g = this.group!;
+				this.group = null;
+				if (g.changes.length) {
+					this.undo.push(g);
+					this.onCommit?.(g);
+				}
+			}
+		}
+	}
+
+	private record(change: FileChange): void {
+		if (this.group) addChange(this.group.changes, change);
+	}
+
+	/** Write a note through `fn` (as `vault.process`) and remember what it held before and after. */
+	private async proc(file: TFile, fn: (data: string) => string): Promise<void> {
+		let before = "";
+		let after = "";
+		await this.app.vault.process(file, (data) => {
+			before = data;
+			after = fn(data);
+			return after;
+		});
+		this.record({ kind: "edit", path: file.path, before, after });
+	}
+
+	/** Change a note's frontmatter and remember the note's text before and after. */
+	private async fm(file: TFile, fn: (fm: Record<string, unknown>) => void): Promise<void> {
+		const before = await this.app.vault.read(file);
+		await this.app.fileManager.processFrontMatter(file, fn);
+		this.record({ kind: "edit", path: file.path, before, after: await this.app.vault.read(file) });
+	}
+
+	private async trash(file: TFile): Promise<void> {
+		const content = await this.app.vault.read(file);
+		await this.app.fileManager.trashFile(file);
+		this.record({ kind: "remove", path: file.path, content });
+	}
+
+	private async rename(file: TFile, to: string): Promise<void> {
+		const from = file.path;
+		await this.app.fileManager.renameFile(file, to);
+		this.record({ kind: "rename", from, to });
+	}
+
+	/** Undo the last action, unless a note it touched has changed since. */
+	async undoLast(): Promise<UndoResult> {
+		const app = this.app;
+		const fs: UndoFS = {
+			exists: (p) => app.vault.getAbstractFileByPath(p) instanceof TFile,
+			read: (p) => app.vault.read(this.file(p)),
+			write: async (p, c) => {
+				await app.vault.process(this.file(p), () => c);
+				void this.index.reindexPath(p);
+			},
+			create: async (p, c) => {
+				const f = await this.ensureFile(p);
+				await app.vault.process(f, () => c);
+				void this.index.reindexPath(p);
+			},
+			remove: (p) => app.fileManager.trashFile(this.file(p)),
+			rename: (from, to) => app.fileManager.renameFile(this.file(from), to),
+		};
+		const res = await this.undo.undo(fs);
+		this.index.refreshMembers();
+		return res;
+	}
+
+	/** Archive = `status: archived` in the project note's frontmatter; restore removes the property. */
+	async setProjectArchived(name: string, archived: boolean): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(this.targetPath(name));
+		if (!(file instanceof TFile)) throw new StaleError();
+		await this.fm(file, (fm) => {
+			if (archived) fm.status = "archived";
+			else delete fm.status;
+		});
+	}
 
 	// ------------------------------------------------------------- plumbing
 
@@ -193,7 +337,7 @@ export class TaskEditor {
 
 	private async mutate(task: Task, fn: (lines: string[], i: number, end: number) => void): Promise<void> {
 		let stale = false;
-		await this.app.vault.process(this.file(task.path), (data) => {
+		await this.proc(this.file(task.path), (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const lines = data.split(/\r?\n/);
 			const i = locate(lines, task);
@@ -402,14 +546,13 @@ export class TaskEditor {
 		if (this.targetPath(project) === task.path) return;
 		await this.appendBlock(project, block, task.indent);
 		await this.delete({ ...task, raw: block[0] }); // remove from the source only after the copy succeeded
-		new Notice(t("task.moved"));
 	}
 
 	/** Append a task block to the inbox, or to a project note's zone above its first section. */
 	private async appendBlock(project: string | undefined, block: string[], stripIndent: string): Promise<void> {
 		const body = block.map((l) => (stripIndent && l.startsWith(stripIndent) ? l.slice(stripIndent.length) : l));
 		const file = await this.ensureFile(this.targetPath(project));
-		await this.app.vault.process(file, (data) => {
+		await this.proc(file, (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			if (project) {
 				const lines = data.split(/\r?\n/);
@@ -488,7 +631,9 @@ export class TaskEditor {
 			acc = acc ? `${acc}/${part}` : part;
 			if (!this.app.vault.getAbstractFileByPath(acc)) await this.app.vault.createFolder(acc);
 		}
-		return this.app.vault.create(p, "");
+		const created = await this.app.vault.create(p, "");
+		this.record({ kind: "create", path: created.path, content: "" });
+		return created;
 	}
 
 	targetPath(project?: string): string {
@@ -528,7 +673,7 @@ export class TaskEditor {
 		const out = [line];
 		if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`\t- > ${l}`);
 		if (n.project) {
-			await this.app.vault.process(file, (data) => {
+			await this.proc(file, (data) => {
 				const eol = data.includes("\r\n") ? "\r\n" : "\n";
 				const lines = data.split(/\r?\n/);
 				insertBlock(lines, sectionInsertionIndex(lines, n.section ?? null), out);
@@ -537,7 +682,7 @@ export class TaskEditor {
 			});
 			return path;
 		}
-		await this.app.vault.process(file, (data) => {
+		await this.proc(file, (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const base = data.length && !data.endsWith("\n") ? data + eol : data;
 			return base + out.join(eol) + eol;
@@ -546,7 +691,7 @@ export class TaskEditor {
 	}
 
 	/** Move a task block into another project note (or the inbox when `project` is undefined). */
-	async moveTask(task: Task, project?: string, opts: { quiet?: boolean } = {}): Promise<void> {
+	async moveTask(task: Task, project?: string): Promise<void> {
 		if (this.targetPath(project) === task.path) return;
 		let block: string[] = [];
 		await this.mutate(task, (lines, i, end) => {
@@ -554,7 +699,6 @@ export class TaskEditor {
 		});
 		await this.appendBlock(project, block, task.indent);
 		await this.delete(task); // remove from the source only after the copy succeeded
-		if (!opts.quiet) new Notice(t("task.moved"));
 	}
 
 	/**
@@ -638,7 +782,7 @@ export class TaskEditor {
 
 	private async relocateInFile(task: Task, anchor: Task, mode: "child" | "sibling" | "before" | "after"): Promise<void> {
 		let stale = false;
-		await this.app.vault.process(this.file(task.path), (data) => {
+		await this.proc(this.file(task.path), (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const lines = data.split(/\r?\n/);
 			const ti = locate(lines, task);
@@ -684,7 +828,7 @@ export class TaskEditor {
 		if (existing instanceof TFile) return name; // already there: just open it
 		const file = await this.ensureFile(this.targetPath(name));
 		const head = parent && parent !== name ? `---\nparent: "[[${parent}]]"\n---\n` : "";
-		await this.app.vault.process(file, (data) => data || `${head}# Tasks\n`);
+		await this.proc(file, (data) => data || `${head}# Tasks\n`);
 		return name;
 	}
 
@@ -697,7 +841,7 @@ export class TaskEditor {
 			if (!(this.app.vault.getAbstractFileByPath(this.targetPath(parent)) instanceof TFile)) throw new StaleError();
 			if (parent === name || this.index.descendantsOf(name).includes(parent)) throw new ProjectCycleError();
 		}
-		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+		await this.fm(file, (fm: Record<string, unknown>) => {
 			if (parent) fm.parent = `[[${parent}]]`;
 			else delete fm.parent;
 		});
@@ -709,7 +853,7 @@ export class TaskEditor {
 		const path = this.targetPath(name);
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) throw new StaleError();
-		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+		await this.fm(file, (fm: Record<string, unknown>) => {
 			if (color) fm.color = color;
 			else delete fm.color;
 		});
@@ -725,7 +869,7 @@ export class TaskEditor {
 		if (!(existing instanceof TFile)) return false;
 		const grand = this.index.ancestorsOf(name)[0] ?? null; // nearest ancestor that exists
 		for (const child of this.index.childrenOf(name)) await this.setProjectParent(child, grand);
-		await this.app.fileManager.trashFile(existing);
+		await this.trash(existing);
 		return true;
 	}
 
@@ -743,11 +887,11 @@ export class TaskEditor {
 		const fm: Record<string, unknown> = { name };
 		if (!(existing instanceof TFile)) {
 			const file = await this.ensureFile(path);
-			await this.app.vault.process(file, (data) => data || `---\nname: ${name}\n---\n`);
+			await this.proc(file, (data) => data || `---\nname: ${name}\n---\n`);
 			const color = fields.color?.trim();
 			const avatar = fields.avatar?.trim();
 			if ((color && isCssColor(color)) || (avatar && parseAvatar(avatar))) {
-				await this.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => {
+				await this.fm(file, (f: Record<string, unknown>) => {
 					if (color && isCssColor(color)) f.color = color;
 					if (avatar && parseAvatar(avatar)) f.avatar = avatar;
 				});
@@ -777,7 +921,7 @@ export class TaskEditor {
 			const target = normalizePath(`${dir ? dir + "/" : ""}${clean}.md`);
 			const other = this.app.vault.getAbstractFileByPath(target);
 			if (other && other !== file) throw new MemberExistsError();
-			if (target !== member.path) await this.app.fileManager.renameFile(file, target);
+			if (target !== member.path) await this.rename(file, target);
 			path = target;
 			note = clean;
 			name = clean;
@@ -786,7 +930,7 @@ export class TaskEditor {
 		let avatar = member.avatar;
 		const newColor = edits.color === undefined ? undefined : edits.color === null ? null : isCssColor(edits.color) ? edits.color.trim() : undefined;
 		const newAvatar = edits.avatar === undefined ? undefined : edits.avatar === null ? null : parseAvatar(edits.avatar) ? edits.avatar.trim() : undefined;
-		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+		await this.fm(file, (fm: Record<string, unknown>) => {
 			if (clean && clean !== member.name) fm.name = name;
 			if (newColor === null) delete fm.color;
 			else if (newColor) fm.color = newColor;
@@ -803,7 +947,7 @@ export class TaskEditor {
 	async deleteMember(member: Member): Promise<boolean> {
 		const file = this.app.vault.getAbstractFileByPath(member.path);
 		if (!(file instanceof TFile)) return false;
-		await this.app.fileManager.trashFile(file);
+		await this.trash(file);
 		this.index.refreshMembers();
 		return true;
 	}
@@ -822,7 +966,7 @@ export class TaskEditor {
 
 	private async editHeading(path: string, ref: SectionRef, fn: (lines: string[], at: number) => void): Promise<void> {
 		let stale = false;
-		await this.app.vault.process(this.file(path), (data) => {
+		await this.proc(this.file(path), (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const lines = data.split(/\r?\n/);
 			const at = findSectionHeading(lines, ref);
@@ -874,7 +1018,7 @@ export class TaskEditor {
 	/** Reorder sections: put `ref` (with everything under it) before/after `target`, in the same note. */
 	async moveSection(path: string, ref: SectionRef, target: SectionRef, where: "before" | "after"): Promise<void> {
 		let stale = false;
-		await this.app.vault.process(this.file(path), (data) => {
+		await this.proc(this.file(path), (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const lines = data.split(/\r?\n/);
 			try {
@@ -908,7 +1052,7 @@ export class TaskEditor {
 			.map((l) => l.trim())
 			.filter(Boolean);
 		const file = await this.ensureFile(this.targetPath(project));
-		await this.app.vault.process(file, (data) => {
+		await this.proc(file, (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			const base = data.replace(/\s+$/, "");
 			// description right under the heading, then a blank line so tasks added later stay separate

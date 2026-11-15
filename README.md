@@ -77,6 +77,10 @@ Hold **Cmd/Ctrl** and click a task to select it, or **Shift**-click to select th
 
 Completing skips tasks blocked by an unfinished dependency, and says how many it skipped. Labels show a box per label: checked when every selected task has it, a dash when only some do. Moving or deleting a task takes its sub-tasks along, so a sub-task selected together with its parent is not touched twice. Works in the list, board and calendar agenda; changes are written one task after another and there is no undo, as with single edits.
 
+## Undo
+
+Every change made through the plugin (completing, editing, moving or deleting a task, bulk edits, adding a task, projects, sections, members) shows a toast with an **Undo** button for a few seconds. The command **Undo the last change** goes back further, one action at a time (the last 30 are kept while Obsidian is open). Undo puts the affected notes back as they were, but only if none of them has changed since the action: if you or a sync edited one in the meantime, nothing is touched and you are told why. Edits you make directly in the notes are not part of this history.
+
 ## Archiving projects
 
 A project is a note in the projects folder (create one with the **+** next to **My Projects**, or just add a note there). Set `status: done` or `status: archived` in its frontmatter (or use the archive button in the project's header) and it leaves the sidebar, and its tasks stop appearing in Today, Upcoming, labels and filters. Nothing is deleted: the project stays reachable under **Filters & Labels → Archived projects**, from search and from **Completed**. Remove the property (or press **Restore**) to bring it back. Other values such as `wip` or `todo` are ignored.

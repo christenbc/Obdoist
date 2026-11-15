@@ -27,6 +27,7 @@ const selected = (h: BulkHost): Task[] => h.selection.resolve(h.plugin.index.all
 /** One summary notice for the whole batch instead of one per task. */
 function report(res: { ok: number; failed: number; blocked: number }, extraBlocked = 0): void {
 	const blocked = res.blocked + extraBlocked;
+	if (!blocked && !res.failed) return; // the undo toast already says what was done
 	const parts = [t("bulk.done", res.ok)];
 	if (blocked) parts.push(t("bulk.skippedBlocked", blocked));
 	if (res.failed) parts.push(t("bulk.failed", res.failed));
@@ -106,7 +107,7 @@ function projectItems(h: BulkHost): Fill {
 	return (m) => {
 		const ed = h.plugin.editor;
 		// a sub-task travels with its parent: only move the outermost selected tasks
-		const move = (name?: string) => void apply(h, (x) => ed.moveTask(x, name, { quiet: true }), withoutDescendants(selected(h)));
+		const move = (name?: string) => void apply(h, (x) => ed.moveTask(x, name), withoutDescendants(selected(h)));
 		m.addItem((i) => i.setTitle(t("nav.inbox")).setIcon("inbox").onClick(() => move(undefined)));
 		for (const name of h.plugin.index.projectNames()) m.addItem((i) => i.setTitle(name).setIcon("folder").onClick(() => move(name)));
 	};

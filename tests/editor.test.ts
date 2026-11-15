@@ -9,6 +9,7 @@ import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleErr
 import { today, addDays } from "../src/dates";
 import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
 import { labelsAfter, withoutDescendants } from "../src/bulk";
+import { t as tr } from "../src/i18n";
 
 const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members" };
 
@@ -41,6 +42,9 @@ class MemVault {
 		const next = fn(this.files.get(f.path)!);
 		this.files.set(f.path, next);
 		return next;
+	}
+	async read(f: TFile) {
+		return this.files.get(f.path)!;
 	}
 	async create(p: string, c: string) {
 		this.set(p, c);
@@ -981,7 +985,7 @@ describe("TaskEditor.bulk", () => {
 
 	it("moves several tasks to a project, a parent taking its sub-task along", async () => {
 		const tasks = withoutDescendants(ctx.findMany("one", "sub", "two"));
-		await ctx.ed.bulk(tasks, (x) => ctx.ed.moveTask(x, "p", { quiet: true }));
+		await ctx.ed.bulk(tasks, (x) => ctx.ed.moveTask(x, "p"));
 		const dest = ctx.vault.files.get("projects/p.md")!;
 		expect(dest).toContain("- [ ] one\n\t- [ ] sub");
 		expect(dest).toContain("- [ ] two");
@@ -993,5 +997,113 @@ describe("TaskEditor.bulk", () => {
 		await ctx.ed.bulk(tasks, (x) => ctx.ed.setLabels(x, labelsAfter(x.labels, ["new"], ["x"])));
 		expect(ctx.find("one").labels).toEqual(["new"]);
 		expect(ctx.find("four").labels).toEqual(["new"]);
+	});
+});
+
+describe("undo", () => {
+	let ctx: ReturnType<typeof setup>;
+	let commits: string[];
+	const snapshot = () => JSON.stringify([...ctx.vault.files.entries()].sort());
+	beforeEach(() => {
+		ctx = setup({
+			"b.md": ["- [ ] one", "\t- [ ] sub", "- [ ] two 📅 2026-01-01", "- [ ] rec 🔁 every day 📅 2026-01-01", "- [ ] four #x"].join("\n"),
+			"tasks/active.md": "- [ ] inbox one",
+			"projects/p.md": "---\nstatus: wip\n---\n# Tasks\n- [ ] in project",
+			"projects/child.md": '---\nparent: "[[p]]"\n---\n# Tasks\n',
+			"members/Ana López.md": "---\nname: Ana López\n---\n",
+		});
+		commits = [];
+		ctx.ed.onCommit = (e) => commits.push(e.label);
+	});
+
+	it("undoes a completion, and reports one commit with a readable label", async () => {
+		const before = snapshot();
+		await ctx.ed.toggle(ctx.find("two"));
+		expect(commits).toEqual([tr("undo.taskCompleted")]);
+		expect(snapshot()).not.toBe(before);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(snapshot()).toBe(before);
+		expect(await ctx.ed.undoLast()).toBe("empty");
+	});
+
+	it("undoes a bulk change to several tasks in ONE step", async () => {
+		const before = snapshot();
+		await ctx.ed.bulk(ctx.findMany("one", "two", "four", "rec"), (x) => ctx.ed.toggle(x));
+		expect(commits).toEqual([tr("undo.bulk", 4)]);
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(snapshot()).toBe(before);
+	});
+
+	it("groups everything the detail dialog writes (several notes) into one step", async () => {
+		const before = snapshot();
+		const [one, two] = ctx.findMany("one", "two");
+		await ctx.ed.saveDetails(one, { patch: { priority: 1 }, description: "d", blockers: { tasks: [two], missing: [] }, project: "p" });
+		expect(commits).toHaveLength(1);
+		expect(snapshot()).not.toBe(before);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(snapshot()).toBe(before);
+	});
+
+	it("undoes a move between notes", async () => {
+		const before = snapshot();
+		await ctx.ed.moveTask(ctx.find("one"), "p");
+		expect(commits).toEqual([tr("undo.taskMoved")]);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(snapshot()).toBe(before);
+	});
+
+	it("undoes adding a task, removing the note the add created", async () => {
+		const before = snapshot();
+		await ctx.ed.addTask({ title: "fresh", project: "newp" });
+		expect(ctx.vault.files.has("projects/newp.md")).toBe(true);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.has("projects/newp.md")).toBe(false);
+		expect(snapshot()).toBe(before);
+	});
+
+	it("undoes deleting a project: the note comes back and its sub-project is under it again", async () => {
+		const before = snapshot();
+		expect(await ctx.ed.deleteProject("p")).toBe(true);
+		expect(ctx.vault.files.has("projects/p.md")).toBe(false);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.get("projects/p.md")).toBe("---\nstatus: wip\n---\n# Tasks\n- [ ] in project");
+		expect(ctx.vault.files.get("projects/child.md")).toBe('---\nparent: "[[p]]"\n---\n# Tasks\n');
+		expect(snapshot()).toBe(before);
+	});
+
+	it("undoes renaming a member", async () => {
+		const before = snapshot();
+		const m = memberFromFile("members/Ana López.md", "Ana López", { name: "Ana López" });
+		await ctx.ed.updateMember(m, { name: "Ana L." });
+		expect(ctx.vault.files.has("members/Ana L..md")).toBe(true);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(snapshot()).toBe(before);
+	});
+
+	it("refuses to undo when a note changed afterwards, and leaves it untouched", async () => {
+		await ctx.ed.toggle(ctx.find("two"));
+		ctx.vault.files.set("b.md", ctx.vault.files.get("b.md")! + "\n- [ ] typed meanwhile");
+		const edited = snapshot();
+		expect(await ctx.ed.undoLast()).toBe("conflict");
+		expect(snapshot()).toBe(edited);
+		expect(ctx.ed.undo.size).toBe(0); // the stale entry is dropped
+	});
+
+	it("keeps older actions: each undo goes one step back", async () => {
+		const start = snapshot();
+		await ctx.ed.update(ctx.find("one"), { priority: 1 });
+		const mid = snapshot();
+		await ctx.ed.update(ctx.find("two"), { priority: 2 });
+		await ctx.ed.undoLast();
+		expect(snapshot()).toBe(mid);
+		await ctx.ed.undoLast();
+		expect(snapshot()).toBe(start);
+	});
+
+	it("an action that changes nothing leaves no undo step and no toast", async () => {
+		await ctx.ed.setLabels(ctx.find("four"), ["x"]); // same labels: line text is identical
+		expect(commits).toEqual([]);
+		expect(ctx.ed.undo.size).toBe(0);
 	});
 });

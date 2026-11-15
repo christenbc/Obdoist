@@ -969,12 +969,8 @@ export class TasksView extends ItemView {
 
 	/** Archive = `status: archived` in the project note's frontmatter; restore removes the property. */
 	private async setArchived(name: string, archived: boolean): Promise<void> {
-		const file = this.projectFile(name);
-		if (!file) return;
-		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-			if (archived) fm.status = "archived";
-			else delete fm.status;
-		});
+		if (!this.projectFile(name)) return;
+		await this.plugin.editor.run(() => this.plugin.editor.setProjectArchived(name, archived));
 	}
 
 	/** The members page: everyone with a note in the members folder, with create, edit and delete. */
