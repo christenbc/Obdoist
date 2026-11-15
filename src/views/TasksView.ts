@@ -1034,6 +1034,8 @@ export class TasksView extends ItemView {
 				return `#${view.label}`;
 			case "hideBlocked":
 				return t("layout.hideBlocked");
+			case "onlyInProgress":
+				return t("layout.onlyInProgress");
 			case "assignee":
 				if (view.assignee === "me") return t("assignee.me");
 				if (view.assignee === "me+none") return t("assignee.meAndNone");

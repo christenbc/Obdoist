@@ -92,6 +92,7 @@ export const DEFAULT_VIEW: ViewState = {
 	label: "",
 	assignee: "",
 	hideBlocked: false,
+	onlyInProgress: false,
 	showCompleted: false,
 };
 

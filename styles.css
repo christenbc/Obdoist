@@ -349,6 +349,10 @@ button.tdt-bulk-btn.is-danger:hover { color: var(--tdt-red); }
 	button.tdt-bulk-btn { padding: 8px 10px; }
 }
 
+/* in progress (`[/]`): the circle is half filled with its priority colour; done and blocked rows win */
+.tdt-row.is-in-progress:not(.is-done):not(.is-blocked) > button.tdt-check { background-image: linear-gradient(to right, currentColor 50%, transparent 50%); }
+.tdt-root.is-selecting .tdt-row.is-in-progress > button.tdt-check { background-image: none; }
+
 .tdt-more { opacity: 0; flex: 0 0 auto; align-self: flex-start; }
 .tdt-row:hover .tdt-more, .tdt-row:focus-within .tdt-more { opacity: 1; }
 

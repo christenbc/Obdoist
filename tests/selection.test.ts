@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { labelState, labelsAfter, toggleTargets, withoutDescendants } from "../src/bulk";
+import { labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../src/bulk";
 import type { Task } from "../src/model";
 import { Selection } from "../src/views/selection";
 
-const mk = (title: string, extra: Partial<Task> = {}, path = "a.md"): Task => ({ path, titleRaw: title, title, labels: [], done: false, isBlocked: false, ...extra }) as Task;
+const mk = (title: string, extra: Partial<Task> = {}, path = "a.md"): Task => ({ path, titleRaw: title, title, labels: [], done: false, isBlocked: false, inProgress: false, ...extra }) as Task;
 
 describe("Selection", () => {
 	const a = mk("a");
@@ -92,5 +92,21 @@ describe("bulk helpers", () => {
 	it("labelsAfter adds and removes ignoring case, without duplicating", () => {
 		expect(labelsAfter(["a", "B"], ["b", "c"], ["a"])).toEqual(["B", "c"]);
 		expect(labelsAfter([], [], ["a"])).toEqual([]);
+	});
+});
+
+describe("progressTargets", () => {
+	it("starts the open tasks that are not started yet, ignoring finished ones", () => {
+		const idle = mk("idle");
+		const going = mk("going", { inProgress: true });
+		const done = mk("done", { done: true });
+		expect(progressTargets([idle, going, done])).toEqual({ mode: "start", run: [idle] });
+	});
+
+	it("stops only when every open task is already in progress", () => {
+		const a = mk("a", { inProgress: true });
+		const b = mk("b", { inProgress: true });
+		expect(progressTargets([a, b, mk("d", { done: true })])).toEqual({ mode: "stop", run: [a, b] });
+		expect(progressTargets([])).toEqual({ mode: "start", run: [] });
 	});
 });

@@ -2,7 +2,7 @@ import { DEFAULT_VIEW } from "./settings";
 import type { ViewState } from "./model";
 
 /** The Layout filters that can hide tasks: what the "filtered" notice lists. Display options (grouping, sorting, completed) are not here. */
-export type ViewFilterKey = "priority" | "label" | "assignee" | "hideBlocked";
+export type ViewFilterKey = "priority" | "label" | "assignee" | "hideBlocked" | "onlyInProgress";
 
 export interface ActiveViewFilter {
 	key: ViewFilterKey;
@@ -10,7 +10,7 @@ export interface ActiveViewFilter {
 	clear: Partial<ViewState>;
 }
 
-const KEYS: ViewFilterKey[] = ["priority", "label", "assignee", "hideBlocked"];
+const KEYS: ViewFilterKey[] = ["priority", "label", "assignee", "hideBlocked", "onlyInProgress"];
 
 /** Layout filters of a view that differ from their default, in menu order. */
 export function activeViewFilters(view: ViewState): ActiveViewFilter[] {

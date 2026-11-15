@@ -45,6 +45,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Abyss Tasks                                                          |
 | `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
 
+A task that has been started is written `- [/] …` (the "In progress" status of Tasks). Mark it from a task's **⋯** menu (**Start** / **Stop**, also in the bulk bar) and its circle shows half filled; completing it works as usual. To see only started tasks, turn on **In progress only** in a view's **Layout** menu, or use `in progress` in a custom filter (for example `in progress & p1`).
+
 Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
 
 `⏰`, `⏱️` and `👤` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
@@ -75,7 +77,7 @@ In **Settings → Me** type your name: if no member has it, Obdoist creates your
 
 Hold **Cmd/Ctrl** and click a task to select it, or **Shift**-click to select the range from the last one you clicked. On touch (or with the mouse) use the **Select** button in the header, or **Select** in a task's **⋯** menu: the circles turn into selection boxes and a bar appears at the bottom with **Select all**, **Complete / Reopen**, **Date**, **Priority**, **Labels**, **Assignee**, **Project** and **Delete**. Right-clicking a selected task opens the same actions as a menu. **Esc** (or ✕) leaves the selection.
 
-Completing skips tasks blocked by an unfinished dependency, and says how many it skipped. Labels show a box per label: checked when every selected task has it, a dash when only some do. Moving or deleting a task takes its sub-tasks along, so a sub-task selected together with its parent is not touched twice. Works in the list, board and calendar agenda; changes are written one task after another and there is no undo, as with single edits.
+Completing skips tasks blocked by an unfinished dependency, and says how many it skipped. Labels show a box per label: checked when every selected task has it, a dash when only some do. Moving or deleting a task takes its sub-tasks along, so a sub-task selected together with its parent is not touched twice. Works in the list, board and calendar agenda; changes are written one task after another and the whole batch is one step for **Undo**.
 
 ## Undo
 
@@ -120,7 +122,7 @@ Create your own filters from **Filters & Labels → My filters → +**, with a T
 | Priority          | `p1` … `p4`                                                                                                                    |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox`                                                     |
 | People            | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me`                        |
-| State             | `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`                                             |
+| State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`                                             |
 | Text              | `"a phrase"`, `search: word`                                                                                                   |
 | Operators         | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses                                                                             |
 

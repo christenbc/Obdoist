@@ -36,3 +36,10 @@ export function labelsAfter(labels: string[], add: string[], remove: string[]): 
 	for (const l of add) if (!out.some((o) => o.toLowerCase() === l.toLowerCase())) out.push(l);
 	return out;
 }
+
+/** What "start / stop" does to a selection: stop only when every open task is already in progress. */
+export function progressTargets(tasks: Task[]): { mode: "start" | "stop"; run: Task[] } {
+	const open = tasks.filter((x) => !x.done);
+	if (open.length && open.every((x) => x.inProgress)) return { mode: "stop", run: open };
+	return { mode: "start", run: open.filter((x) => !x.inProgress) };
+}

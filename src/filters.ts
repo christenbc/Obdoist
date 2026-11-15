@@ -137,6 +137,7 @@ function applyViewFilters(list: Task[], view: ViewState, me = ""): Task[] {
 	if (view.priority) list = list.filter((x) => x.priority === view.priority);
 	if (view.label) list = list.filter((x) => x.labels.includes(view.label));
 	if (view.hideBlocked) list = list.filter((x) => !x.isBlocked);
+	if (view.onlyInProgress) list = list.filter((x) => x.inProgress && !x.done);
 	return list;
 }
 

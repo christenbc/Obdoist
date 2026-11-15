@@ -180,6 +180,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	addDependency: "undo.taskUpdated",
 	removeDependency: "undo.taskUpdated",
 	toggle: (task: Task) => (task.done ? "undo.taskReopened" : "undo.taskCompleted"),
+	setInProgress: (_task: Task, on: boolean) => (on ? "undo.taskStarted" : "undo.taskStopped"),
 	delete: "undo.taskDeleted",
 	addTask: "undo.taskAdded",
 	moveTask: "undo.taskMoved",
@@ -386,6 +387,11 @@ export class TaskEditor {
 		return this.mutate(task, (lines, i) => {
 			lines[i] = patchLine(lines[i], { labels });
 		});
+	}
+
+	/** Mark a task as started (`[/]`) or not (`[ ]`). Starting a finished task reopens it. */
+	setInProgress(task: Task, on: boolean): Promise<void> {
+		return this.update(task, { status: on ? "/" : " ", doneDate: null });
 	}
 
 	async toggle(task: Task): Promise<void> {

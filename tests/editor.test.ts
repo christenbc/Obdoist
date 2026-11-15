@@ -1107,3 +1107,47 @@ describe("undo", () => {
 		expect(ctx.ed.undo.size).toBe(0);
 	});
 });
+
+describe("in progress", () => {
+	let ctx: ReturnType<typeof setup>;
+	let commits: string[];
+	beforeEach(() => {
+		ctx = setup({ "a.md": ["- [ ] one ⏫", "- [ ] rec 🔁 every day 📅 2026-01-01", "- [x] fin ✅ 2026-01-01"].join("\n") });
+		commits = [];
+		ctx.ed.onCommit = (e) => commits.push(e.label);
+	});
+
+	it("starts and stops a task, keeping its other fields", async () => {
+		await ctx.ed.setInProgress(ctx.find("one"), true);
+		expect(ctx.vault.files.get("a.md")!.startsWith("- [/] one ⏫\n")).toBe(true);
+		expect(ctx.find("one")).toMatchObject({ inProgress: true, done: false, priority: 2 });
+		await ctx.ed.setInProgress(ctx.find("one"), false);
+		expect(ctx.vault.files.get("a.md")!.startsWith("- [ ] one ⏫\n")).toBe(true);
+		expect(commits).toEqual([tr("undo.taskStarted"), tr("undo.taskStopped")]);
+	});
+
+	it("completing a started task finishes it", async () => {
+		await ctx.ed.setInProgress(ctx.find("one"), true);
+		await ctx.ed.toggle(ctx.find("one"));
+		expect(ctx.vault.files.get("a.md")).toContain(`- [x] one ⏫ ✅ ${today()}`);
+		expect(ctx.find("one").inProgress).toBe(false);
+	});
+
+	it("the next occurrence of a started recurring task is not started", async () => {
+		await ctx.ed.setInProgress(ctx.find("rec"), true);
+		await ctx.ed.toggle(ctx.find("rec"));
+		const text = ctx.vault.files.get("a.md")!;
+		expect(text).toContain("- [x] rec");
+		expect(text).toMatch(/- \[ \] rec 🔁 every day/);
+		expect(text).not.toContain("- [/]");
+	});
+
+	it("starting a finished task reopens it as in progress, and undo restores it", async () => {
+		const before = ctx.vault.files.get("a.md");
+		await ctx.ed.setInProgress(ctx.find("fin"), true);
+		expect(ctx.vault.files.get("a.md")).toContain("- [/] fin");
+		expect(ctx.vault.files.get("a.md")).not.toContain("✅");
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+	});
+});

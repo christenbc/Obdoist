@@ -297,3 +297,19 @@ describe("parseFrontmatterColor", () => {
 		expect(parseFrontmatterColor("# Tasks\ncolor: p1\n")).toBeUndefined();
 	});
 });
+
+describe("in progress", () => {
+	it("reads `[/]` as started and still open", () => {
+		const [a, b, c] = parseFileTasks("n.md", "- [/] going\n- [ ] todo\n- [x] done");
+		expect(a).toMatchObject({ status: "/", inProgress: true, done: false, cancelled: false });
+		expect(b.inProgress).toBe(false);
+		expect(c.inProgress).toBe(false);
+	});
+
+	it("patchLine switches between started and not started without touching the rest", () => {
+		const line = "- [ ] write ⏳ 2026-01-01 ⏫";
+		const started = patchLine(line, { status: "/" });
+		expect(started).toBe("- [/] write ⏳ 2026-01-01 ⏫");
+		expect(patchLine(started, { status: " " })).toBe(line);
+	});
+});

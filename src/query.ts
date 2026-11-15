@@ -116,6 +116,8 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 		make: (d: string) => (x: Task) => !!taskDeadline(x) && taskDeadline(x)! < d,
 	})),
 	{ words: ["blocked"], make: () => (x) => x.isBlocked },
+	{ words: ["in", "progress"], make: () => (x) => x.inProgress && !x.done },
+	{ words: ["inprogress"], make: () => (x) => x.inProgress && !x.done },
 	{ words: ["assigned"], make: () => (x) => !!x.assignee },
 	{ words: ["unassigned"], make: () => (x) => !x.assignee },
 	{ words: ["recurring"], make: () => (x) => !!x.recurrence },

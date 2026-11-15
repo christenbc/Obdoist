@@ -126,6 +126,14 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	// native macOS menus can't show custom DOM (avatars, coloured flags), so use Obsidian's own
 	const menu = new Menu().setUseNativeMenu(false);
 	menu.addItem((i) => i.setTitle(t("task.edit")).setIcon("pencil").onClick(() => ctx.openDetail(task)));
+	if (!task.done) {
+		menu.addItem((i) =>
+			i
+				.setTitle(task.inProgress ? t("task.stop") : t("task.start"))
+				.setIcon(task.inProgress ? "square" : "play")
+				.onClick(() => void ed.run(() => ed.setInProgress(task, !task.inProgress))),
+		);
+	}
 	menu.addItem((i) =>
 		i
 			.setTitle(t("task.select"))
@@ -236,6 +244,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	if (opts.card) row.addClass("is-card");
 	if (task.done) row.addClass("is-done");
 	if (task.isBlocked) row.addClass("is-blocked");
+	if (task.inProgress && !task.done) row.addClass("is-in-progress");
 	row.dataset.key = task.key;
 	row.dataset.id = Selection.id(task);
 	if (ctx.selection.has(task)) row.addClass("is-selected");

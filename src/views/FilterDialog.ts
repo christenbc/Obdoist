@@ -23,6 +23,7 @@ const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
 	{ text: "p2" },
 	{ text: "#", label: () => t("chip.label") },
 	{ text: "/", label: () => t("chip.project") },
+	{ text: "in progress", label: () => t("chip.inProgress") },
 	{ text: "blocked", label: () => t("chip.blocked") },
 	{ text: "assigned", label: () => t("chip.assigned") },
 	{ text: "unassigned", label: () => t("chip.unassigned") },

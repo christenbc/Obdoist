@@ -1,6 +1,6 @@
 import { Component, Menu, Notice, setIcon } from "obsidian";
 import { addDays, nextWeekday, today } from "../dates";
-import { labelState, labelsAfter, toggleTargets, withoutDescendants } from "../bulk";
+import { labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../bulk";
 import { markRecentlyDone, unmarkRecentlyDone } from "../filters";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
@@ -46,6 +46,12 @@ async function toggleDone(h: BulkHost): Promise<void> {
 	// keep completed tasks visible (struck through) until the user navigates away, like a single check
 	for (const x of run) (mode === "reopen" ? unmarkRecentlyDone : markRecentlyDone)(x);
 	report(await ed.bulk(run, (x) => ed.toggle(x)), blocked.length);
+}
+
+async function toggleProgress(h: BulkHost): Promise<void> {
+	const { mode, run } = progressTargets(selected(h));
+	const ed = h.plugin.editor;
+	report(await ed.bulk(run, (x) => ed.setInProgress(x, mode === "start")));
 }
 
 async function remove(h: BulkHost): Promise<void> {
@@ -188,6 +194,8 @@ export function openBulkMenu(h: BulkHost, at: MouseEvent | { x: number; y: numbe
 	const tasks = selected(h);
 	const mode = toggleTargets(tasks).mode;
 	menu.addItem((i) => i.setTitle(mode === "reopen" ? t("bulk.reopen") : t("bulk.complete")).setIcon(mode === "reopen" ? "circle" : "check-circle-2").onClick(() => void toggleDone(h)));
+	const progress = progressTargets(tasks).mode;
+	menu.addItem((i) => i.setTitle(progress === "stop" ? t("bulk.stop") : t("bulk.start")).setIcon(progress === "stop" ? "square" : "play").onClick(() => void toggleProgress(h)));
 	submenu(menu, t("task.date"), "calendar", dateItems(h));
 	submenu(menu, t("task.priority"), "flag", priorityItems(h));
 	submenu(menu, t("layout.assignee"), "user", assigneeItems(h));
@@ -260,6 +268,8 @@ export function renderBulkBar(host: HTMLElement, h: BulkHost): void {
 	}
 	const mode = toggleTargets(tasks).mode;
 	on(btn(mode === "reopen" ? "circle" : "check-circle-2", mode === "reopen" ? t("bulk.reopen") : t("bulk.complete")), () => void toggleDone(h));
+	const progress = progressTargets(tasks).mode;
+	on(btn(progress === "stop" ? "square" : "play", progress === "stop" ? t("bulk.stop") : t("bulk.start")), () => void toggleProgress(h));
 	dropdown("calendar", t("task.date"), dateItems(h));
 	dropdown("flag", t("task.priority"), priorityItems(h));
 	const labels = btn("tag", t("task.labels"), "tdt-bulk-labels");

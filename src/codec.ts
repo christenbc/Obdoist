@@ -510,6 +510,7 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			status: p.status,
 			done: isDoneStatus(p.status),
 			cancelled: p.status === "-",
+			inProgress: p.status === "/",
 			titleRaw: p.titleRaw,
 			title: p.title,
 			due: p.due,

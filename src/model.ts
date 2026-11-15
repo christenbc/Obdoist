@@ -38,6 +38,8 @@ export interface Task {
 	status: string;
 	done: boolean;
 	cancelled: boolean;
+	/** `- [/]`: started, not finished (Obsidian Tasks' "In progress") */
+	inProgress: boolean;
 	/** text before the first emoji token, tags included */
 	titleRaw: string;
 	/** display title (tags removed) */
@@ -104,6 +106,8 @@ export interface ViewState {
 	/** "" all | "me" | "me+none" | "none" | a member key */
 	assignee: string;
 	hideBlocked: boolean;
+	/** only tasks marked `[/]` */
+	onlyInProgress: boolean;
 	showCompleted: boolean;
 }
 
