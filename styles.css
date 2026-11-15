@@ -175,7 +175,7 @@ button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }
 button.tdt-layout-btn {
 	display: inline-flex; align-items: center; gap: 6px;
 	background: transparent; box-shadow: none; border: 0; color: var(--text-muted);
-	padding: 6px 10px; border-radius: 8px; height: auto;
+	padding: 6px 8px; border-radius: 8px; height: auto;
 }
 button.tdt-layout-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .tdt-view-search { display: flex; align-items: center; min-width: 0; color: var(--text-muted); }
@@ -541,7 +541,6 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 .tdt-root.is-compact .tdt-menu-btn { display: inline-flex; }
 .tdt-root.is-compact .tdt-topbar { padding: 6px 12px 4px; }
 .tdt-root.is-compact .tdt-page-title h1 { font-size: 1.3em; }
-.tdt-root.is-compact .tdt-layout-label { display: none; }
 .tdt-root.is-compact .tdt-content { padding: 2px 12px var(--tdt-navbar-clear); }
 .tdt-root.is-compact .tdt-more { opacity: 1; }
 .tdt-root.is-compact .tdt-board { margin: 0 -12px; padding-inline: 12px; }

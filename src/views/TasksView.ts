@@ -635,7 +635,6 @@ export class TasksView extends ItemView {
 			}
 			const toggle = wrap.createEl("button", { cls: "tdt-layout-btn tdt-view-search-toggle", attr: { type: "button", "aria-label": t("nav.search") } });
 			setIcon(toggle.createSpan({ cls: "tdt-ico" }), "search");
-			toggle.createSpan({ cls: "tdt-layout-label", text: t("nav.search") });
 			const field = wrap.createDiv({ cls: "tdt-view-search-field" });
 			const input = field.createEl("input", {
 				cls: "tdt-view-search-input",
@@ -673,9 +672,8 @@ export class TasksView extends ItemView {
 		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			// bulk edit: pick several tasks (Gantt labels are not task rows)
 			if (this.viewState().mode !== "gantt") {
-				const sb = row.createEl("button", { cls: `tdt-layout-btn tdt-select-btn${this.selection.selecting ? " is-active" : ""}`, type: "button", attr: { "aria-pressed": String(this.selection.selecting) } });
+				const sb = row.createEl("button", { cls: `tdt-layout-btn tdt-select-btn${this.selection.selecting ? " is-active" : ""}`, type: "button", attr: { "aria-label": t("nav.select"), "aria-pressed": String(this.selection.selecting) } });
 				setIcon(sb.createSpan({ cls: "tdt-ico" }), "check-square");
-				sb.createSpan({ cls: "tdt-layout-label", text: t("nav.select") });
 				this.registerDomEvent(sb, "click", () => {
 					if (this.selection.selecting) endSelection(this.bulkHost());
 					else {
@@ -684,9 +682,8 @@ export class TasksView extends ItemView {
 					}
 				});
 			}
-			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button" });
+			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("layout") } });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
-			btn.createSpan({ cls: "tdt-layout-label", text: t("layout") });
 			this.registerDomEvent(btn, "click", () =>
 				openLayoutMenu({
 					anchor: btn,
