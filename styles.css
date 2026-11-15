@@ -41,6 +41,10 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 	--tdt-sidebar-hover: var(--nav-item-background-hover, var(--background-modifier-hover));
 	--tdt-sidebar-active: var(--nav-item-background-active, var(--background-modifier-active));
 }
+.tdt-root.is-sb-content .tdt-sidebar {
+	/* same color as the content, so it needs a divider to read as a separate pane */
+	box-shadow: inset -1px 0 0 var(--divider-color, var(--background-modifier-border));
+}
 .tdt-root.is-sb-obsidian {
 	--tdt-sidebar-bg: var(--background-secondary);
 	--tdt-sidebar-hover: var(--nav-item-background-hover, var(--background-modifier-hover));
@@ -68,7 +72,6 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 	padding: 12px 10px;
 	overflow-y: auto;
 	background: var(--tdt-sidebar-bg);
-	box-shadow: inset -1px 0 0 var(--divider-color, var(--background-modifier-border));
 	scrollbar-width: thin;
 	scrollbar-color: transparent transparent;
 }
