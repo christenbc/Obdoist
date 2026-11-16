@@ -11,6 +11,7 @@ import { openPopover } from "./Popover";
 import type { Selection } from "./selection";
 import { parseLabels } from "./TaskProps";
 import { submenu } from "./TaskRow";
+import { confirmTaskDelete } from "./DeleteTask";
 
 export interface BulkHost {
 	plugin: ObdoistPlugin;
@@ -57,9 +58,11 @@ async function toggleProgress(h: BulkHost): Promise<void> {
 async function remove(h: BulkHost): Promise<void> {
 	const tasks = withoutDescendants(selected(h));
 	if (!tasks.length) return;
-	if (!window.confirm(t("bulk.delete.confirm", tasks.length))) return;
 	const ed = h.plugin.editor;
-	await apply(h, (x) => ed.delete(x), tasks);
+	const plan = ed.deletionNotes(tasks);
+	const choice = await confirmTaskDelete(h.plugin.app, { count: tasks.length, notes: plan.notes.map((n) => n.name), shared: plan.shared });
+	if (!choice) return;
+	await apply(h, (x) => ed.delete(x, choice === "notes"), tasks);
 }
 
 // -------------------------------------------------------------------- pickers

@@ -13,6 +13,7 @@ import { Selection } from "./selection";
 import { effectiveTarget, periodOf } from "../habitlog";
 import { parseRecurrence } from "../recurrence";
 import { TaskEditor, type SectionRef } from "../editor";
+import { confirmTaskDelete } from "./DeleteTask";
 import type ObdoistPlugin from "../main";
 
 /** Menu title with the member's avatar next to the name. */
@@ -221,7 +222,11 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 			.setTitle(t("task.delete"))
 			.setIcon("trash-2")
 			.onClick(() => {
-				if (window.confirm(t("task.delete.confirm"))) void ed.run(() => ed.delete(task));
+				void (async () => {
+					const plan = ed.deletionNotes([task]);
+					const choice = await confirmTaskDelete(ctx.app, { count: 1, notes: plan.notes.map((n) => n.name), shared: plan.shared });
+					if (choice) void ed.run(() => ed.delete(task, choice === "notes"));
+				})();
 			}),
 	);
 	if (ev instanceof MouseEvent) menu.showAtMouseEvent(ev);

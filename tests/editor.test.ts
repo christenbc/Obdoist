@@ -51,6 +51,18 @@ class MemVault {
 		this.set(p, c);
 		return this.handles.get(p)!;
 	}
+	bins = new Map<string, ArrayBuffer>();
+	async createBinary(p: string, data: ArrayBuffer) {
+		this.bins.set(p, data);
+		this.set(p, `binary:${data.byteLength}`);
+		return this.handles.get(p)!;
+	}
+	async readBinary(f: TFile) {
+		return this.bins.get(f.path) ?? new ArrayBuffer(0);
+	}
+	getMarkdownFiles() {
+		return [...this.handles.values()].filter((f) => f.path.endsWith(".md"));
+	}
 	async createFolder() {}
 	getConfig(k: string) {
 		return k === "useTab" ? true : 4;
@@ -140,6 +152,7 @@ function setup(files: Record<string, string>) {
 			trashFile: async (f: TFile) => {
 				vault.files.delete(f.path);
 				vault.handles.delete(f.path);
+				vault.bins.delete(f.path);
 			},
 		},
 	};
@@ -1331,5 +1344,93 @@ describe("flexible habits (🎯 N per week)", () => {
 		await ctx.ed.toggle(ctx.find("Correr"));
 		await ctx.ed.undoLast();
 		expect(JSON.stringify([...ctx.vault.files.entries()].sort())).toBe(before);
+	});
+
+	it("creates a note for a new task, appends later files, and undo removes both", async () => {
+		const inboxBefore = ctx.vault.files.get("tasks/active.md");
+		await ctx.ed.addTask({
+			title: "Llamar a Ana #trabajo",
+			makeNote: true,
+			attachments: [{ name: "foto.png", data: new Uint8Array([1, 2, 3]).buffer }],
+		});
+		const line = ctx.vault.files.get("tasks/active.md")!.split("\n").find((l) => l.includes("Llamar"));
+		expect(line).toContain("[[Llamar a Ana]]");
+		expect(line).toContain("#trabajo");
+		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toBe("# Llamar a Ana\n\n![[Obdoist/notes/files/foto.png]]\n");
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(true);
+
+		await ctx.ed.addTask({
+			title: "Llamar a Ana",
+			attachments: [{ name: "foto.png", data: new Uint8Array([4]).buffer }],
+		});
+		const note = ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")!;
+		expect(note.match(/# Llamar a Ana/g)).toHaveLength(1);
+		expect(note).toContain("![[Obdoist/notes/files/foto 1.png]]");
+
+		await ctx.ed.undoLast();
+		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toBe("# Llamar a Ana\n\n![[Obdoist/notes/files/foto.png]]\n");
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto 1.png")).toBe(false);
+		await ctx.ed.undoLast();
+		expect(ctx.vault.files.get("tasks/active.md")).toBe(inboxBefore);
+		expect(ctx.vault.files.has("Obdoist/notes/Llamar a Ana.md")).toBe(false);
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(false);
+	});
+
+	it("adds files to the note a title already links, and uses a full path when the name is taken", async () => {
+		ctx.vault.set("Somewhere/Brief.md", "# Brief\n");
+		await ctx.ed.addTask({
+			title: "[[Brief]]",
+			attachments: [{ name: "a.pdf", data: new Uint8Array([1]).buffer }],
+		});
+		expect(ctx.vault.files.get("Somewhere/Brief.md")).toBe("# Brief\n\n![[Obdoist/notes/files/a.pdf]]\n");
+		expect(ctx.vault.files.has("Obdoist/notes/Brief.md")).toBe(false);
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("[[Brief]]");
+
+		ctx.vault.set("Elsewhere/Llamar a Ana.md", "# other\n");
+		await ctx.ed.addTask({ title: "Llamar a Ana", makeNote: true });
+		const line = ctx.vault.files.get("tasks/active.md")!.split("\n").find((l) => l.includes("Llamar"));
+		expect(line).toContain("[[Obdoist/notes/Llamar a Ana]]");
+		expect(ctx.vault.files.get("Elsewhere/Llamar a Ana.md")).toBe("# other\n");
+		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toBe("# Llamar a Ana\n");
+	});
+
+	it("turns an existing task into a note without dropping its labels, and skips a title that cannot be a file name", async () => {
+		ctx.vault.set("tasks/active.md", "- [ ] inbox one #home");
+		await ctx.ed.saveDetails(ctx.find("inbox one"), {
+			makeNote: true,
+			attachments: [{ name: "b.txt", data: new Uint8Array([9]).buffer }],
+		});
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("[[inbox one]]");
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("#home");
+		expect(ctx.vault.files.get("Obdoist/notes/inbox one.md")).toContain("![[Obdoist/notes/files/b.txt]]");
+
+		await ctx.ed.addTask({ title: "???", makeNote: true });
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("???");
+		expect(ctx.vault.files.has("Obdoist/notes/???.md")).toBe(false);
+	});
+
+	it("trashes the task note and attachments no other note links, and undo brings them back", async () => {
+		await ctx.vault.createBinary("Obdoist/notes/files/foto.png", new Uint8Array([1, 2, 3]).buffer);
+		await ctx.vault.createBinary("Obdoist/notes/files/shared.png", new Uint8Array([4]).buffer);
+		await ctx.vault.createBinary("Obdoist/notes/files/kid.png", new Uint8Array([9]).buffer);
+		ctx.vault.set("Obdoist/notes/Llamar a Ana.md", "# Llamar a Ana\n\n![[Obdoist/notes/files/foto.png]]\n![[Obdoist/notes/files/shared.png]]\n");
+		ctx.vault.set("Obdoist/notes/Child note.md", "# Child\n\n![[Obdoist/notes/files/kid.png]]\n");
+		ctx.vault.set("Other.md", "keep ![[Obdoist/notes/files/shared.png]]\n");
+		ctx.vault.set("tasks/active.md", "- [ ] [[Llamar a Ana]]\n\t- [ ] [[Child note]]\n- [ ] also [[Llamar a Ana]]\n");
+		const task = ctx.find("[[Llamar a Ana]]");
+		expect(ctx.ed.deletionNotes([task])).toMatchObject({ notes: [{ name: "Llamar a Ana" }, { name: "Child note" }], shared: 1 });
+		await ctx.ed.delete(task, true);
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("also [[Llamar a Ana]]");
+		expect(ctx.vault.files.get("tasks/active.md")).not.toContain("Child note");
+		expect(ctx.vault.files.has("Obdoist/notes/Llamar a Ana.md")).toBe(false);
+		expect(ctx.vault.files.has("Obdoist/notes/Child note.md")).toBe(false);
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(false);
+		expect(ctx.vault.files.has("Obdoist/notes/files/kid.png")).toBe(false);
+		expect(ctx.vault.files.has("Obdoist/notes/files/shared.png")).toBe(true);
+		await ctx.ed.undoLast();
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("[[Child note]]");
+		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toContain("foto.png");
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(true);
+		expect(ctx.vault.files.has("Obdoist/notes/files/kid.png")).toBe(true);
 	});
 });

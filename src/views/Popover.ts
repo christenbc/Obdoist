@@ -70,6 +70,8 @@ export interface PopItem {
 	detail?: string;
 	checked?: boolean;
 	chevron?: boolean;
+	/** icon at the end of the row, when there is no check or chevron */
+	endIcon?: string;
 	onClick(): void;
 }
 
@@ -83,6 +85,7 @@ export function popItem(parent: HTMLElement, o: PopItem): HTMLButtonElement {
 	if (o.detail) b.createSpan({ cls: "tdt-pop-item-detail", text: o.detail });
 	if (o.checked) setIcon(b.createSpan({ cls: "tdt-pop-item-end" }), "check");
 	else if (o.chevron) setIcon(b.createSpan({ cls: "tdt-pop-item-end is-chevron" }), "chevron-right");
+	else if (o.endIcon) setIcon(b.createSpan({ cls: "tdt-pop-item-end is-chevron" }), o.endIcon);
 	b.addEventListener("click", o.onClick);
 	return b;
 }

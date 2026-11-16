@@ -7,7 +7,9 @@ import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
 import type { ChildLine, Priority, Task } from "./model";
 import { nextOccurrence, parseRecurrence } from "./recurrence";
+import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
+import { appendEmbeds, embedTargets, isOwnedAttachment, linkPointsAt, newNoteBody, noteBaseName, pathForLink, planTaskNote, uniqueAttachmentName, wikiTargets, type PendingFile } from "./tasknotes";
 import { effectiveTarget, splitRule, habitPath, newHabitId, parseHabitLog, periodOf, renderHabitLog, scheduleSeg, setEntry, updateMeta, type HabitLog, type HabitState } from "./habitlog";
 import type { Settings } from "./settings";
 import { UndoStack, addChange, type FileChange, type UndoEntry, type UndoFS, type UndoResult } from "./undo";
@@ -138,6 +140,10 @@ export interface DetailEdits {
 	toggleDone?: boolean;
 	/** final blockers (existing and new) plus unresolved ids to keep */
 	blockers?: { tasks: Task[]; missing: string[] };
+	/** files copied into the notes folder and embedded at the end of the task's note */
+	attachments?: PendingFile[];
+	/** create the note even when `attachments` is empty, and point the title at it */
+	makeNote?: boolean;
 }
 
 export interface NewTask {
@@ -157,6 +163,10 @@ export interface NewTask {
 	parent?: Task;
 	/** with `project`: a section ref; null/undefined = the zone above the first section */
 	section?: SectionRef | null;
+	/** files copied into the notes folder and embedded at the end of the task's note */
+	attachments?: PendingFile[];
+	/** create the note even when `attachments` is empty, and point the title at it */
+	makeNote?: boolean;
 }
 
 /** Find the current index of a task's line, tolerating shifts caused by other edits. */
@@ -288,6 +298,12 @@ export class TaskEditor {
 		this.record({ kind: "remove", path: file.path, content });
 	}
 
+	private async trashBinary(file: TFile): Promise<void> {
+		const data = await this.app.vault.readBinary(file);
+		await this.app.fileManager.trashFile(file);
+		this.record({ kind: "removeBinary", path: file.path, data });
+	}
+
 	private async rename(file: TFile, to: string): Promise<void> {
 		const from = file.path;
 		await this.app.fileManager.renameFile(file, to);
@@ -311,6 +327,11 @@ export class TaskEditor {
 			},
 			remove: (p) => app.fileManager.trashFile(this.file(p)),
 			rename: (from, to) => app.fileManager.renameFile(this.file(from), to),
+			createBinary: async (p, data) => {
+				const slash = p.lastIndexOf("/");
+				if (slash > 0) await this.ensureDir(p.slice(0, slash));
+				await app.vault.createBinary(p, data);
+			},
 		};
 		const res = await this.undo.undo(fs);
 		this.index.refreshMembers();
@@ -597,10 +618,112 @@ export class TaskEditor {
 		return { kind: "complete", habit };
 	}
 
-	delete(task: Task): Promise<void> {
+	delete(task: Task, withNotes = false): Promise<void> {
+		return this.deleteTask(task, withNotes);
+	}
+
+	private async deleteTask(task: Task, withNotes: boolean): Promise<void> {
+		if (withNotes) await this.removeOwnedNotes(this.subtree(task));
 		return this.mutate(task, (lines, i, end) => {
 			lines.splice(i, end - i + 1);
 		});
+	}
+
+	/** The task and the sub-tasks its block takes with it. */
+	private subtree(task: Task): Task[] {
+		const out: Task[] = [];
+		const walk = (t: Task) => {
+			out.push(t);
+			for (const s of t.subtasks ?? []) walk(s);
+		};
+		walk(task);
+		return out;
+	}
+
+	private notesFolderPath(): string {
+		return normalizePath((this.settings().notesFolder || "Obdoist/notes").replace(/\/+$/, ""));
+	}
+
+	/** Notes linked from these tasks, skipping a task that links its own file. */
+	private noteFiles(tasks: Task[]): TFile[] {
+		const skip = new Set(tasks.map((t) => t.path));
+		const seen = new Set<string>();
+		const files: TFile[] = [];
+		for (const t of tasks) {
+			const link = titleNoteLink(t.title) ?? titleNoteLink(t.titleRaw);
+			if (!link) continue;
+			const path = this.resolveLink(link);
+			if (!path || skip.has(path) || seen.has(path)) continue;
+			const file = this.app.vault.getAbstractFileByPath(path);
+			if (!(file instanceof TFile)) continue;
+			seen.add(path);
+			files.push(file);
+		}
+		return files;
+	}
+
+	/**
+	 * Notes a deletion would offer to trash, and how many other tasks still link them.
+	 * `tasks` is the selection; sub-tasks of each one are included.
+	 */
+	deletionNotes(tasks: Task[]): { notes: { path: string; name: string }[]; shared: number } {
+		const all: Task[] = [];
+		const keys = new Set<string>();
+		for (const t of tasks) {
+			for (const s of this.subtree(t)) {
+				if (keys.has(s.key)) continue;
+				keys.add(s.key);
+				all.push(s);
+			}
+		}
+		const notes = this.noteFiles(all).map((f) => ({ path: f.path, name: f.basename }));
+		const paths = new Set(notes.map((n) => n.path));
+		let shared = 0;
+		for (const t of this.index.all) {
+			if (keys.has(t.key)) continue;
+			const link = titleNoteLink(t.title) ?? titleNoteLink(t.titleRaw);
+			if (!link) continue;
+			const path = this.resolveLink(link);
+			if (path && paths.has(path)) shared++;
+		}
+		return { notes, shared };
+	}
+
+	/** Trash each linked note, and attachments under `files/` that no note outside this set uses. */
+	private async removeOwnedNotes(tasks: Task[]): Promise<void> {
+		const notes = this.noteFiles(tasks);
+		if (!notes.length) return;
+		const own = new Set(notes.map((n) => n.path));
+		const folder = this.notesFolderPath();
+		const attachments = new Map<string, TFile>();
+		for (const note of notes) {
+			const text = await this.app.vault.read(note);
+			for (const target of embedTargets(text)) {
+				const resolved = this.resolveLink(target);
+				if (!resolved || !isOwnedAttachment(resolved, folder) || own.has(resolved)) continue;
+				const file = this.app.vault.getAbstractFileByPath(resolved);
+				if (file instanceof TFile) attachments.set(file.path, file);
+			}
+		}
+		const elsewhere = await this.outsideLinks(own);
+		for (const file of attachments.values()) {
+			if (elsewhere.some((target) => linkPointsAt(target, file.path))) continue;
+			await this.trashBinary(file);
+		}
+		for (const note of notes) {
+			if (!(this.app.vault.getAbstractFileByPath(note.path) instanceof TFile)) continue;
+			await this.trash(note);
+		}
+	}
+
+	/** Wikilink targets in every markdown file except the notes about to be deleted. */
+	private async outsideLinks(ownNotes: Set<string>): Promise<string[]> {
+		const out: string[] = [];
+		for (const f of this.app.vault.getMarkdownFiles?.() ?? []) {
+			if (ownNotes.has(f.path)) continue;
+			out.push(...wikiTargets(await this.app.vault.read(f)));
+		}
+		return out;
 	}
 
 	// ------------------------------------------------- description / comments
@@ -650,6 +773,13 @@ export class TaskEditor {
 			finalBlocked = opts.blockers.tasks.some((b) => !b.done);
 		}
 		if (opts.toggleDone && !task.done && finalBlocked) throw new BlockedError();
+
+		const linkedTitle = await this.materializeNote(patch.title ?? task.title, opts.attachments ?? [], !!opts.makeNote);
+		if (linkedTitle !== task.title) {
+			patch.title = linkedTitle;
+			// the detail dialog keeps tags off the title field; putting them back stops a new link from dropping them
+			if (patch.labels === undefined) patch.labels = task.labels;
+		}
 
 		// completing is done afterwards through `toggle` (so a recurring task is logged as a habit), unless the
 		// task also changes note: the block that moves must already hold the result
@@ -802,19 +932,105 @@ export class TaskEditor {
 
 	// ------------------------------------------------------------------ create
 
+	private async ensureDir(dir: string): Promise<void> {
+		const p = normalizePath(dir);
+		if (!p) return;
+		let acc = "";
+		for (const part of p.split("/")) {
+			if (!part) continue;
+			acc = acc ? `${acc}/${part}` : part;
+			if (!this.app.vault.getAbstractFileByPath(acc)) await this.app.vault.createFolder(acc);
+		}
+	}
+
 	private async ensureFile(path: string): Promise<TFile> {
 		const p = normalizePath(path);
 		const existing = this.app.vault.getAbstractFileByPath(p);
 		if (existing instanceof TFile) return existing;
-		const dir = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
-		let acc = "";
-		for (const part of dir ? dir.split("/") : []) {
-			acc = acc ? `${acc}/${part}` : part;
-			if (!this.app.vault.getAbstractFileByPath(acc)) await this.app.vault.createFolder(acc);
-		}
+		const slash = p.lastIndexOf("/");
+		if (slash > 0) await this.ensureDir(p.slice(0, slash));
 		const created = await this.app.vault.create(p, "");
 		this.record({ kind: "create", path: created.path, content: "" });
 		return created;
+	}
+
+	/** Vault path of `link` when the file is already there. */
+	private resolveLink(link: string): string | undefined {
+		const dest = this.app.metadataCache?.getFirstLinkpathDest(link, "");
+		if (dest instanceof TFile) return dest.path;
+		const raw = link.trim().replace(/\\/g, "/");
+		const asFile = (p: string) => {
+			const hit = this.app.vault.getAbstractFileByPath(normalizePath(p));
+			return hit instanceof TFile ? hit.path : undefined;
+		};
+		if (raw.includes("/")) return asFile(raw) ?? (raw.toLowerCase().endsWith(".md") ? undefined : asFile(`${raw}.md`));
+		const name = raw.replace(/\.md$/i, "").toLowerCase();
+		const notes = (this.app.vault.getMarkdownFiles?.() ?? []).filter((f) => f.basename.toLowerCase() === name);
+		if (notes.length === 1) return notes[0].path;
+		const any = (this.app.vault.getFiles?.() ?? []).filter((f) => f.path.split("/").pop()!.toLowerCase() === raw.toLowerCase());
+		return any.length === 1 ? any[0].path : undefined;
+	}
+
+	/** Another markdown file already uses this basename, so a short wikilink would be ambiguous. */
+	private otherBasename(base: string, except: string): boolean {
+		const want = base.toLowerCase();
+		return (this.app.vault.getMarkdownFiles?.() ?? []).some((f) => f.path !== except && f.basename.toLowerCase() === want);
+	}
+
+	private async writeBinary(path: string, data: ArrayBuffer): Promise<string> {
+		const p = normalizePath(path);
+		const slash = p.lastIndexOf("/");
+		if (slash > 0) await this.ensureDir(p.slice(0, slash));
+		const created = await this.app.vault.createBinary(p, data);
+		this.record({ kind: "createBinary", path: created.path });
+		return created.path;
+	}
+
+	/**
+	 * Create or extend the note a task points at, and copy attachments into `<notesFolder>/files`.
+	 * Returns the title to write on the line. Does nothing when there is nothing to attach and the
+	 * user did not ask for a note.
+	 */
+	private async materializeNote(title: string, files: PendingFile[], makeNote: boolean): Promise<string> {
+		if (!files.length && !makeNote) return title;
+		const folder = normalizePath((this.settings().notesFolder || "Obdoist/notes").replace(/\/+$/, ""));
+		const linked = titleNoteLink(title);
+		let resolvedPath: string | undefined;
+		let destExists = false;
+		let taken = false;
+		if (linked) {
+			resolvedPath = this.resolveLink(linked);
+			const dest = pathForLink(linked, folder);
+			destExists = !!dest && this.app.vault.getAbstractFileByPath(normalizePath(dest)) instanceof TFile;
+		} else if (!noteBaseName(title)) {
+			new Notice(t("note.unnamed"));
+			return title;
+		} else {
+			const path = normalizePath(`${folder}/${noteBaseName(title)}.md`);
+			destExists = this.app.vault.getAbstractFileByPath(path) instanceof TFile;
+			taken = this.otherBasename(noteBaseName(title), path);
+		}
+		const plan = planTaskNote({ title, notesFolder: folder, resolvedPath, destExists, basenameTakenElsewhere: taken });
+		if (!plan) {
+			new Notice(t("note.unnamed"));
+			return title;
+		}
+		const embeds: string[] = [];
+		const used = new Set<string>();
+		const filesDir = normalizePath(`${folder}/files`);
+		for (const f of files) {
+			const name = uniqueAttachmentName(f.name, (n) => used.has(n) || this.app.vault.getAbstractFileByPath(normalizePath(`${filesDir}/${n}`)) instanceof TFile);
+			used.add(name);
+			embeds.push(await this.writeBinary(`${filesDir}/${name}`, f.data));
+		}
+		const existed = this.app.vault.getAbstractFileByPath(normalizePath(plan.path)) instanceof TFile;
+		const note = await this.ensureFile(plan.path);
+		if (existed) {
+			if (embeds.length) await this.proc(note, (data) => appendEmbeds(data, embeds));
+		} else {
+			await this.proc(note, () => newNoteBody(plan.heading, embeds));
+		}
+		return plan.title;
 	}
 
 	targetPath(project?: string): string {
@@ -846,6 +1062,8 @@ export class TaskEditor {
 	}
 
 	async addTask(n: NewTask): Promise<string> {
+		const title = await this.materializeNote(n.title, n.attachments ?? [], !!n.makeNote);
+		n = { ...n, title };
 		if (n.parent) {
 			const parent = n.parent;
 			await this.mutate(parent, (lines, i, end) => {

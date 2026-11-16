@@ -13,7 +13,11 @@ export type FileChange =
 	| { kind: "create"; path: string; content: string }
 	/** a note the action trashed (undo brings it back with this content) */
 	| { kind: "remove"; path: string; content: string }
-	| { kind: "rename"; from: string; to: string };
+	| { kind: "rename"; from: string; to: string }
+	/** a binary the action created (undo deletes it; the bytes are not kept) */
+	| { kind: "createBinary"; path: string }
+	/** a binary the action trashed (undo writes the bytes back) */
+	| { kind: "removeBinary"; path: string; data: ArrayBuffer };
 
 export interface UndoEntry {
 	label: string;
@@ -28,6 +32,7 @@ export interface UndoFS {
 	create(path: string, content: string): Promise<void>;
 	remove(path: string): Promise<void>;
 	rename(from: string, to: string): Promise<void>;
+	createBinary(path: string, data: ArrayBuffer): Promise<void>;
 }
 
 export type UndoResult = "ok" | "conflict" | "empty";
@@ -97,6 +102,12 @@ export class UndoStack {
 				case "rename":
 					ok = fs.exists(c.to) && !fs.exists(c.from);
 					break;
+				case "createBinary":
+					ok = fs.exists(c.path);
+					break;
+				case "removeBinary":
+					ok = !fs.exists(c.path);
+					break;
 			}
 			if (!ok) return "conflict";
 		}
@@ -114,6 +125,12 @@ export class UndoStack {
 					break;
 				case "rename":
 					await fs.rename(c.to, c.from);
+					break;
+				case "createBinary":
+					await fs.remove(c.path);
+					break;
+				case "removeBinary":
+					await fs.createBinary(c.path, c.data);
 					break;
 			}
 		}

@@ -499,6 +499,8 @@ button.tdt-reset {
 	box-shadow: none;
 }
 .tdt-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.tdt-delete-actions { display: flex; gap: 8px; margin-left: auto; }
+.tdt-delete-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: 8px 0 0; }
 .tdt-quickadd .tdt-modal-footer { justify-content: flex-end; }
 
 .tdt-detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
@@ -961,6 +963,7 @@ button.tdt-pop-item:hover { background: var(--background-modifier-hover); }
 .tdt-pop-item-ico.tdt-prio-ico.p2 { color: var(--tdt-p2); }
 .tdt-pop-item-ico.tdt-prio-ico.p3 { color: var(--tdt-p3); }
 .tdt-pop-item-ico.tdt-prio-ico.p1 svg, .tdt-pop-item-ico.tdt-prio-ico.p2 svg, .tdt-pop-item-ico.tdt-prio-ico.p3 svg { fill: currentColor; }
+.tdt-pop-hint { color: var(--text-muted); font-size: var(--font-ui-small); padding: 8px 12px 2px; }
 .tdt-pop-field { display: flex; align-items: center; gap: 8px; }
 .tdt-pop-field input { flex: 1; min-width: 0; }
 .tdt-pop-field .tdt-ico { display: inline-flex; color: var(--text-muted); }

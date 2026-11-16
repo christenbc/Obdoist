@@ -4,6 +4,7 @@ import type { LinePatch } from "../codec";
 import { parseYmd } from "../dates";
 import { wouldCycle } from "../deps";
 import type { DetailEdits } from "../editor";
+import type { PendingFile } from "../tasknotes";
 import { locale, t } from "../i18n";
 import { renderInline, titleNoteLink } from "../inline";
 import { plainTitle } from "../parentmatch";
@@ -15,8 +16,9 @@ import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { fitModalToViewport } from "./viewport";
 import { closeActivePopover } from "./Popover";
+import { confirmTaskDelete } from "./DeleteTask";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
-import { drawTaskProps, parseLabels } from "./TaskProps";
+import { drawTaskProps, parseLabels, type NoteAttach } from "./TaskProps";
 
 class TaskPicker extends FuzzySuggestModal<Task> {
 	constructor(app: App, private items: Task[], private onPick: (t: Task) => void) {
@@ -116,6 +118,24 @@ export class TaskDetailModal extends Modal {
 	private renderProps?: () => void;
 	/** author of the next comment (member note name, "" = nobody); starts as "me" */
 	private commentAuthor: string | undefined;
+	/** files and "create note" queued until Save; one object so an open popover keeps seeing updates */
+	private noteAttach: NoteAttach = {
+		files: [],
+		makeNote: false,
+		title: () => this.draft.title,
+		add: (files) => {
+			this.noteAttach.files.push(...files);
+			this.afterPick();
+		},
+		remove: (i) => {
+			this.noteAttach.files.splice(i, 1);
+			this.afterPick();
+		},
+		toggleNote: () => {
+			this.noteAttach.makeNote = !this.noteAttach.makeNote;
+			this.afterPick();
+		},
+	};
 	private comp = new Component();
 	private ref: ReturnType<ObdoistPlugin["index"]["on"]> | null = null;
 
@@ -156,6 +176,8 @@ export class TaskDetailModal extends Modal {
 		this.missing = [...task.missingDeps];
 		this.depBase = depSig(task.blockers, task.missingDeps);
 		this.descOpen = false;
+		this.noteAttach.files.splice(0);
+		this.noteAttach.makeNote = false;
 		this.activeSecs = new Set();
 		this.openSecs = new Set([
 			...(task.subtasks.length ? ["sub"] : []),
@@ -249,7 +271,9 @@ export class TaskDetailModal extends Modal {
 			this.commentDeletes.size > 0 ||
 			this.newSubtasks.length > 0 ||
 			this.subtaskToggles.size > 0 ||
-			this.depDirty()
+			this.depDirty() ||
+			this.noteAttach.files.length > 0 ||
+			this.noteAttach.makeNote
 		);
 	}
 
@@ -334,6 +358,16 @@ export class TaskDetailModal extends Modal {
 		const d = this.draft;
 		const b = this.base;
 		if (!this.isDirty() || !d.title.trim()) return;
+		let attachments: PendingFile[] | undefined;
+		try {
+			if (this.noteAttach.files.length) {
+				attachments = await Promise.all(this.noteAttach.files.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })));
+			}
+		} catch (e) {
+			console.error("[obdoist]", e);
+			new Notice(t("notice.writeFailed"));
+			return;
+		}
 		const patch: LinePatch = {};
 		const labelsChanged = d.labels !== b.labels;
 		if (d.title !== b.title) patch.title = d.title.trim();
@@ -359,6 +393,8 @@ export class TaskDetailModal extends Modal {
 			subtaskToggles: [...this.subtaskToggles],
 			toggleDone: this.doneToggled || undefined,
 			blockers: this.depDirty() ? { tasks: this.blockers, missing: this.missing } : undefined,
+			attachments,
+			makeNote: this.noteAttach.makeNote || undefined,
 		};
 		const ok = await this.ed.run(async () => {
 			await this.ed.saveDetails(this.task, edits);
@@ -681,12 +717,16 @@ export class TaskDetailModal extends Modal {
 				.setTitle(t("task.delete"))
 				.setIcon("trash-2")
 				.onClick(() => {
-					if (!window.confirm(t("task.delete.confirm"))) return;
-					void this.ed.run(async () => {
-						await this.ed.delete(task);
-						this.discarding = true;
-						this.close();
-					});
+					void (async () => {
+						const plan = this.ed.deletionNotes([task]);
+						const choice = await confirmTaskDelete(this.app, { count: 1, notes: plan.notes.map((n) => n.name), shared: plan.shared });
+						if (!choice) return;
+						void this.ed.run(async () => {
+							await this.ed.delete(task, choice === "notes");
+							this.discarding = true;
+							this.close();
+						});
+					})();
 				}),
 		);
 		menu.showAtMouseEvent(e);
@@ -718,7 +758,7 @@ export class TaskDetailModal extends Modal {
 	/** One chip per property; each opens its own picker. */
 	private drawProps(box: HTMLElement): void {
 		box.empty();
-		drawTaskProps(box, { draft: this.draft, plugin: this.plugin, app: this.app, onChange: () => this.afterPick() });
+		drawTaskProps(box, { draft: this.draft, plugin: this.plugin, app: this.app, onChange: () => this.afterPick(), note: this.noteAttach });
 
 		// sections without content: offer "add" next to the chips instead of showing empty sections
 		const task = this.task;

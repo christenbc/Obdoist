@@ -3,6 +3,7 @@ import { setLabelsInTitle } from "./codec";
 import { parseNatural } from "./dates";
 import { t } from "./i18n";
 import type ObdoistPlugin from "./main";
+import type { PendingFile } from "./tasknotes";
 import type { SectionRef } from "./editor";
 import { findMember, type Member } from "./members";
 import type { Priority, Task } from "./model";
@@ -12,7 +13,7 @@ import { attachLinkSuggest } from "./views/LinkSuggest";
 import { attachParentSuggest } from "./views/ParentSuggest";
 import { attachProjectSuggest } from "./views/ProjectSuggest";
 import { attachTagSuggest } from "./views/TagSuggest";
-import { drawTaskProps, parseLabels, type PropDraft } from "./views/TaskProps";
+import { drawTaskProps, parseLabels, type NoteAttach, type PropDraft } from "./views/TaskProps";
 import { openPopover, popItem } from "./views/Popover";
 import { fitModalToViewport } from "./views/viewport";
 
@@ -125,6 +126,24 @@ export class QuickAddModal extends Modal {
 	private descLinks?: { busy(): boolean };
 	/** Task chosen from the `/` suggestions, when two tasks share a title. */
 	private parentPick?: string;
+	/** files and "create note" queued until Add */
+	private noteAttach: NoteAttach = {
+		files: [],
+		makeNote: false,
+		title: () => this.effective().title,
+		add: (files) => {
+			this.noteAttach.files.push(...files);
+			this.sync();
+		},
+		remove: (i) => {
+			this.noteAttach.files.splice(i, 1);
+			this.sync();
+		},
+		toggleNote: () => {
+			this.noteAttach.makeNote = !this.noteAttach.makeNote;
+			this.sync();
+		},
+	};
 
 	constructor(app: App, private plugin: ObdoistPlugin, private prefill: QuickAddPrefill = {}) {
 		super(app);
@@ -286,6 +305,7 @@ export class QuickAddModal extends Modal {
 			app: this.app,
 			onChange: () => this.applyProps(draft),
 			onPickParent: (anchor) => this.openParentPicker(anchor),
+			note: this.noteAttach,
 		});
 	}
 
@@ -344,6 +364,16 @@ export class QuickAddModal extends Modal {
 			this.input.focus();
 			return;
 		}
+		let attachments: PendingFile[] | undefined;
+		try {
+			if (this.noteAttach.files.length) {
+				attachments = await Promise.all(this.noteAttach.files.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })));
+			}
+		} catch (err) {
+			console.error("[obdoist]", err);
+			new Notice(t("notice.writeFailed"));
+			return;
+		}
 		const parent = this.resolveParent(e);
 		const ed = this.plugin.editor;
 		const path = await ed.run(() =>
@@ -359,6 +389,8 @@ export class QuickAddModal extends Modal {
 				project: parent ? parent.project : e.project,
 				parent,
 				section: !parent && e.project && e.project === this.prefill.project ? this.prefill.section : undefined,
+				attachments,
+				makeNote: this.noteAttach.makeNote || undefined,
 			}),
 		);
 		if (path) {

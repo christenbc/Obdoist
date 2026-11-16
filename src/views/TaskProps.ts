@@ -9,6 +9,7 @@ import { openPopover, popItem } from "./Popover";
 import { openRepeatDialog } from "./RepeatPicker";
 import { attachTagSuggest } from "./TagSuggest";
 import { dateClass, dateLabel } from "./TaskRow";
+import { titleNoteLink } from "../inline";
 
 /** Fields shown as chips. Shared by the task dialog and quick add. */
 export interface PropDraft {
@@ -39,6 +40,18 @@ export interface PropHost {
 	onChange(): void;
 	/** Quick add: the Parent chip. Absent in the task dialog. */
 	onPickParent?(anchor: HTMLElement): void;
+	/** Attachments and "create note". Absent when the caller has nowhere to keep them. */
+	note?: NoteAttach;
+}
+
+/** Files queued until save, and whether the task should become a note. The same object outlives chip redraws. */
+export interface NoteAttach {
+	files: File[];
+	makeNote: boolean;
+	title(): string;
+	add(files: File[]): void;
+	remove(index: number): void;
+	toggleNote(): void;
 }
 
 function shortDate(s: string): string {
@@ -296,6 +309,74 @@ function openLabelsPicker(host: PropHost, anchor: HTMLElement): void {
 	});
 }
 
+/** One hidden input, reused, so cancelling the dialog does not leave a trail of elements. */
+function pickFiles(doc: Document, onAdd: (files: File[]) => void): void {
+	let input = doc.body.querySelector<HTMLInputElement>("input.tdt-file-pick");
+	if (!input) {
+		input = doc.createElement("input");
+		input.type = "file";
+		input.multiple = true;
+		input.className = "tdt-file-pick";
+		input.style.display = "none";
+		doc.body.append(input);
+	}
+	input.value = "";
+	input.onchange = () => {
+		const list: File[] = [];
+		const picked = input!.files;
+		if (picked) for (let i = 0; i < picked.length; i++) list.push(picked[i]);
+		input!.value = "";
+		if (list.length) onAdd(list);
+	};
+	input.click();
+}
+
+function openAttachments(anchor: HTMLElement, note: NoteAttach): void {
+	openPopover(anchor, (ctx) => {
+		const render = () => {
+			ctx.pop.empty();
+			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
+			popItem(list, {
+				icon: "paperclip",
+				label: t("note.addFiles"),
+				onClick: () => pickFiles(anchor.ownerDocument, (files) => {
+					note.add(files);
+					render();
+				}),
+			});
+			note.files.forEach((f, i) => {
+				const row = popItem(list, {
+					icon: "file",
+					label: f.name,
+					endIcon: "x",
+					onClick: () => {
+						note.remove(i);
+						render();
+					},
+				});
+				row.setAttr("aria-label", `${f.name}. ${t("note.remove")}`);
+			});
+			const link = titleNoteLink(note.title());
+			if (link) {
+				ctx.pop.createDiv({ cls: "tdt-pop-hint", text: t("note.append", link) });
+			} else {
+				const create = ctx.pop.createDiv({ cls: "tdt-pop-list is-separated" });
+				popItem(create, {
+					icon: "file-text",
+					label: t("note.create"),
+					checked: note.makeNote,
+					onClick: () => {
+						note.toggleNote();
+						render();
+					},
+				});
+			}
+			ctx.place();
+		};
+		render();
+	}, { width: 280 });
+}
+
 /** One chip per property; each opens its own picker. Does not empty `box` first. */
 export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 	const d = host.draft;
@@ -366,4 +447,16 @@ export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 		empty: !labels.length,
 		open: (a) => openLabelsPicker(host, a),
 	});
+	if (host.note) {
+		const note = host.note;
+		const count = note.files.length;
+		const linked = !!titleNoteLink(note.title());
+		const text = count > 1 ? t("note.files", count) : count === 1 ? t("note.file") : !linked && note.makeNote ? t("note.chip") : t("note.attach");
+		chip({
+			icon: "paperclip",
+			text,
+			empty: count === 0 && (linked || !note.makeNote),
+			open: (a) => openAttachments(a, note),
+		});
+	}
 }

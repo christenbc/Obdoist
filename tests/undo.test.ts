@@ -14,6 +14,7 @@ function fakeFs(files: Record<string, string>): UndoFS & { files: Map<string, st
 			m.set(b, m.get(a)!);
 			m.delete(a);
 		},
+		createBinary: async (p, data) => void m.set(p, `bin:${data.byteLength}`),
 	};
 }
 
@@ -90,5 +91,32 @@ describe("UndoStack", () => {
 		expect(s.peek()?.label).toBe("3");
 		s.push({ label: "empty", changes: [] });
 		expect(s.size).toBe(2);
+	});
+
+	it("deletes a created binary and leaves it in place when the note no longer matches", async () => {
+		const fs = fakeFs({ "note.md": "# T\n\n![[files/a.png]]\n", "files/a.png": "binary" });
+		const s = new UndoStack();
+		s.push({
+			label: "attach",
+			changes: [
+				{ kind: "create", path: "note.md", content: "# T\n\n![[files/a.png]]\n" },
+				{ kind: "createBinary", path: "files/a.png" },
+			],
+		});
+		expect(await s.undo(fs)).toBe("ok");
+		expect([...fs.files.keys()]).toEqual([]);
+
+		const kept = fakeFs({ "note.md": "edited since", "files/a.png": "binary" });
+		const blocked = new UndoStack();
+		blocked.push({
+			label: "attach",
+			changes: [
+				{ kind: "edit", path: "note.md", before: "# T\n", after: "# T\n\n![[files/a.png]]\n" },
+				{ kind: "createBinary", path: "files/a.png" },
+			],
+		});
+		expect(await blocked.undo(kept)).toBe("conflict");
+		expect(kept.files.get("note.md")).toBe("edited since");
+		expect(kept.files.has("files/a.png")).toBe(true);
 	});
 });
