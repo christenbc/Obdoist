@@ -15,7 +15,6 @@ export interface Settings {
 	notesFolder: string;
 	/** key of the member that means "me" (default author of comments) */
 	me: string;
-	inboxScope: "all" | "file";
 	language: "auto" | "es" | "en";
 	weekStart: number;
 	/** shade off-hours on the week, 3-day, and day calendars */
@@ -68,7 +67,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	habitsFolder: "Obdoist/habits",
 	notesFolder: "Obdoist/notes",
 	me: "",
-	inboxScope: "all",
 	language: "auto",
 	weekStart: 1,
 	shadeRest: true,
@@ -86,6 +84,57 @@ export const DEFAULT_SETTINGS: Settings = {
 	projectOrder: [],
 	filterOrder: [],
 };
+
+function cleanPath(path: string): string {
+	return path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+/** Directory of a file path. Empty when the file sits at the vault root. */
+function parentDir(path: string): string {
+	const p = cleanPath(path);
+	const i = p.lastIndexOf("/");
+	return i === -1 ? "" : p.slice(0, i);
+}
+
+/** Inbox directory plus the projects, members, habits and notes folders. Empty entries are dropped. */
+export function obdoistLocations(s: Settings): string[] {
+	const dirs = [parentDir(s.inboxFile), s.projectsFolder, s.membersFolder, s.habitsFolder, s.notesFolder]
+		.map(cleanPath)
+		.filter(Boolean);
+	return [...new Set(dirs)];
+}
+
+/**
+ * Shared parent of the inbox file and the projects, members, habits and notes folders.
+ * `Obdoist` with the defaults. Empty when those paths do not share a folder.
+ */
+export function obdoistFolder(s: Settings): string {
+	const dirs = obdoistLocations(s);
+	if (!dirs.length) return "";
+	const split = dirs.map((d) => d.split("/"));
+	const first = split[0];
+	let n = 0;
+	while (n < first.length && split.every((p) => p[n] === first[n])) n++;
+	return first.slice(0, n).join("/");
+}
+
+function under(path: string, dir: string): boolean {
+	return !!dir && (path === dir || path.startsWith(dir + "/"));
+}
+
+/**
+ * A note Obdoist may read tasks from.
+ * When the configured paths share a folder, that folder. Otherwise only those locations, never the whole vault.
+ * The inbox file itself always counts, even if it sits outside the shared folder.
+ */
+export function inObdoistFolder(path: string, s: Settings): boolean {
+	const p = cleanPath(path);
+	const inbox = cleanPath(s.inboxFile);
+	if (inbox && p === inbox) return true;
+	const root = obdoistFolder(s);
+	if (root) return under(p, root);
+	return obdoistLocations(s).some((dir) => under(p, dir));
+}
 
 export const DEFAULT_VIEW: ViewState = {
 	mode: "list",
@@ -120,16 +169,6 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			.setName(t("set.inboxFile"))
 			.setDesc(t("set.inboxFile.desc"))
 			.addText((x) => x.setValue(s.inboxFile).onChange(async (v) => { s.inboxFile = v.trim(); await save(true); }));
-		new Setting(el)
-			.setName(t("set.inboxScope"))
-			.setDesc(t("set.inboxScope.desc"))
-			.addDropdown((d) =>
-				d
-					.addOption("all", t("set.inboxScope.all"))
-					.addOption("file", t("set.inboxScope.file"))
-					.setValue(s.inboxScope)
-					.onChange(async (v) => { s.inboxScope = v as Settings["inboxScope"]; await save(true); }),
-			);
 		new Setting(el)
 			.setName(t("set.projects"))
 			.setDesc(t("set.projects.desc"))

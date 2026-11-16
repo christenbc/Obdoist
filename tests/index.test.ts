@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TaskIndex } from "../src/index";
-import { DEFAULT_SETTINGS } from "../src/settings";
+import { DEFAULT_SETTINGS, obdoistFolder, type Settings } from "../src/settings";
 
 function makeIndex(files: Record<string, string>) {
 	const settings = { ...DEFAULT_SETTINGS, inboxFile: "tasks/active.md", projectsFolder: "projects" };
@@ -166,5 +166,50 @@ describe("members in the index", () => {
 		expect(idx.memberByName("Ana López")?.path).toBe("Obdoist/members/Ana López.md");
 		expect(idx.memberByName("Nobody")).toBeUndefined();
 		expect(idx.memberByName(undefined)).toBeUndefined();
+	});
+});
+
+function indexWith(settings: Settings): TaskIndex {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	return new TaskIndex({ vault: { getMarkdownFiles: () => [] } } as any, () => settings);
+}
+
+describe("folder scope", () => {
+	it("defaults to the Obdoist folder and drops the rest of the vault", () => {
+		expect(obdoistFolder(DEFAULT_SETTINGS)).toBe("Obdoist");
+		const idx = indexWith(DEFAULT_SETTINGS);
+		expect(idx.isExcluded("Bookmarks 🔖.md")).toBe(true);
+		expect(idx.isExcluded("TaskNotes/Tasks/foo.md")).toBe(true);
+		expect(idx.isExcluded("Obdoist/inbox.md")).toBe(false);
+		expect(idx.isExcluded("Obdoist/projects/Web.md")).toBe(false);
+		expect(idx.isExcluded("Obdoist/notes/idea.md")).toBe(false);
+		expect(idx.isExcluded("Obdoist/habits/hb-abc123.md")).toBe(true);
+	});
+
+	it("still honours excluded folders inside Obdoist", () => {
+		const idx = indexWith({ ...DEFAULT_SETTINGS, excludeFolders: "Obdoist/notes" });
+		expect(idx.isExcluded("Obdoist/notes/idea.md")).toBe(true);
+		expect(idx.isExcluded("Obdoist/inbox.md")).toBe(false);
+	});
+
+	it("when the paths do not share a folder, only those locations count", () => {
+		const split: Settings = {
+			...DEFAULT_SETTINGS,
+			inboxFile: "tasks/active.md",
+			projectsFolder: "projects",
+			membersFolder: "people",
+			habitsFolder: "logs",
+			notesFolder: "docs",
+		};
+		expect(obdoistFolder(split)).toBe("");
+		const idx = indexWith(split);
+		expect(idx.isExcluded("tasks/active.md")).toBe(false);
+		expect(idx.isExcluded("tasks/other.md")).toBe(false);
+		expect(idx.isExcluded("projects/Web.md")).toBe(false);
+		expect(idx.isExcluded("people/Ana.md")).toBe(false);
+		expect(idx.isExcluded("docs/note.md")).toBe(false);
+		expect(idx.isExcluded("logs/hb-abc123.md")).toBe(true);
+		expect(idx.isExcluded("Bookmarks.md")).toBe(true);
+		expect(idx.isExcluded("Obdoist/inbox.md")).toBe(true);
 	});
 });

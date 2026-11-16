@@ -437,7 +437,6 @@ export class TasksView extends ItemView {
 		const sb = this.sidebarEl;
 		sb.empty();
 		const idx = this.plugin.index;
-		const s = this.plugin.settings;
 		const todayS = today();
 
 		const head = sb.createDiv({ cls: "tdt-sidebar-head" });
@@ -457,7 +456,7 @@ export class TasksView extends ItemView {
 		const nav = sb.createDiv({ cls: "tdt-nav" });
 		this.navItem(nav, "search", t("nav.search"), { type: "search", query: "" });
 		const inboxCount = idx.built
-			? countOpen(idx.activeTasks, (x) => !x.project && (s.inboxScope === "all" || x.path === s.inboxFile) && !x.parent)
+			? countOpen(idx.activeTasks, (x) => !x.project && !x.parent)
 			: 0;
 		this.navItem(nav, "inbox", t("nav.inbox"), { type: "inbox" }, inboxCount);
 		const todayCount = idx.built ? countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! <= todayS) : 0;
@@ -1199,7 +1198,7 @@ export class TasksView extends ItemView {
 				me: s.me,
 				members: this.plugin.index.members,
 				projects: this.plugin.index.projectNames(),
-				isInbox: (x) => !x.project && (s.inboxScope === "all" || x.path === s.inboxFile),
+				isInbox: (x) => !x.project,
 			},
 			(nav) => this.go(nav),
 			{ plugin: this.plugin, owner: this, app: this.app },

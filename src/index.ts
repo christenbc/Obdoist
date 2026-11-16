@@ -5,13 +5,13 @@ import { linkDependencies } from "./deps";
 import { memberFromFile, memberKey, type Member } from "./members";
 import type { Section, Task } from "./model";
 import { ancestorsOf, buildProjectTree, childrenMap, descendantsOf, type ProjectNode } from "./projects";
-import type { Settings } from "./settings";
+import { inObdoistFolder, type Settings } from "./settings";
 
 /**
  * Lazy, incremental task index.
  *  - Nothing is scanned until `ensureBuilt()` (first time the view opens).
- *  - Only files that Obsidian's metadata cache already knows contain list
- *    tasks are read.
+ *  - Only files inside the Obdoist folder are read, and only those the metadata
+ *    cache already knows contain list tasks.
  *  - Afterwards each changed file is re-parsed from the `changed` event data.
  */
 export class TaskIndex extends Events {
@@ -165,6 +165,7 @@ export class TaskIndex extends Events {
 		if (!path.endsWith(".md")) return true;
 		if (path.startsWith(".obsidian/")) return true;
 		if (this.isHabitLog(path)) return true;
+		if (!inObdoistFolder(path, s)) return true;
 		const ex = s.excludeFolders
 			.split(",")
 			.map((x) => x.trim().replace(/\/$/, ""))

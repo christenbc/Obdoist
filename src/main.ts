@@ -18,7 +18,10 @@ export default class ObdoistPlugin extends Plugin {
 		// lazily the first time a view is opened.
 		const saved = (await this.loadData()) as Partial<Settings> | null;
 		this.settings = { ...DEFAULT_SETTINGS, ...(saved ?? {}), views: { ...(saved?.views ?? {}) } };
-		delete (this.settings as unknown as Record<string, unknown>).archiveFile; // removed setting
+		const legacy = this.settings as unknown as Record<string, unknown>;
+		delete legacy.archiveFile; // removed setting
+		const droppedInboxScope = saved != null && "inboxScope" in saved;
+		delete legacy.inboxScope;
 		const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 		this.settings.projectOrder = strings(saved?.projectOrder);
 		this.settings.filterOrder = strings(saved?.filterOrder);
@@ -40,7 +43,7 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.restEnd = hourSetting(this.settings.restEnd, DEFAULT_SETTINGS.restEnd);
 		this.settings.allDayLimit = countSetting(this.settings.allDayLimit, DEFAULT_SETTINGS.allDayLimit);
 		this.settings.allDayOpen = this.settings.allDayOpen === true;
-		if (upgraded) void this.saveSettings();
+		if (upgraded || droppedInboxScope) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 

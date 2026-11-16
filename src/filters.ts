@@ -64,11 +64,7 @@ export function selectTasks(
 			list = all.filter((x) => x.done);
 			break;
 		case "inbox":
-			list = all.filter((x) => {
-				if (x.project) return false;
-				if (settings.inboxScope === "file" && x.path !== settings.inboxFile) return false;
-				return view.showCompleted || !isDone(x);
-			});
+			list = all.filter((x) => !x.project && (view.showCompleted || !isDone(x)));
 			break;
 		case "project":
 			list = all.filter((x) => x.project === nav.name && (view.showCompleted || !isDone(x)));
