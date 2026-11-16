@@ -18,6 +18,9 @@ export interface HabitsInput {
 
 const percent = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 
+/** Horizontal scroll of the open heatmap, kept across redraws of that same habit. */
+let heatScroll: { id: string; x: number } | undefined;
+
 /** "5 days", "3 weeks": a streak counts days, or weeks/months for a flexible habit. */
 function span(n: number, unit: "day" | "week" | "month"): string {
 	if (unit === "day") return n === 1 ? t("dash.day") : t("dash.days", n);
@@ -34,7 +37,10 @@ function cell(parent: HTMLElement, day: HabitDay, todayS: string, label: string)
 
 export function renderHabits(el: HTMLElement, input: HabitsInput): void {
 	const root = el.createDiv({ cls: "tdt-habits" });
-	if (!input.open) return renderOverview(root, input);
+	if (!input.open) {
+		heatScroll = undefined;
+		return renderOverview(root, input);
+	}
 	const open = input.logs.find((l) => l.id === input.open);
 	if (open) return renderDetail(root, open, input);
 	// the habit's log was deleted or renamed: point back to the list
@@ -126,13 +132,14 @@ function renderHeatmap(root: HTMLElement, log: HabitLog, input: HabitsInput): vo
 	const labels = { today: t("today"), tomorrow: t("tomorrow"), yesterday: t("yesterday") };
 
 	const wrap = block.createDiv({ cls: "tdt-heat" });
-	const months = wrap.createDiv({ cls: "tdt-heat-months" });
 	const side = wrap.createDiv({ cls: "tdt-heat-days" });
 	for (let r = 0; r < 7; r++) {
 		const date = addDays(first, r);
 		side.createSpan({ text: r % 2 === 1 ? dayFmt.format(new Date(`${date}T12:00:00`)) : "" });
 	}
-	const grid = wrap.createDiv({ cls: "tdt-heat-grid", attr: { role: "grid", "aria-label": t("habits.heatmap") } });
+	const scroller = wrap.createDiv({ cls: "tdt-heat-scroll" });
+	const months = scroller.createDiv({ cls: "tdt-heat-months" });
+	const grid = scroller.createDiv({ cls: "tdt-heat-grid", attr: { role: "grid", "aria-label": t("habits.heatmap") } });
 	let prevMonth = -1;
 	for (let w = 0; w < weeks; w++) {
 		const weekFirst = addDays(first, w * 7);
@@ -153,6 +160,18 @@ function renderHeatmap(root: HTMLElement, log: HabitLog, input: HabitsInput): vo
 			input.setDay(log.id, day.date, cur === undefined ? "done" : cur === "done" ? "skip" : null);
 		});
 	}
+
+	// the year starts on the left; open on the latest weeks, and keep a manual scroll across redraws
+	const savedX = heatScroll?.id === log.id ? heatScroll.x : undefined;
+	const place = () => {
+		scroller.scrollLeft = savedX ?? scroller.scrollWidth;
+	};
+	place();
+	scroller.addEventListener("scroll", () => {
+		if (scroller.clientWidth > 0) heatScroll = { id: log.id, x: scroller.scrollLeft };
+	});
+	if (scroller.clientWidth > 0) heatScroll = { id: log.id, x: scroller.scrollLeft };
+	else requestAnimationFrame(() => scroller.isConnected && place());
 
 	const legend = block.createDiv({ cls: "tdt-heat-legend" });
 	for (const s of ["done", "skip", "missed", "off"] as DayState[]) {
