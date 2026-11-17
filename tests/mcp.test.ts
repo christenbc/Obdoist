@@ -28,8 +28,9 @@ describe("mcp config", () => {
 	it("names the server after the vault and puts that name in the pasted block", () => {
 		expect(serverName("Tasks")).toBe("Obdoist — Tasks");
 		const block = JSON.parse(clientConfig("Tasks", 38123, "abc"));
-		expect(block.mcpServers["obdoist-Tasks"].url).toBe("http://127.0.0.1:38123/mcp");
-		expect(block.mcpServers["obdoist-Tasks"].headers.Authorization).toBe("Bearer abc");
+		expect(block.mcpServers["Obdoist-Tasks"].url).toBe("http://127.0.0.1:38123/mcp");
+		expect(block.mcpServers["Obdoist-Tasks"].headers.Authorization).toBe("Bearer abc");
+		expect(Object.keys(JSON.parse(clientConfig("Trip to Japan", 1, "abc")).mcpServers)).toEqual(["Obdoist-Trip-to-Japan"]);
 	});
 });
 

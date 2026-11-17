@@ -25,7 +25,7 @@ export function clientConfig(vault: string, port: number, token: string): string
 	return JSON.stringify(
 		{
 			mcpServers: {
-				[`obdoist-${slug}`]: {
+				[`Obdoist-${slug}`]: {
 					url: `http://127.0.0.1:${port}/mcp`,
 					headers: { Authorization: `Bearer ${token}` },
 				},
