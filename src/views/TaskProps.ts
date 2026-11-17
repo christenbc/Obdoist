@@ -111,22 +111,29 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 				main();
 			});
 
-			const timeRow = pop.createDiv({ cls: "tdt-pop-field is-row" });
-			setIcon(timeRow.createSpan({ cls: "tdt-ico" }), "clock");
-			const time = timeRow.createEl("input", { type: "time", value: d.time, attr: { "aria-label": t("task.time") } });
+			const timeRow = pop.createDiv({ cls: "tdt-pop-field" });
+			const box = timeRow.createDiv({ cls: `tdt-pop-time${d.time ? " has-clear" : ""}` });
+			const time = box.createEl("input", { type: "time", cls: d.time ? "" : "is-empty", value: d.time, attr: { "aria-label": t("task.time") } });
+			const clear = box.createEl("button", { cls: "tdt-time-clear clickable-icon", type: "button", attr: { "aria-label": t("detail.clear") } });
+			setIcon(clear, "x");
+			const syncTime = () => {
+				const on = !!time.value;
+				clear.toggleAttribute("hidden", !on);
+				box.toggleClass("has-clear", on);
+				time.toggleClass("is-empty", !on);
+			};
+			syncTime();
 			time.addEventListener("input", () => {
 				d.time = time.value;
+				syncTime();
 				host.onChange();
 			});
-			if (d.time) {
-				const x = timeRow.createEl("button", { cls: "clickable-icon", type: "button", attr: { "aria-label": t("detail.clear") } });
-				setIcon(x, "x");
-				x.addEventListener("click", () => {
-					d.time = "";
-					host.onChange();
-					main();
-				});
-			}
+			clear.addEventListener("click", () => {
+				time.value = "";
+				d.time = "";
+				syncTime();
+				host.onChange();
+			});
 
 			const rep = pop.createDiv({ cls: "tdt-pop-list is-separated" });
 			popItem(rep, { icon: "repeat", label: t("task.recurrence"), detail: d.recurrence.trim() || undefined, chevron: true, onClick: repeatView });

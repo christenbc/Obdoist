@@ -1000,6 +1000,80 @@ button.tdt-pop-item:hover { background: var(--background-modifier-hover); }
 .tdt-pop-field input { flex: 1; min-width: 0; }
 .tdt-pop-field .tdt-ico { display: inline-flex; color: var(--text-muted); }
 .tdt-pop-field .tdt-ico svg { width: 16px; height: 16px; }
+/* time is missing from Obsidian's form-control list, so it kept the native black box and a second clock */
+.tdt-pop-time { position: relative; flex: 1; min-width: 0; }
+.tdt-pop-time input[type="time"] {
+	-webkit-app-region: no-drag;
+	width: 100%;
+	height: var(--input-height);
+	background: var(--background-modifier-form-field);
+	border: var(--input-border-width) solid var(--background-modifier-border);
+	color: var(--text-normal);
+	font-family: inherit;
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	padding: var(--input-padding);
+	border-radius: var(--input-radius);
+	corner-shape: var(--input-corner-shape);
+	transition: var(--input-transition);
+	outline: none;
+	position: relative;
+}
+body:not(.is-ios):not(.is-android) .tdt-pop-time input[type="time"] { padding-inline-start: var(--size-4-6); }
+.tdt-pop-time.has-clear input[type="time"] { padding-inline-end: 28px; }
+@media (hover: hover) {
+	.tdt-pop-time input[type="time"]:where(:not(:disabled)):hover {
+		background-color: var(--background-modifier-form-field-hover);
+		border-color: var(--background-modifier-border-hover);
+	}
+}
+.tdt-pop-time input[type="time"]:focus,
+.tdt-pop-time input[type="time"]:focus-visible,
+.tdt-pop-time input[type="time"]:focus-within {
+	border-color: var(--background-modifier-border-focus);
+	box-shadow: 0 0 0 var(--input-border-width-focus) var(--background-modifier-border-focus);
+}
+.tdt-pop-time input[type="time"]::-webkit-datetime-edit-text { color: var(--input-date-separator); padding-inline-end: 0; }
+body:not(.is-ios):not(.is-android) .tdt-pop-time input[type="time"]::-webkit-calendar-picker-indicator {
+	position: absolute;
+	inset-inline-start: var(--size-4-1);
+	inset-inline-end: auto;
+	margin: 0;
+	opacity: 0.5;
+	cursor: pointer;
+}
+.tdt-pop-time input[type="time"].is-empty::-webkit-datetime-edit-hour-field,
+.tdt-pop-time input[type="time"].is-empty::-webkit-datetime-edit-minute-field,
+.tdt-pop-time input[type="time"].is-empty::-webkit-datetime-edit-ampm-field { color: var(--input-placeholder-color); }
+.tdt-pop-time input[type="time"].is-empty:focus-within::-webkit-datetime-edit-hour-field,
+.tdt-pop-time input[type="time"].is-empty:focus-within::-webkit-datetime-edit-minute-field,
+.tdt-pop-time input[type="time"].is-empty:focus-within::-webkit-datetime-edit-ampm-field { color: var(--text-normal); }
+.tdt-pop-time input[type="time"]::-webkit-datetime-edit-hour-field:focus,
+.tdt-pop-time input[type="time"]::-webkit-datetime-edit-minute-field:focus,
+.tdt-pop-time input[type="time"]::-webkit-datetime-edit-ampm-field:focus {
+	background-color: var(--text-selection);
+	color: var(--text-normal);
+}
+button.tdt-time-clear[hidden] { display: none; }
+button.tdt-time-clear {
+	position: absolute;
+	inset-inline-end: 2px;
+	top: 0;
+	bottom: 0;
+	width: 22px;
+	height: 22px;
+	margin: auto 0;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-faint);
+	background: transparent;
+	box-shadow: none;
+	border: 0;
+}
+button.tdt-time-clear:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+button.tdt-time-clear svg { width: 14px; height: 14px; }
 button.tdt-pop-back {
 	display: flex; align-items: center; justify-content: flex-start; gap: 6px; height: auto; padding: 6px 8px; background: transparent; box-shadow: none; border: 0;
 	color: var(--text-muted); font-weight: 600; font-size: var(--font-ui-small); cursor: pointer;
