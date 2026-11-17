@@ -137,6 +137,15 @@ export interface ViewState {
 	showCancelled: boolean;
 }
 
+/** Built-in filters on the Filters & Labels page, in display order. */
+export const BUILTIN_FILTER_IDS = ["p1", "p2", "p3", "p4", "overdue", "deadline", "mine", "blocked", "inprogress", "nodate", "cancelled"] as const;
+
+export type BuiltinFilterId = (typeof BUILTIN_FILTER_IDS)[number];
+
+export function isBuiltinFilterId(id: string): id is BuiltinFilterId {
+	return (BUILTIN_FILTER_IDS as readonly string[]).includes(id);
+}
+
 export type NavTarget =
 	| { type: "inbox" }
 	| { type: "today" }
@@ -150,7 +159,7 @@ export type NavTarget =
 	| { type: "completed" }
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }
-	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "deadline" | "blocked" | "nodate" | "mine" | "inprogress" | "cancelled" }
+	| { type: "filter"; id: BuiltinFilterId }
 	| { type: "custom"; id: string }
 	| { type: "search"; query: string };
 

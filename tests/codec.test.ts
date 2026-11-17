@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChild, isArchivedStatus, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
+import { classifyChild, cleanLabelColors, isArchivedStatus, labelColor, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
 import { parseNatural } from "../src/dates";
 import { nextOccurrence, parseRecurrence } from "../src/recurrence";
 
@@ -303,6 +303,16 @@ describe("parseFrontmatterColor", () => {
 		expect(parseFrontmatterColor(fm("color: tomato"))).toBeUndefined();
 		expect(parseFrontmatterColor(fm("color:"))).toBeUndefined();
 		expect(parseFrontmatterColor("# Tasks\ncolor: p1\n")).toBeUndefined();
+	});
+});
+
+describe("label colors", () => {
+	it("keeps palette colours and drops the rest", () => {
+		expect(cleanLabelColors({ work: "p1", home: "nope", "": "gray", later: "accent" })).toEqual({ work: "p1", later: "accent" });
+		expect(cleanLabelColors(null)).toEqual({});
+		expect(labelColor({ work: "p3", home: "tomato" }, "work")).toBe("p3");
+		expect(labelColor({ home: "tomato" }, "home")).toBeUndefined();
+		expect(labelColor(undefined, "work")).toBeUndefined();
 	});
 });
 

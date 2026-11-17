@@ -4,7 +4,7 @@ import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, t
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
-import { navKey, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
+import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
 import { compileFilter } from "../query";
 import { genId } from "../deps";
 import { DEFAULT_VIEW } from "../settings";
@@ -28,7 +28,7 @@ import { Selection } from "./selection";
 import { enableDrawerSwipe } from "./drawerswipe";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
-import { PROJECT_COLORS } from "../codec";
+import { labelColor, labelColorClass, PROJECT_COLORS, type ProjectColor } from "../codec";
 import { activeViewFilters, clearAll, type ActiveViewFilter } from "../viewfilters";
 
 export const VIEW_TYPE = "obdoist-view";
@@ -442,6 +442,114 @@ export class TasksView extends ItemView {
 		return n;
 	}
 
+	private builtinMeta(id: BuiltinFilterId): { icon: string; cls: string } {
+		switch (id) {
+			case "p1":
+			case "p2":
+			case "p3":
+			case "p4":
+				return { icon: "flag", cls: id };
+			case "overdue":
+				return { icon: "alarm-clock", cls: "is-overdue" };
+			case "deadline":
+				return { icon: "target", cls: "" };
+			case "mine":
+				return { icon: "user", cls: "" };
+			case "blocked":
+				return { icon: "lock", cls: "" };
+			case "inprogress":
+				return { icon: "play", cls: "is-progress" };
+			case "nodate":
+				return { icon: "calendar-x", cls: "" };
+			case "cancelled":
+				return { icon: "ban", cls: "is-cancelled" };
+		}
+	}
+
+	private builtinCount(id: BuiltinFilterId): number {
+		const tasks = this.plugin.index.activeTasks;
+		const todayS = today();
+		switch (id) {
+			case "p1":
+				return countOpen(tasks, (x) => x.priority === 1);
+			case "p2":
+				return countOpen(tasks, (x) => x.priority === 2);
+			case "p3":
+				return countOpen(tasks, (x) => x.priority === 3);
+			case "p4":
+				return countOpen(tasks, (x) => x.priority === 4);
+			case "overdue":
+				return countOpen(tasks, (x) => !!taskDate(x) && taskDate(x)! < todayS);
+			case "deadline":
+				return countOpen(tasks, (x) => !!taskDeadline(x));
+			case "mine":
+				return countOpen(tasks, (x) => !!x.assignee && memberKey(x.assignee) === this.plugin.settings.me);
+			case "blocked":
+				return countOpen(tasks, (x) => x.isBlocked);
+			case "inprogress":
+				return countOpen(tasks, (x) => x.inProgress);
+			case "nodate":
+				return countOpen(tasks, (x) => !taskDate(x));
+			case "cancelled":
+				return tasks.filter((x) => x.cancelled).length;
+		}
+	}
+
+	/** Pin button on a Filters & Labels row. Stops the click from opening the row. */
+	private pinButton(parent: HTMLElement, on: boolean, toggle: () => void): void {
+		const b = parent.createEl("button", {
+			cls: `clickable-icon tdt-pin${on ? " is-on" : ""}`,
+			attr: { type: "button", "aria-label": on ? t("pin.remove") : t("pin.add"), "aria-pressed": String(on) },
+		});
+		setIcon(b, "pin");
+		this.registerDomEvent(b, "click", (e) => {
+			e.stopPropagation();
+			toggle();
+		});
+		this.registerDomEvent(b, "keydown", (e) => e.stopPropagation());
+	}
+
+	private async togglePin(field: "pinnedFilters" | "pinnedLabels", key: string): Promise<void> {
+		const list = this.plugin.settings[field];
+		const i = list.indexOf(key);
+		if (i >= 0) list.splice(i, 1);
+		else list.push(key);
+		await this.plugin.saveSettings();
+		this.plugin.refreshViews();
+	}
+
+	private async toggleCustomSidebar(f: CustomFilter): Promise<void> {
+		f.sidebar = !f.sidebar;
+		await this.plugin.saveSettings();
+		this.plugin.refreshViews();
+	}
+
+	/** Palette shared with projects and saved filters. `null` clears the colour. */
+	private fillLabelColors(menu: Menu, name: string): void {
+		const current = labelColor(this.plugin.settings.labelColors, name);
+		const pick = (color: ProjectColor | null) => {
+			if ((current ?? null) !== color) void this.setLabelColor(name, color);
+		};
+		menu.addItem((i) => i.setTitle(t("color.default")).setIcon("tag").setChecked(!current).onClick(() => pick(null)));
+		for (const c of PROJECT_COLORS) {
+			menu.addItem((i) => {
+				i.setTitle(t(`color.${c}`))
+					.setIcon("tag")
+					.setChecked(c === current)
+					.onClick(() => pick(c));
+				(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-fcolor-${c}`);
+			});
+		}
+	}
+
+	private async setLabelColor(name: string, color: ProjectColor | null): Promise<void> {
+		const map = this.plugin.settings.labelColors;
+		if (color) map[name] = color;
+		else delete map[name];
+		await this.plugin.saveSettings();
+		this.plugin.refreshViews();
+	}
+
 	private renderSidebar(): void {
 		const sb = this.sidebarEl;
 		sb.empty();
@@ -477,11 +585,13 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "users", t("nav.members"), { type: "members" });
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
 
-		const pinned = this.sortedFilters().filter((f) => f.sidebar);
-		if (pinned.length && idx.built) {
+		const customPinned = this.sortedFilters().filter((f) => f.sidebar);
+		const builtinPinned = this.plugin.settings.pinnedFilters.filter(isBuiltinFilterId);
+		const labelPinned = this.plugin.settings.pinnedLabels.filter((name) => name.length > 0);
+		if ((customPinned.length || builtinPinned.length || labelPinned.length) && idx.built) {
 			const fsec = sb.createDiv({ cls: "tdt-nav-section" });
 			const fhead = fsec.createDiv({ cls: "tdt-nav-section-head" });
-			fhead.createSpan({ text: t("filter.my") });
+			fhead.createSpan({ text: t("nav.pinned") });
 			const fchev = fhead.createSpan({ cls: "tdt-chev" });
 			setIcon(fchev, this.filtersOpen ? "chevron-down" : "chevron-right");
 			const flist = fsec.createDiv({ cls: "tdt-nav" });
@@ -491,8 +601,12 @@ export class TasksView extends ItemView {
 				flist.toggleClass("is-collapsed", !this.filtersOpen);
 				setIcon(fchev, this.filtersOpen ? "chevron-down" : "chevron-right");
 			});
-			const ids = pinned.map((f) => f.id);
-			for (const f of pinned) {
+			const show = (menu: Menu, at: MouseEvent | { x: number; y: number }) => {
+				if (at instanceof MouseEvent) menu.showAtMouseEvent(at);
+				else menu.showAtPosition(at);
+			};
+			const ids = customPinned.map((f) => f.id);
+			for (const f of customPinned) {
 				this.navItem(
 					flist,
 					"filter",
@@ -503,12 +617,51 @@ export class TasksView extends ItemView {
 					(at) => {
 						const menu = new Menu();
 						menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, f).open()));
+						menu.addItem((i) => i.setTitle(t("pin.remove")).setIcon("pin-off").onClick(() => void this.toggleCustomSidebar(f)));
 						this.addMoveItems(menu, "filter", ids, f.id);
-						if (at instanceof MouseEvent) menu.showAtMouseEvent(at);
-						else menu.showAtPosition(at);
+						show(menu, at);
 					},
 					undefined,
 					{ group: "filters", key: f.id, onDrop: (from, where) => void this.reorderNav("filter", ids, from, f.id, where) },
+				);
+			}
+			for (const id of builtinPinned) {
+				const meta = this.builtinMeta(id);
+				this.navItem(
+					flist,
+					meta.icon,
+					this.titleFor({ type: "filter", id }),
+					{ type: "filter", id },
+					this.builtinCount(id),
+					meta.cls,
+					(at) => {
+						const menu = new Menu();
+						this.addMoveItems(menu, "pinnedFilter", builtinPinned, id);
+						menu.addItem((i) => i.setTitle(t("pin.remove")).setIcon("pin-off").onClick(() => void this.togglePin("pinnedFilters", id)));
+						show(menu, at);
+					},
+					undefined,
+					{ group: "pinned-filters", key: id, onDrop: (from, where) => void this.reorderNav("pinnedFilter", builtinPinned, from, id, where) },
+				);
+			}
+			const labelCounts = idx.labelCounts();
+			for (const name of labelPinned) {
+				this.navItem(
+					flist,
+					"tag",
+					name,
+					{ type: "label", name },
+					labelCounts.get(name) ?? 0,
+					labelColorClass(this.plugin.settings.labelColors, name),
+					(at) => {
+						const menu = new Menu();
+						submenu(menu, t("label.color"), "palette", (sub) => this.fillLabelColors(sub, name));
+						this.addMoveItems(menu, "pinnedLabel", labelPinned, name);
+						menu.addItem((i) => i.setTitle(t("pin.remove")).setIcon("pin-off").onClick(() => void this.togglePin("pinnedLabels", name)));
+						show(menu, at);
+					},
+					undefined,
+					{ group: "pinned-labels", key: name, onDrop: (from, where) => void this.reorderNav("pinnedLabel", labelPinned, from, name, where) },
 				);
 			}
 		}
@@ -639,6 +792,16 @@ export class TasksView extends ItemView {
 			setIcon(edit, "pencil");
 			this.registerDomEvent(edit, "click", () => new FilterDialog(this.plugin, f).open());
 		}
+		if (n.type === "label") {
+			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
+			const paint = row.createEl("button", { cls: `clickable-icon tdt-label-color${color ? ` ${color}` : ""}`, attr: { "aria-label": t("label.color"), type: "button" } });
+			setIcon(paint, "palette");
+			this.registerDomEvent(paint, "click", (e) => {
+				const menu = new Menu();
+				this.fillLabelColors(menu, n.name);
+				menu.showAtMouseEvent(e);
+			});
+		}
 		if (this.showsViewSearch(n)) {
 			const key = navKey(n);
 			const wrap = row.createDiv({ cls: "tdt-view-search" });
@@ -723,7 +886,11 @@ export class TasksView extends ItemView {
 				});
 			}
 		}
-		titleBox.createEl("h1", { text: this.titleFor(n) });
+		const heading = titleBox.createEl("h1", { text: this.titleFor(n) });
+		if (n.type === "label") {
+			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
+			if (color) heading.addClass(color);
+		}
 		if (focused && this.searchInput) {
 			this.searchInput.focus();
 			if (start !== null && end !== null) this.searchInput.setSelectionRange(start, end);
@@ -966,7 +1133,7 @@ export class TasksView extends ItemView {
 	}
 
 	/** "Move up" / "Move down" among `siblings` (shown only when there is somewhere to go). */
-	private addMoveItems(menu: Menu, kind: "project" | "filter", siblings: string[], key: string): void {
+	private addMoveItems(menu: Menu, kind: "project" | "filter" | "pinnedFilter" | "pinnedLabel", siblings: string[], key: string): void {
 		const up = neighbour(siblings, key, -1);
 		const down = neighbour(siblings, key, 1);
 		if (up) menu.addItem((i) => i.setTitle(t("reorder.up")).setIcon("arrow-up").onClick(() => void this.reorderNav(kind, siblings, key, up, "before")));
@@ -974,9 +1141,9 @@ export class TasksView extends ItemView {
 	}
 
 	/** Put a sidebar project or saved filter before/after a sibling and remember it. */
-	private async reorderNav(kind: "project" | "filter", siblings: string[], moved: string, target: string, where: "before" | "after"): Promise<void> {
+	private async reorderNav(kind: "project" | "filter" | "pinnedFilter" | "pinnedLabel", siblings: string[], moved: string, target: string, where: "before" | "after"): Promise<void> {
 		const s = this.plugin.settings;
-		const field = kind === "project" ? "projectOrder" : "filterOrder";
+		const field = kind === "project" ? "projectOrder" : kind === "filter" ? "filterOrder" : kind === "pinnedFilter" ? "pinnedFilters" : "pinnedLabels";
 		const next = moveInOrder(siblings, s[field], moved, target, where);
 		if (next === s[field]) return;
 		s[field] = next;
@@ -1087,7 +1254,11 @@ export class TasksView extends ItemView {
 		bar.createSpan({ cls: "tdt-filter-notice-text", text: t("filter.active") });
 		for (const f of active) {
 			const chip = bar.createSpan({ cls: "tdt-filter-chip" });
-			chip.createSpan({ text: this.filterText(f, view) });
+			const text = chip.createSpan({ text: this.filterText(f, view) });
+			if (f.key === "label") {
+				const color = labelColorClass(this.plugin.settings.labelColors, view.label);
+				if (color) text.addClass(color);
+			}
 			const x = chip.createEl("button", { cls: "clickable-icon tdt-filter-chip-x", attr: { "aria-label": t("filter.clear"), type: "button" } });
 			setIcon(x, "x");
 			this.registerDomEvent(x, "click", () => this.setViewState({ ...view, ...f.clear }));
@@ -1252,17 +1423,26 @@ export class TasksView extends ItemView {
 
 	private renderFilters(el: HTMLElement): void {
 		const idx = this.plugin.index;
-		const todayS = today();
 		const wrap = el.createDiv({ cls: "tdt-filters" });
 		const section = (title: string) => {
 			wrap.createDiv({ cls: "tdt-filters-title", text: title });
 			return wrap.createDiv({ cls: "tdt-filters-list" });
 		};
-		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "") => {
+		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "", pin?: { on: boolean; toggle(): void }, onMenu?: (e: MouseEvent) => void) => {
 			const r = parent.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
 			setIcon(r.createSpan({ cls: `tdt-ico ${cls}` }), icon);
 			r.createSpan({ cls: "tdt-filters-label", text: label });
 			r.createSpan({ cls: "tdt-nav-count", text: String(count) });
+			if (pin) this.pinButton(r, pin.on, pin.toggle);
+			if (onMenu) {
+				const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": t("label.color"), type: "button" } });
+				setIcon(more, "palette");
+				this.registerDomEvent(more, "click", (e) => {
+					e.stopPropagation();
+					onMenu(e);
+				});
+				this.registerDomEvent(more, "keydown", (e) => e.stopPropagation());
+			}
 			this.registerDomEvent(r, "click", () => this.go(nav));
 			this.registerDomEvent(r, "keydown", (e) => {
 				if (e.key === "Enter") this.go(nav);
@@ -1283,12 +1463,19 @@ export class TasksView extends ItemView {
 			setIcon(r.createSpan({ cls: `tdt-ico tdt-fcolor-${cf.color || "accent"}` }), "filter");
 			r.createSpan({ cls: "tdt-filters-label", text: cf.name });
 			r.createSpan({ cls: "tdt-nav-count", text: String(this.customCount(cf)) });
+			this.pinButton(r, cf.sidebar, () => void this.toggleCustomSidebar(cf));
 			const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": "More", type: "button" } });
 			setIcon(more, "more-horizontal");
 			this.registerDomEvent(more, "click", (e) => {
 				e.stopPropagation();
 				const menu = new Menu();
 				menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, cf).open()));
+				menu.addItem((i) =>
+					i
+						.setTitle(cf.sidebar ? t("pin.remove") : t("pin.add"))
+						.setIcon(cf.sidebar ? "pin-off" : "pin")
+						.onClick(() => void this.toggleCustomSidebar(cf)),
+				);
 				this.addMoveItems(menu, "filter", custom.map((x) => x.id), cf.id);
 				menu.addItem((i) =>
 					i
@@ -1323,25 +1510,27 @@ export class TasksView extends ItemView {
 		}
 
 		const f = section(t("filters.builtin"));
-		for (const p of [1, 2, 3, 4] as const) {
-			row(f, "flag", t(`filters.p${p}`), countOpen(idx.activeTasks, (x) => x.priority === p), { type: "filter", id: `p${p}` }, `p${p}`);
+		for (const id of BUILTIN_FILTER_IDS) {
+			if (id === "mine" && !this.plugin.settings.me) continue;
+			const meta = this.builtinMeta(id);
+			row(f, meta.icon, this.titleFor({ type: "filter", id }), this.builtinCount(id), { type: "filter", id }, meta.cls, {
+				on: this.plugin.settings.pinnedFilters.includes(id),
+				toggle: () => void this.togglePin("pinnedFilters", id),
+			});
 		}
-		row(f, "alarm-clock", t("filters.overdue"), countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! < todayS), { type: "filter", id: "overdue" }, "is-overdue");
-		row(f, "target", t("filters.deadline"), countOpen(idx.activeTasks, (x) => !!taskDeadline(x)), { type: "filter", id: "deadline" });
-		if (this.plugin.settings.me) row(f, "user", t("filters.mine"), countOpen(idx.activeTasks, (x) => !!x.assignee && memberKey(x.assignee) === this.plugin.settings.me), { type: "filter", id: "mine" });
-		row(f, "lock", t("filters.blocked"), countOpen(idx.activeTasks, (x) => x.isBlocked), { type: "filter", id: "blocked" });
-		row(f, "play", t("filters.inProgress"), countOpen(idx.activeTasks, (x) => x.inProgress), { type: "filter", id: "inprogress" }, "is-progress");
-		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.activeTasks, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
-		row(f, "ban", t("filters.cancelled"), idx.activeTasks.filter((x) => x.cancelled).length, { type: "filter", id: "cancelled" }, "is-cancelled");
-		const labels = [...idx.labelCounts().entries()].sort((a, b) => a[0].localeCompare(b[0]));
+		const counts = idx.labelCounts();
+		const names = new Set<string>([...counts.keys(), ...this.plugin.settings.pinnedLabels, ...Object.keys(this.plugin.settings.labelColors)]);
+		const labels = [...names].sort((a, b) => a.localeCompare(b));
 		const l = section(t("nav.labels"));
-		for (const [name, count] of labels) row(l, "tag", name, count, { type: "label", name });
-		const archivedNames = idx.archivedProjectNames();
-		if (archivedNames.length) {
-			const a = section(t("nav.archived"));
-			for (const name of archivedNames) {
-				row(a, "archive", name, countOpen(idx.all, (x) => x.project === name && !x.parent), { type: "project", name });
-			}
+		for (const name of labels) {
+			row(l, "tag", name, counts.get(name) ?? 0, { type: "label", name }, labelColorClass(this.plugin.settings.labelColors, name), {
+				on: this.plugin.settings.pinnedLabels.includes(name),
+				toggle: () => void this.togglePin("pinnedLabels", name),
+			}, (e) => {
+				const menu = new Menu();
+				this.fillLabelColors(menu, name);
+				menu.showAtMouseEvent(e);
+			});
 		}
 	}
 

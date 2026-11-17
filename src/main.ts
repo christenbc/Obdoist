@@ -2,6 +2,8 @@ import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
 import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
+import { cleanLabelColors } from "./codec";
+import { isBuiltinFilterId } from "./model";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, type Settings } from "./settings";
@@ -25,6 +27,10 @@ export default class ObdoistPlugin extends Plugin {
 		const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 		this.settings.projectOrder = strings(saved?.projectOrder);
 		this.settings.filterOrder = strings(saved?.filterOrder);
+		const unique = (list: string[], keep: (s: string) => boolean = () => true) => list.filter((s, i) => keep(s) && list.indexOf(s) === i);
+		this.settings.pinnedFilters = unique(strings(saved?.pinnedFilters), isBuiltinFilterId);
+		this.settings.pinnedLabels = unique(strings(saved?.pinnedLabels), (s) => s.length > 0);
+		this.settings.labelColors = cleanLabelColors(saved?.labelColors);
 		this.settings.filters = (Array.isArray(saved?.filters) ? saved.filters : []).filter(
 			(f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.query === "string",
 		);

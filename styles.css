@@ -147,6 +147,13 @@ button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }
 .tdt-nav-item.is-active { background: var(--tdt-sidebar-active); font-weight: 600; }
 .tdt-nav-ico { display: inline-flex; color: var(--text-muted); }
 .tdt-nav-item.is-active .tdt-nav-ico { color: var(--tdt-accent); }
+.tdt-nav-item.p1:not(.is-active) .tdt-nav-ico { color: var(--tdt-p1); }
+.tdt-nav-item.p2:not(.is-active) .tdt-nav-ico { color: var(--tdt-p2); }
+.tdt-nav-item.p3:not(.is-active) .tdt-nav-ico { color: var(--tdt-p3); }
+.tdt-nav-item.p4:not(.is-active) .tdt-nav-ico { color: var(--text-faint); }
+.tdt-nav-item.is-overdue:not(.is-active) .tdt-nav-ico { color: var(--tdt-red); }
+.tdt-nav-item.is-progress:not(.is-active) .tdt-nav-ico { color: var(--tdt-accent); }
+.tdt-nav-item.is-cancelled:not(.is-active) .tdt-nav-ico { color: var(--text-muted); }
 .tdt-nav-ico svg { width: 18px; height: 18px; }
 .tdt-nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tdt-nav-count { font-size: var(--font-ui-smaller); color: var(--text-faint); }
@@ -699,8 +706,19 @@ button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
 .tdt-filters-titlerow .tdt-filters-title { margin: 0; }
 .tdt-filter-more { opacity: 0.75; }
 .tdt-filters-row:hover .tdt-filter-more, .tdt-filter-more:hover, .tdt-filter-more:focus-visible { opacity: 1; }
+.tdt-filters-row .tdt-pin {
+	flex: none; width: 28px; height: 28px; padding: 0; opacity: 0.55; color: var(--text-faint);
+}
+.tdt-filters-row .tdt-pin.is-on { opacity: 1; color: var(--tdt-accent); }
+.tdt-filters-row .tdt-pin:hover { opacity: 1; color: var(--text-normal); }
+.tdt-filters-row .tdt-pin.is-on:hover { color: var(--tdt-accent); }
 .tdt-fcolor-accent { color: var(--tdt-accent); }
 .tdt-fcolor-p1 { color: var(--tdt-p1); } .tdt-fcolor-p2 { color: var(--tdt-p2); } .tdt-fcolor-p3 { color: var(--tdt-p3); } .tdt-fcolor-gray { color: var(--text-faint); }
+button.clickable-icon.tdt-fcolor-accent { color: var(--tdt-accent); }
+button.clickable-icon.tdt-fcolor-p1 { color: var(--tdt-p1); }
+button.clickable-icon.tdt-fcolor-p2 { color: var(--tdt-p2); }
+button.clickable-icon.tdt-fcolor-p3 { color: var(--tdt-p3); }
+button.clickable-icon.tdt-fcolor-gray { color: var(--text-faint); }
 .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-ico { color: inherit; }
 .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-label, .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-count { color: var(--text-normal); }
 .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-count { color: var(--text-faint); }

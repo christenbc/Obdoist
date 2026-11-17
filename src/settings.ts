@@ -41,6 +41,12 @@ export interface Settings {
 	/** manual order of the sidebar's projects (names) and saved filters (ids); the rest follow alphabetically */
 	projectOrder: string[];
 	filterOrder: string[];
+	/** built-in filter ids pinned in the sidebar, in that order */
+	pinnedFilters: string[];
+	/** label names pinned in the sidebar, in that order */
+	pinnedLabels: string[];
+	/** label name -> palette colour (accent, p1, p2, p3, gray) */
+	labelColors: Record<string, string>;
 }
 
 export type CheckboxShape = "circle" | "rounded";
@@ -86,6 +92,9 @@ export const DEFAULT_SETTINGS: Settings = {
 	filters: [],
 	projectOrder: [],
 	filterOrder: [],
+	pinnedFilters: [],
+	pinnedLabels: [],
+	labelColors: {},
 };
 
 function cleanPath(path: string): string {

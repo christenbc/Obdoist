@@ -1,5 +1,5 @@
 import { Menu, setIcon } from "obsidian";
-import { siblingSection } from "../codec";
+import { labelColorClass, siblingSection } from "../codec";
 import type { SectionRef } from "../editor";
 import type { Group } from "../filters";
 import { t } from "../i18n";
@@ -24,7 +24,11 @@ export function renderBoard(
 		const col = board.createDiv({ cls: "tdt-col" });
 		if (g.overdue) col.addClass("is-overdue");
 		const head = col.createDiv({ cls: "tdt-col-head" });
-		head.createSpan({ cls: "tdt-group-title", text: g.label || (groupBy === "section" ? t("section.none") : t("board.noGroup")) });
+		const title = head.createSpan({ cls: "tdt-group-title", text: g.label || (groupBy === "section" ? t("section.none") : t("board.noGroup")) });
+		if (groupBy === "label") {
+			const color = labelColorClass(ctx.plugin.settings.labelColors, g.id);
+			if (color) title.addClass(color);
+		}
 		head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
 		const sec = groupBy === "section" && g.section && ctx.projectPath ? { path: ctx.projectPath, section: g.section } : null;
 		if (sec) {

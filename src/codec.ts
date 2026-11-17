@@ -372,6 +372,32 @@ export function parseFrontmatterStatus(content: string): string | undefined {
 export const PROJECT_COLORS = ["accent", "p1", "p2", "p3", "gray"] as const;
 export type ProjectColor = (typeof PROJECT_COLORS)[number];
 
+export function isProjectColor(value: string): value is ProjectColor {
+	return (PROJECT_COLORS as readonly string[]).includes(value);
+}
+
+/** Palette colour saved for a label, if it has one. */
+export function labelColor(colors: Record<string, string> | undefined, name: string): ProjectColor | undefined {
+	const c = colors?.[name];
+	return c && isProjectColor(c) ? c : undefined;
+}
+
+/** `tdt-fcolor-*` for a label, or "" when it has no colour. */
+export function labelColorClass(colors: Record<string, string> | undefined, name: string): string {
+	const c = labelColor(colors, name);
+	return c ? `tdt-fcolor-${c}` : "";
+}
+
+/** Drop anything that is not a label name mapped to a palette colour. */
+export function cleanLabelColors(value: unknown): Record<string, ProjectColor> {
+	const out: Record<string, ProjectColor> = {};
+	if (!value || typeof value !== "object") return out;
+	for (const [name, color] of Object.entries(value as Record<string, unknown>)) {
+		if (name && typeof color === "string" && isProjectColor(color)) out[name] = color;
+	}
+	return out;
+}
+
 /** `color:` of a project note when it is one of the palette names (accent, p1, p2, p3, gray). */
 export function parseFrontmatterColor(content: string): ProjectColor | undefined {
 	const lines = content.split(/\r?\n/);

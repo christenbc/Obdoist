@@ -1,6 +1,6 @@
 import { Menu, setIcon } from "obsidian";
 import type { SectionRef } from "../editor";
-import { siblingSection } from "../codec";
+import { labelColorClass, siblingSection } from "../codec";
 import type { Group } from "../filters";
 import { t } from "../i18n";
 import { navKey } from "../model";
@@ -44,7 +44,11 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 			const head = section.createDiv({ cls: "tdt-group-head" });
 			const chev = head.createSpan({ cls: "tdt-chev" });
 			setIcon(chev, collapsed.has(key) ? "chevron-right" : "chevron-down");
-			head.createSpan({ cls: "tdt-group-title", text: g.label });
+			const title = head.createSpan({ cls: "tdt-group-title", text: g.label });
+			if (ctx.view.groupBy === "label") {
+				const color = labelColorClass(ctx.plugin.settings.labelColors, g.id);
+				if (color) title.addClass(color);
+			}
 			head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
 			if (g.section && ctx.projectPath) {
 				const path = ctx.projectPath;

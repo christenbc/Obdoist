@@ -1,5 +1,5 @@
 import { setIcon } from "obsidian";
-import type { LinePatch } from "../codec";
+import { labelColorClass, type LinePatch } from "../codec";
 import { addDays, diffDays, parseYmd, weekday } from "../dates";
 import { nestedSubtasks, type Group } from "../filters";
 import {
@@ -29,7 +29,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const collapsed = new Set<string>();
 let saved: { key: string; zoom: GanttZoom; x: number; y: number } | undefined;
 
-type Row = { kind: "group"; id: string; label: string; count: number } | { kind: "task"; task: Task; depth: number };
+type Row = { kind: "group"; id: string; label: string; count: number; groupId?: string } | { kind: "task"; task: Task; depth: number };
 
 interface Placed {
 	task: Task;
@@ -76,7 +76,7 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 		undated.push(...g.tasks.filter((x) => !hasSpan(x)));
 		if (!roots.length && !g.section) continue;
 		const key = `${nk}:${g.label || g.id}`;
-		if (g.label) rows.push({ kind: "group", id: key, label: g.label, count: roots.length });
+		if (g.label) rows.push({ kind: "group", id: key, label: g.label, count: roots.length, groupId: g.id });
 		if (g.label && collapsed.has(key)) continue;
 		for (const task of roots) pushTask(task, 0);
 	}
@@ -176,7 +176,11 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 		if (r.kind === "group") {
 			const chev = label.createSpan({ cls: "tdt-chev" });
 			setIcon(chev, collapsed.has(r.id) ? "chevron-right" : "chevron-down");
-			label.createSpan({ cls: "tdt-gantt-group-title", text: r.label });
+			const title = label.createSpan({ cls: "tdt-gantt-group-title", text: r.label });
+			if (ctx.view.groupBy === "label" && r.groupId) {
+				const color = labelColorClass(ctx.plugin.settings.labelColors, r.groupId);
+				if (color) title.addClass(color);
+			}
 			label.createSpan({ cls: "tdt-group-count", text: String(r.count) });
 			label.addClass("is-clickable");
 			ctx.owner.registerDomEvent(label, "click", () => {
