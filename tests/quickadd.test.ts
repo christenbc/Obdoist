@@ -99,6 +99,24 @@ describe("@project and /task tokens", () => {
 	});
 });
 
+describe("quick add date words", () => {
+	it("drops them from the title and keeps a copy that still has them", () => {
+		expect(parseQuick("hacerlo el martes a las 11:30 el hito semanal", [], [], now)).toMatchObject({
+			title: "hacerlo el hito semanal",
+			titleWithDates: "hacerlo el martes a las 11:30 el hito semanal",
+			due: "2026-11-17",
+			time: "11:30",
+			removed: ["el martes", "a las 11:30"],
+		});
+		expect(parseQuick("call tomorrow at 5pm", [], [], now)).toMatchObject({
+			title: "call",
+			titleWithDates: "call tomorrow at 5pm",
+			removed: ["tomorrow", "at 5pm"],
+		});
+		expect(parseQuick("sin fecha", [], [], now).removed).toEqual([]);
+	});
+});
+
 describe("plainTitle", () => {
 	it("shows a wikilink task by its note name, alias or last path segment", () => {
 		expect(plainTitle("[[Document a real menu, without a translator]]")).toBe("Document a real menu, without a translator");

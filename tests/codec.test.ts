@@ -194,7 +194,7 @@ describe("natural language", () => {
 	const now = new Date(2026, 10, 11, 10, 0, 0); // Wed 11 Nov 2026
 	it("parses es/en dates", () => {
 		expect(parseNatural("llamar mañana", now)).toMatchObject({ text: "llamar", due: "2026-11-12" });
-		expect(parseNatural("call tomorrow at 5pm", now)).toMatchObject({ text: "call", due: "2026-11-12", time: "17:00" });
+		expect(parseNatural("call tomorrow at 5pm", now)).toMatchObject({ text: "call", due: "2026-11-12", time: "17:00", removed: ["tomorrow", "at 5pm"] });
 		expect(parseNatural("reunión viernes 17:30", now)).toMatchObject({ text: "reunión", due: "2026-11-13", time: "17:30" });
 		expect(parseNatural("pagar en 3 días", now)).toMatchObject({ text: "pagar", due: "2026-11-14" });
 		expect(parseNatural("vuelo 15 dic", now)).toMatchObject({ text: "vuelo", due: "2026-12-15" });

@@ -922,6 +922,12 @@ button.tdt-ghost-btn {
 }
 button.tdt-ghost-btn:hover { color: var(--text-normal); }
 button.tdt-ghost-btn .tdt-ico svg { width: 14px; height: 14px; }
+.tdt-keep-words:empty { display: none; }
+.tdt-keep-words:not(:empty) { margin: 2px 0 0; }
+.tdt-keep-words button.tdt-ghost-btn {
+	max-width: 100%; height: auto; padding: 2px 0; white-space: normal; text-align: left; color: var(--text-muted);
+}
+.tdt-keep-words button.tdt-ghost-btn.is-on { color: var(--text-normal); font-weight: var(--font-medium); }
 
 .tdt-props { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
 button.tdt-prop {

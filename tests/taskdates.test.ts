@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { patchLine } from "../src/codec";
-import { datePatch, detailDatePatch, taskDate, taskDeadline } from "../src/taskdates";
+import { datePatch, detailDatePatch, scheduleFromTitle, taskDate, taskDeadline, UNLINKED_SCHEDULE } from "../src/taskdates";
 
 describe("task date and deadline", () => {
 	it("⏳ is the date and 📅 only a deadline when both exist", () => {
@@ -38,5 +38,38 @@ describe("task date and deadline", () => {
 		expect(run("- [ ] a 📅 2026-11-20", legacy, { date: "2026-11-22", deadline: "" }, lbase)).toBe("- [ ] a ⏳ 2026-11-22");
 		// ...and adding a deadline keeps the old date as ⏳ and turns the deadline into 📅
 		expect(run("- [ ] a 📅 2026-11-20", legacy, { date: "2026-11-20", deadline: "2026-11-30" }, lbase)).toBe("- [ ] a 📅 2026-11-30 ⏳ 2026-11-20"); // order is irrelevant to Tasks
+	});
+});
+
+describe("schedule follows a rewritten title", () => {
+	const now = new Date(2026, 10, 17, 12, 0, 0); // Tue 17 Nov 2026
+	const title = "hacer las cosas el 6 de agosto para el año siguiente a las 18:00";
+
+	it("moves the date and the time, and leaves the words in place", () => {
+		const draft = { date: "2027-08-07", time: "09:00", recurrence: "" };
+		const linked = scheduleFromTitle(title, draft, { ...UNLINKED_SCHEDULE }, now);
+		expect(draft).toEqual({ date: "2027-08-06", time: "18:00", recurrence: "" });
+		expect(linked).toEqual({ date: true, time: true, recurrence: false });
+	});
+
+	it("keeps a saved date when the title never stated one", () => {
+		const draft = { date: "2027-08-07", time: "18:00", recurrence: "every week" };
+		const linked = scheduleFromTitle("hacer las cosas", draft, { ...UNLINKED_SCHEDULE }, now);
+		expect(draft).toEqual({ date: "2027-08-07", time: "18:00", recurrence: "every week" });
+		expect(linked).toEqual(UNLINKED_SCHEDULE);
+	});
+
+	it("clears a date the title used to state and no longer does", () => {
+		const draft = { date: "2027-08-06", time: "18:00", recurrence: "every monday" };
+		const linked = scheduleFromTitle("hacer las cosas", draft, { date: true, time: true, recurrence: true }, now);
+		expect(draft).toEqual({ date: "", time: "", recurrence: "" });
+		expect(linked).toEqual(UNLINKED_SCHEDULE);
+	});
+
+	it("reads a repeat out of the name and dates it", () => {
+		const draft = { date: "", time: "", recurrence: "" };
+		const linked = scheduleFromTitle("regar cada lunes", draft, { ...UNLINKED_SCHEDULE }, now);
+		expect(draft).toMatchObject({ date: "2026-11-23", recurrence: "every monday" });
+		expect(linked.recurrence).toBe(true);
 	});
 });

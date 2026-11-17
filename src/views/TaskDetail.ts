@@ -11,7 +11,7 @@ import { plainTitle } from "../parentmatch";
 import type ObdoistPlugin from "../main";
 import { memberKey } from "../members";
 import { showsAsInProgress, type ChildLine, type Priority, type Task } from "../model";
-import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
+import { detailDatePatch, scheduleFromTitle, taskDate, taskDeadline, UNLINKED_SCHEDULE, type ScheduleLink } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { bindTitleField } from "./titlefield";
@@ -90,6 +90,8 @@ const depSig = (blockers: Task[], missing: string[]) =>
 export class TaskDetailModal extends Modal {
 	private base!: Draft;
 	private draft!: Draft;
+	/** Fields the rewritten title is driving. Reset when the dialog moves to another task. */
+	private scheduleLink: ScheduleLink = { ...UNLINKED_SCHEDULE };
 	// -- pending, not yet written
 	private pendingComments: { text: string; author: string }[] = [];
 	private commentEdits = new Map<string, string>(); // exact comment line -> new text
@@ -170,6 +172,7 @@ export class TaskDetailModal extends Modal {
 		this.task = task;
 		this.base = snapshot(task);
 		this.draft = { ...this.base };
+		this.scheduleLink = { ...UNLINKED_SCHEDULE };
 		this.pendingComments = [];
 		this.commentEdits.clear();
 		this.commentDeletes.clear();
@@ -497,7 +500,9 @@ export class TaskDetailModal extends Modal {
 		this.unbindTitle = bindTitleField(title);
 		title.addEventListener("input", () => {
 			d.title = title.value;
-			this.updateButtons();
+			// Rewriting the name reconnects it to the schedule. The words stay; the chips follow.
+			this.scheduleLink = scheduleFromTitle(d.title, d, this.scheduleLink);
+			this.afterPick();
 		});
 		const titleLinks = attachLinkSuggest(this.app, title, task.path);
 		title.addEventListener("keydown", (e) => {

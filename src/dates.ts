@@ -93,6 +93,8 @@ export interface NaturalResult {
 	due?: string;
 	time?: string;
 	recurrence?: string;
+	/** Phrases taken out of `text`, in the order they were recognised. */
+	removed: string[];
 }
 
 const L = "(?<![\\p{L}\\d])";
@@ -108,7 +110,8 @@ function strip(text: string, m: RegExpExecArray): string {
 
 /**
  * Tiny es/en natural-language parser for quick add. Removes whatever it
- * recognises from the text and returns it separately.
+ * recognises from the text and returns it separately. `removed` lists each
+ * phrase that left the text, so the caller can put it back.
  */
 export function parseNatural(input: string, now = new Date()): NaturalResult {
 	let text = input;
@@ -116,7 +119,13 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 	let due: string | undefined;
 	let time: string | undefined;
 	let recurrence: string | undefined;
+	const removed: string[] = [];
 	let m: RegExpExecArray | null;
+
+	const take = (match: RegExpExecArray) => {
+		removed.push(match[0].replace(/\s+/g, " ").trim());
+		text = strip(text, match);
+	};
 
 	// recurrence: "every day", "cada lunes", "every 2 weeks"
 	m = new RegExp(
@@ -137,28 +146,28 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 			recurrence = `every ${WEEKDAYS_EN[wdi]}`;
 			due = nextWeekday(base, wdi);
 		} else recurrence = prefix.trim();
-		text = strip(text, m);
+		take(m);
 	}
 
 	// ISO date
 	m = new RegExp(`${L}(\\d{4}-\\d{2}-\\d{2})${R}`, "u").exec(text);
 	if (m) {
 		due = m[1];
-		text = strip(text, m);
+		take(m);
 	}
 
 	if (!due) {
 		m = new RegExp(`${L}(pasado\\s+ma[nñ]ana|day\\s+after\\s+tomorrow)${R}`, "iu").exec(text);
 		if (m) {
 			due = addDays(base, 2);
-			text = strip(text, m);
+			take(m);
 		}
 	}
 	if (!due) {
 		m = new RegExp(`${L}(hoy|today|ma[nñ]ana|tomorrow)${R}`, "iu").exec(text);
 		if (m) {
 			due = /^(hoy|today)$/i.test(m[1]) ? base : addDays(base, 1);
-			text = strip(text, m);
+			take(m);
 		}
 	}
 	if (!due) {
@@ -167,14 +176,14 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 			const n = Number(m[1]);
 			const u = m[2].toLowerCase();
 			due = /^d/.test(u) ? addDays(base, n) : /^(s|w)/.test(u) ? addDays(base, n * 7) : addMonths(base, n);
-			text = strip(text, m);
+			take(m);
 		}
 	}
 	if (!due) {
 		m = new RegExp(`${L}(pr[oó]xima\\s+semana|next\\s+week)${R}`, "iu").exec(text);
 		if (m) {
 			due = nextWeekday(base, 1);
-			text = strip(text, m);
+			take(m);
 		}
 	}
 	if (!due) {
@@ -183,7 +192,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 			const wdi = weekdayIndexFromName(m[1]);
 			if (wdi >= 0) {
 				due = nextWeekday(base, wdi);
-				text = strip(text, m);
+				take(m);
 			}
 		}
 	}
@@ -211,7 +220,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 				cand = ymd(new Date(y, month, day));
 			}
 			due = cand;
-			text = strip(text, m);
+			take(m);
 		}
 	}
 	if (!due) {
@@ -225,7 +234,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 				let cand = ymd(new Date(y, mo, d));
 				if (!m[3] && cand < base) cand = ymd(new Date(y + 1, mo, d));
 				due = cand;
-				text = strip(text, m);
+				take(m);
 			}
 		}
 	}
@@ -241,12 +250,12 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		if (ap === "am" && h === 12) h = 0;
 		if (h <= 23 && min <= 59) {
 			time = `${pad(h)}:${pad(min)}`;
-			text = strip(text, m);
+			take(m);
 		}
 	}
 	if (recurrence && !due) due = base;
 
-	return { text, due, time, recurrence };
+	return { text, due, time, recurrence, removed };
 }
 
 /** Minute ranges `[start, end)` to shade as rest. Hours are 0–23; a later start crosses midnight. */

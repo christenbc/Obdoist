@@ -55,6 +55,8 @@ Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `�
 
 `⏰`, `⏱️` and `👤` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
 
+The add-task field reads a date out of the name (`mañana`, `el martes 11:30`, `tomorrow 5pm`, `cada lunes`) and those words leave the name. **Keep in the name**, under the field, puts that phrase back; the date and the time stay. Editing a task keeps every word. Rewriting the name reads it again, and the date, time and repeat chips follow what it says. A chip you change by hand holds until the next rewrite.
+
 ## When a task outgrows the line
 
 A task is a line. A paragraph of context fits under it as a description (`- >`) or a comment. Some tasks outgrow that: a brief, a spec, a page of notes you want to link, embed and find on their own. That content is a note. Keep the dates, the priority and the assignee on the line, and point the title at the note:

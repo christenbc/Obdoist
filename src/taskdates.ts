@@ -5,6 +5,7 @@
  * A task that only has 📅 (older notes, other tools) uses it as its date.
  */
 import type { LinePatch } from "./codec";
+import { parseNatural } from "./dates";
 import type { Task } from "./model";
 
 type Dates = Pick<Task, "scheduled" | "due">;
@@ -31,4 +32,55 @@ export function detailDatePatch(
 	const legacy = !x.scheduled && !!x.due; // the 📅 is really the date
 	if (legacy && !deadlineChanged) return datePatch(x, draft.date || null);
 	return { scheduled: draft.date || null, due: draft.deadline || null };
+}
+
+/** Date, time and repeat as the task dialog edits them. The deadline is not one of these. */
+export interface ScheduleDraft {
+	date: string;
+	time: string;
+	recurrence: string;
+}
+
+/**
+ * Which of those fields the title has already supplied during this edit.
+ * Removing the phrase clears the field. A saved value the title never mentioned stays.
+ */
+export interface ScheduleLink {
+	date: boolean;
+	time: boolean;
+	recurrence: boolean;
+}
+
+export const UNLINKED_SCHEDULE: ScheduleLink = { date: false, time: false, recurrence: false };
+
+/**
+ * The title was rewritten, so the schedule follows it again. A recognised date,
+ * time or repeat replaces that field. The words stay in the title. A field the
+ * title had set, and no longer mentions, is cleared.
+ */
+export function scheduleFromTitle(title: string, draft: ScheduleDraft, linked: ScheduleLink, now = new Date()): ScheduleLink {
+	const nl = parseNatural(title, now);
+	const next: ScheduleLink = { ...linked };
+	if (nl.due) {
+		draft.date = nl.due;
+		next.date = true;
+	} else if (linked.date) {
+		draft.date = "";
+		next.date = false;
+	}
+	if (nl.time) {
+		draft.time = nl.time;
+		next.time = true;
+	} else if (linked.time) {
+		draft.time = "";
+		next.time = false;
+	}
+	if (nl.recurrence) {
+		draft.recurrence = nl.recurrence;
+		next.recurrence = true;
+	} else if (linked.recurrence) {
+		draft.recurrence = "";
+		next.recurrence = false;
+	}
+	return next;
 }

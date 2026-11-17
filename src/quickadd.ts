@@ -29,6 +29,10 @@ export interface QuickAddPrefill {
 
 interface Parsed {
 	title: string;
+	/** Title after tokens such as `p1` are read, with the date words still in it. */
+	titleWithDates: string;
+	/** Date, time and repeat phrases that `title` no longer contains. */
+	removed: string[];
 	due?: string;
 	time?: string;
 	priority?: Priority;
@@ -97,11 +101,14 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 		assignee = m.note;
 		return pre;
 	});
-	const nl = parseNatural(text, now);
+	const beforeDates = text.replace(/\s+/g, " ").trim();
+	const nl = parseNatural(beforeDates, now);
 	const title = nl.text.replace(/\s+/g, " ").trim();
 	const labels = [...title.matchAll(/(?:^|\s)#([^\s#.,;:!?'"()[\]{}]+)/gu)].map((m) => m[1]);
 	return {
 		title,
+		titleWithDates: beforeDates,
+		removed: nl.removed,
 		due: nl.due,
 		time: nl.time,
 		priority,
@@ -117,7 +124,10 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 
 export class QuickAddModal extends Modal {
 	private manual: Partial<Parsed> = {};
+	/** When set, the recognised date words stay in the saved name. The date still applies. */
+	private keepWords = false;
 	private input!: HTMLTextAreaElement;
+	private keepEl?: HTMLElement;
 	private unbindTitle?: () => void;
 	private descEl?: HTMLTextAreaElement;
 	private propsEl!: HTMLElement;
@@ -167,11 +177,12 @@ export class QuickAddModal extends Modal {
 	}
 
 	private effective(): Parsed {
-		const p = this.withParentPick(parseQuick(this.input?.value ?? "", this.plugin.index.projectNames(), this.plugin.index.members, new Date(), this.parentCandidates()));
+		const p = this.parsed();
 		const m = this.manual;
 		const nested = p.parentKey !== undefined;
 		return {
-			title: p.title,
+			...p,
+			title: this.keepWords ? p.titleWithDates : p.title,
 			due: m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due,
 			deadline: m.deadline || undefined,
 			time: m.time !== undefined ? m.time || undefined : p.time ?? this.prefill.time,
@@ -215,6 +226,7 @@ export class QuickAddModal extends Modal {
 				this.parentPick = key;
 			},
 		);
+		this.keepEl = contentEl.createDiv({ cls: "tdt-keep-words" });
 
 		const descWrap = contentEl.createDiv({ cls: "tdt-desc-wrap" });
 		const openDesc = () => {
@@ -301,7 +313,44 @@ export class QuickAddModal extends Modal {
 		this.sync();
 	}
 
+	/** The line as quick add reads it, before a chip overrides a field. */
+	private parsed(): Parsed {
+		return this.withParentPick(parseQuick(this.input?.value ?? "", this.plugin.index.projectNames(), this.plugin.index.members, new Date(), this.parentCandidates()));
+	}
+
+	/**
+	 * Date words leave the name on save. This offers to put them back while the
+	 * date, time and repeat chips stay filled from those same words.
+	 */
+	private drawKeep(): void {
+		const el = this.keepEl;
+		if (!el) return;
+		const removed = this.parsed().removed;
+		el.empty();
+		if (!removed.length) {
+			this.keepWords = false;
+			return;
+		}
+		const phrase = removed.join(" · ");
+		const on = this.keepWords;
+		const btn = el.createEl("button", {
+			cls: on ? "tdt-ghost-btn is-on" : "tdt-ghost-btn",
+			type: "button",
+			attr: {
+				"aria-pressed": on ? "true" : "false",
+				title: t(on ? "task.keepWords.on.tip" : "task.keepWords.tip"),
+			},
+		});
+		setIcon(btn.createSpan({ cls: "tdt-ico" }), "quote");
+		btn.createSpan({ text: t(on ? "task.keepWords.on" : "task.keepWords", phrase) });
+		btn.addEventListener("click", () => {
+			this.keepWords = !this.keepWords;
+			this.sync();
+		});
+	}
+
 	private sync(): void {
+		this.drawKeep();
 		if (!this.propsEl) return;
 		const draft = this.propDraft();
 		this.propsEl.empty();
