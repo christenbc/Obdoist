@@ -8,6 +8,7 @@ import type { SectionRef } from "./editor";
 import { findMember, type Member } from "./members";
 import type { Priority, Task } from "./model";
 import { matchParent, matchProject, plainTitle, type ParentCandidate } from "./parentmatch";
+import { norm } from "./query";
 import { setParentInTitle } from "./projecttoken";
 import { attachLinkSuggest } from "./views/LinkSuggest";
 import { attachParentSuggest } from "./views/ParentSuggest";
@@ -382,10 +383,10 @@ export class QuickAddModal extends Modal {
 				const prefer = current.project;
 				let pool = this.plugin.index.all.filter((t) => !t.cancelled);
 				if (q) {
-					const fuzzy = prepareFuzzySearch(q);
+					const fuzzy = prepareFuzzySearch(norm(q));
 					const scored: { t: Task; score: number }[] = [];
 					for (const t of pool) {
-						const r = fuzzy(plainTitle(t.title));
+						const r = fuzzy(norm(plainTitle(t.title)));
 						if (r) scored.push({ t, score: r.score });
 					}
 					scored.sort((a, b) => Number(b.t.project === prefer) - Number(a.t.project === prefer) || Number(a.t.done) - Number(b.t.done) || b.score - a.score);

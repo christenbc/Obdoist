@@ -1,5 +1,6 @@
 import { AbstractInputSuggest, App, prepareFuzzySearch } from "obsidian";
 import type ObdoistPlugin from "../main";
+import { norm } from "../query";
 import { applyTag, currentTagToken, tagsIn } from "../tagtoken";
 
 /**
@@ -49,10 +50,10 @@ class TagSuggest extends AbstractInputSuggest<string> {
 		const counts = this.counts();
 		const candidates = [...counts.keys()].filter((tag) => !taken.has(tag.toLowerCase()));
 		if (!tok.text) return candidates.sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)).slice(0, 20);
-		const fuzzy = prepareFuzzySearch(tok.text);
+		const fuzzy = prepareFuzzySearch(norm(tok.text));
 		const scored: { tag: string; score: number }[] = [];
 		for (const tag of candidates) {
-			const r = fuzzy(tag);
+			const r = fuzzy(norm(tag));
 			if (r) scored.push({ tag, score: r.score });
 		}
 		return scored.sort((a, b) => b.score - a.score || (counts.get(b.tag) ?? 0) - (counts.get(a.tag) ?? 0)).slice(0, 20).map((x) => x.tag);

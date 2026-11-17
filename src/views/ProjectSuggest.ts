@@ -1,6 +1,7 @@
 import { AbstractInputSuggest, prepareFuzzySearch } from "obsidian";
 import type ObdoistPlugin from "../main";
 import { applyProject, currentProjectToken } from "../projecttoken";
+import { norm } from "../query";
 
 /**
  * Native-style `@project` autocomplete: suggests project notes while an `@`
@@ -29,10 +30,10 @@ class ProjectSuggest extends AbstractInputSuggest<string> {
 		if (!tok) return [];
 		const names = this.plugin.index.projectNames();
 		if (!tok.text) return names.slice(0, 20);
-		const fuzzy = prepareFuzzySearch(tok.text);
+		const fuzzy = prepareFuzzySearch(norm(tok.text));
 		const scored: { name: string; score: number }[] = [];
 		for (const name of names) {
-			const r = fuzzy(name);
+			const r = fuzzy(norm(name));
 			if (r) scored.push({ name, score: r.score });
 		}
 		return scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 20).map((x) => x.name);

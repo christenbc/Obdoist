@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, TFile, prepareFuzzySearch } from "obsidian";
+import { norm } from "../query";
 
 /**
  * Native-style `[[` autocomplete for text inputs and textareas: while the
@@ -31,10 +32,10 @@ class LinkSuggest extends AbstractInputSuggest<TFile> {
 		const files = this.app.vault.getMarkdownFiles();
 		const q = c.query.trim();
 		if (!q) return [...files].sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 20);
-		const fuzzy = prepareFuzzySearch(q);
+		const fuzzy = prepareFuzzySearch(norm(q));
 		const scored: { f: TFile; s: number }[] = [];
 		for (const f of files) {
-			const r = fuzzy(f.path.replace(/\.md$/, ""));
+			const r = fuzzy(norm(f.path.replace(/\.md$/, "")));
 			if (r) scored.push({ f, s: r.score });
 		}
 		return scored.sort((a, b) => b.s - a.s).slice(0, 20).map((x) => x.f);

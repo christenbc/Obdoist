@@ -1,6 +1,6 @@
 import { formatDateLabel } from "./dates";
 import { locale, t } from "./i18n";
-import { compileFilter } from "./query";
+import { compileFilter, norm } from "./query";
 import { memberKey, type Member } from "./members";
 import type { NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
@@ -310,15 +310,15 @@ export function countOpen(all: Task[], pred: (t: Task) => boolean): number {
 	return n;
 }
 
-/** Case-insensitive match on title, labels, description and project. An empty query matches every task. */
+/** Case- and diacritic-insensitive match on title, labels, description and project. An empty query matches every task. */
 export function taskMatchesQuery(task: Task, query: string): boolean {
-	const q = query.trim().toLowerCase();
+	const q = norm(query.trim());
 	if (!q) return true;
 	return (
-		task.title.toLowerCase().includes(q) ||
-		task.labels.some((l) => l.toLowerCase().includes(q)) ||
-		task.description.some((d) => d.toLowerCase().includes(q)) ||
-		(task.project ?? "").toLowerCase().includes(q)
+		norm(task.title).includes(q) ||
+		task.labels.some((l) => norm(l).includes(q)) ||
+		task.description.some((d) => norm(d).includes(q)) ||
+		norm(task.project ?? "").includes(q)
 	);
 }
 

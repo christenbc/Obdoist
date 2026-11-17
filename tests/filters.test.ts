@@ -196,6 +196,21 @@ describe("taskMatchesQuery", () => {
 		expect(taskMatchesQuery(pintar, "  ")).toBe(true);
 	});
 
+	it("ignores diacritics in the query and in the task", () => {
+		const list = parseFileTasks(
+			"projects/Niñez.md",
+			["- [ ] café con leche #mañana", "\t- > azúcar"].join("\n"),
+			{ projectOf: () => "Niñez" },
+		);
+		const cafe = list[0];
+		expect(taskMatchesQuery(cafe, "cafe")).toBe(true);
+		expect(taskMatchesQuery(cafe, "CAFÉ")).toBe(true);
+		expect(taskMatchesQuery(cafe, "manana")).toBe(true);
+		expect(taskMatchesQuery(cafe, "azucar")).toBe(true);
+		expect(taskMatchesQuery(cafe, "ninez")).toBe(true);
+		expect(taskMatchesQuery(cafe, "niño")).toBe(false);
+	});
+
 	it("a query hides completed subtasks that do not match", () => {
 		const tree = parseFileTasks("a.md", ["- [ ] parent match", "\t- [x] other done ✅ 2026-11-11", "\t- [ ] child match"].join("\n"));
 		const parent = tree[0];

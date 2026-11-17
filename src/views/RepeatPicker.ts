@@ -3,13 +3,14 @@ import { parseYmd, today, weekday } from "../dates";
 import { t } from "../i18n";
 import { fitModalToViewport } from "./viewport";
 import type ObdoistPlugin from "../main";
+import { norm as fold } from "../query";
 import { nextOccurrence, ordinal, parseRecurrence, repeatSuggestions, ruleToText, typedSuggestions, weekdayName } from "../recurrence";
 import type { RepeatOption, Rule } from "../recurrence";
 import { isRepeatText, splitRule } from "../habitlog";
 
 type Item = ({ kind: "rule" } & RepeatOption) | { kind: "custom" } | { kind: "none" };
 
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+const norm = (s: string) => fold(s).replace(/\s+/g, " ").trim();
 
 /** "3 times a week" / "4 times a month" when the user types a number (the target of a flexible habit). */
 function flexibleSuggestions(q: string): RepeatOption[] {

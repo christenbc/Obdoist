@@ -2,6 +2,7 @@ import { AbstractInputSuggest, prepareFuzzySearch } from "obsidian";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { mentionedProject, plainTitle } from "../parentmatch";
+import { norm } from "../query";
 import { applyParent, currentParentToken } from "../projecttoken";
 import type { Task } from "../model";
 
@@ -55,10 +56,10 @@ class ParentSuggest extends AbstractInputSuggest<ParentOption> {
 			const first = prefer ? open.filter((t) => t.project === prefer) : open;
 			return (first.length ? first : open).slice(0, 20).map(toOpt);
 		}
-		const fuzzy = prepareFuzzySearch(tok.text);
+		const fuzzy = prepareFuzzySearch(norm(tok.text));
 		const scored: { t: Task; score: number }[] = [];
 		for (const t of tasks) {
-			const r = fuzzy(plainTitle(t.title));
+			const r = fuzzy(norm(plainTitle(t.title)));
 			if (r) scored.push({ t, score: r.score });
 		}
 		scored.sort((a, b) => Number(b.t.project === prefer) - Number(a.t.project === prefer) || Number(a.t.done) - Number(b.t.done) || b.score - a.score || plainTitle(a.t.title).localeCompare(plainTitle(b.t.title)));
