@@ -1,6 +1,6 @@
 import { App, Component, Menu, Notice, setIcon } from "obsidian";
 import { formatDateLabel, addDays, diffDays, nextWeekday } from "../dates";
-import { markCompletedWithAncestors, markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
+import { listedSubtasks, markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { renderInline } from "../inline";
@@ -267,6 +267,8 @@ export interface RowOpts {
 	card?: boolean;
 	showProject?: boolean;
 	draggable?: boolean;
+	/** the task is shown only because its parent is unfolded; it does not match the view */
+	dimmed?: boolean;
 }
 
 export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: RowOpts = {}): HTMLElement {
@@ -275,6 +277,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	if (task.done) row.addClass("is-done");
 	if (task.cancelled) row.addClass("is-cancelled");
 	if (task.isBlocked) row.addClass("is-blocked");
+	if (opts.dimmed) row.addClass("is-dimmed");
 	if (showsAsInProgress(task)) row.addClass("is-in-progress");
 	row.dataset.key = task.key;
 	row.dataset.id = Selection.id(task);
@@ -517,14 +520,14 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	return row;
 }
 
-/** Render a task followed by its (visible) subtasks, indented. */
+/** Render a task followed by its subtasks, indented. Ones outside the view stay, dimmed. */
 export function renderTaskTree(parent: HTMLElement, task: Task, ctx: UICtx, depth = 0, opts: RowOpts = {}): void {
 	const wrap = parent.createDiv({ cls: "tdt-item" });
 	renderRow(wrap, task, ctx, { ...opts, depth, collapsible: true });
-	const subs = nestedSubtasks(task, ctx.visible, ctx.view, ctx.query);
+	const subs = listedSubtasks(task, ctx.visible, ctx.view, ctx.query);
 	if (subs.length) {
 		const kids = wrap.createDiv({ cls: "tdt-children" });
 		if (collapsed.has(ckey(task))) kids.addClass("is-collapsed");
-		for (const s of subs) renderTaskTree(kids, s, ctx, depth + 1, opts);
+		for (const s of subs) renderTaskTree(kids, s.task, ctx, depth + 1, { ...opts, dimmed: s.dimmed });
 	}
 }

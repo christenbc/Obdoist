@@ -272,6 +272,8 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-deadline.is-overdue { color: var(--tdt-red); }
 .tdt-label { color: var(--text-muted); }
 .tdt-children.is-collapsed { display: none; }
+/* a sub-task that does not match this view: still listed under its parent, dimmed */
+.tdt-row.is-dimmed { opacity: 0.45; }
 button.tdt-subchip {
 	background: transparent; box-shadow: none; border: 0; height: auto; padding: 1px 6px; margin-left: -6px;
 	border-radius: 6px; color: var(--text-faint); font-size: inherit; cursor: pointer;

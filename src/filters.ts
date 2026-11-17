@@ -329,6 +329,34 @@ export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState, 
 	});
 }
 
+/**
+ * Sub-tasks drawn under a parent in the list. One that does not match the view
+ * is still listed, dimmed, so unfolding the parent is not an empty gap.
+ * A child already drawn on its own (it matches, and its parent does not) is skipped.
+ * A text query still hides children that do not match it.
+ */
+export function listedSubtasks(task: Task, visible: Set<Task>, view: ViewState, query = ""): { task: Task; dimmed: boolean }[] {
+	const out: { task: Task; dimmed: boolean }[] = [];
+	for (const s of task.subtasks) {
+		if (query.trim() && !taskMatchesQuery(s, query)) continue;
+		if (visible.has(s) && s.parent && !visible.has(s.parent)) continue;
+		if (visible.has(s)) {
+			out.push({ task: s, dimmed: false });
+			continue;
+		}
+		if (s.cancelled) {
+			if (view.showCancelled) out.push({ task: s, dimmed: true });
+			continue;
+		}
+		if (s.done) {
+			if (view.showCompleted) out.push({ task: s, dimmed: true });
+			continue;
+		}
+		out.push({ task: s, dimmed: true });
+	}
+	return out;
+}
+
 export { isTop };
 
 /** Project view: tasks split by the note's headings, in file order (empty sections included). */

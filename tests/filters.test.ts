@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { clearRecentlyDone, groupTasks, markRecentlyDone, nestedSubtasks, selectTasks, taskMatchesQuery } from "../src/filters";
+import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, selectTasks, taskMatchesQuery } from "../src/filters";
 import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
 
@@ -218,6 +218,53 @@ describe("taskMatchesQuery", () => {
 		const view = { ...DEFAULT_VIEW, showCompleted: true };
 		expect(nestedSubtasks(parent, visible, view).map((x) => x.title)).toEqual(["other done", "child match"]);
 		expect(nestedSubtasks(parent, visible, view, "match").map((x) => x.title)).toEqual(["child match"]);
+	});
+});
+
+describe("listedSubtasks", () => {
+	const tree = parseFileTasks(
+		"a.md",
+		[
+			"- [ ] parent 📅 2026-11-11",
+			"\t- [ ] later 📅 2026-11-20",
+			"\t\t- [ ] today child 📅 2026-11-11",
+			"\t- [ ] also later",
+			"\t- [x] finished ✅ 2026-11-09",
+			"\t- [-] dropped ❌ 2026-11-09",
+		].join("\n"),
+	);
+	const parent = tree[0];
+	const byTitle = (title: string) => tree.find((x) => x.title === title)!;
+	const visible = new Set([parent, byTitle("today child")]);
+
+	it("lists children outside the view dimmed, and leaves a matching descendant as its own row", () => {
+		expect(listedSubtasks(parent, visible, DEFAULT_VIEW).map((r) => [r.task.title, r.dimmed])).toEqual([
+			["later", true],
+			["also later", true],
+		]);
+		expect(listedSubtasks(byTitle("later"), visible, DEFAULT_VIEW)).toEqual([]);
+	});
+
+	it("keeps a matching child at full strength when its parent also matches", () => {
+		const both = new Set([parent, byTitle("later")]);
+		expect(listedSubtasks(parent, both, DEFAULT_VIEW).map((r) => [r.task.title, r.dimmed])).toEqual([
+			["later", false],
+			["also later", true],
+		]);
+	});
+
+	it("shows settled children only when their switch is on, and dims them if they are outside the view", () => {
+		expect(listedSubtasks(parent, visible, { ...DEFAULT_VIEW, showCompleted: true }).map((r) => [r.task.title, r.dimmed])).toEqual([
+			["later", true],
+			["also later", true],
+			["finished", true],
+		]);
+		expect(listedSubtasks(parent, visible, { ...DEFAULT_VIEW, showCancelled: true }).some((r) => r.task.title === "dropped" && r.dimmed)).toBe(true);
+	});
+
+	it("a query still hides children that do not match", () => {
+		expect(listedSubtasks(parent, visible, DEFAULT_VIEW, "later").map((r) => r.task.title)).toEqual(["later", "also later"]);
+		expect(listedSubtasks(parent, visible, DEFAULT_VIEW, "today")).toEqual([]);
 	});
 });
 
