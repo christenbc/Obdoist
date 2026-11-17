@@ -1,4 +1,4 @@
-import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
+import { Notice, Platform, Plugin, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
 import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
@@ -6,7 +6,10 @@ import { cleanLabelColors } from "./codec";
 import { isBuiltinFilterId } from "./model";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
-import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, type Settings } from "./settings";
+import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
+import { clientConfig, preferredPort, serverName } from "./mcp/config";
+import { startMcpServer } from "./mcp/server";
+import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, portSetting, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
@@ -14,6 +17,10 @@ export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
 	index!: TaskIndex;
 	editor!: TaskEditor;
+	/** Port the loopback MCP server is actually bound to, when AI access is on. */
+	mcpPort: number | null = null;
+	mcpError: string | null = null;
+	private mcpClose: (() => Promise<void>) | null = null;
 
 	async onload(): Promise<void> {
 		// Keep startup minimal: no vault scanning here. The index builds
@@ -49,6 +56,8 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.restEnd = hourSetting(this.settings.restEnd, DEFAULT_SETTINGS.restEnd);
 		this.settings.allDayLimit = countSetting(this.settings.allDayLimit, DEFAULT_SETTINGS.allDayLimit);
 		this.settings.allDayOpen = this.settings.allDayOpen === true;
+		this.settings.aiAccess = this.settings.aiAccess === true;
+		this.settings.aiPort = portSetting(this.settings.aiPort);
 		if (upgraded || droppedInboxScope) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
@@ -77,11 +86,48 @@ export default class ObdoistPlugin extends Plugin {
 			});
 		}
 		this.addSettingTab(new ObdoistSettingTab(this.app, this));
+		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
 	}
 
 	onunload(): void {
+		void this.mcpClose?.();
+		this.mcpClose = null;
 		document.body.classList.remove("tdt-check-circle", "tdt-check-rounded", "tdt-check-square");
 		this.app.workspace.detachLeavesOfType(VIEW_TYPE);
+	}
+
+	/** Start or stop the loopback server so it matches Settings → AI access. */
+	async syncMcp(): Promise<void> {
+		await this.mcpClose?.();
+		this.mcpClose = null;
+		this.mcpPort = null;
+		this.mcpError = null;
+		if (!this.settings.aiAccess || !Platform.isDesktopApp) return;
+		try {
+			const running = await startMcpServer({
+				port: preferredPort(this.settings.aiPort, vaultKey(this)),
+				token: mcpToken(this),
+				name: serverName(this.app.vault.getName()),
+				version: this.manifest.version,
+				vault: this.app.vault.getName(),
+				api: createApi(this),
+			});
+			this.mcpPort = running.port;
+			this.mcpClose = running.close;
+			if (running.port !== this.settings.aiPort) {
+				this.settings.aiPort = running.port;
+				await this.saveSettings();
+			}
+		} catch (e) {
+			this.mcpError = e instanceof Error ? e.message : String(e);
+			console.error("[obdoist] mcp", e);
+		}
+	}
+
+	/** The block a user pastes into Cursor or Claude. Null while the server is off. */
+	mcpClientConfig(): string | null {
+		if (!this.mcpPort) return null;
+		return clientConfig(this.app.vault.getName(), this.mcpPort, mcpToken(this));
 	}
 
 	async saveSettings(): Promise<void> {

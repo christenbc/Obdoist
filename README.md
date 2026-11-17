@@ -160,6 +160,16 @@ Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & aft
 
 Filters only return open tasks unless the query contains `completed` or `cancelled`. They are stored in the plugin's `data.json`. Filters saved with the earlier Spanish keywords are upgraded automatically.
 
+## AI clients
+
+Obdoist can answer an AI client (Cursor, Claude, and anything else that speaks MCP) with the same task operations as the app: today, overdue, complete, skip a habit, add a comment. It does not hand the model the note to rewrite.
+
+It is off until you turn on **Settings → AI access**. Obdoist then listens only on this computer, with a token. **Copy configuration** puts the address and the token on the clipboard; paste that once into the AI client's MCP settings. The app has to be open. Quit Obsidian and the client has no one to call.
+
+The server name includes the vault name, and each vault keeps its own port. Open two vaults and add one MCP entry per vault, using the block copied from that vault. They do not edit each other's notes. If both entries are enabled in the same chat, pick the server whose name matches the vault you mean.
+
+Obsidian Headless (`ob`) syncs a vault and does not load plugins, so this switch does nothing there. A separate connector for that case may come later. If it is running while the app is open, it will hand the call to the plugin, so only one of them writes.
+
 ## Disclaimer
 
 Obdoist is an independent project. It is inspired by the way Todoist organizes tasks, but it is not affiliated with, endorsed by or sponsored by Doist or Todoist. "Todoist" is a trademark of its respective owner and is mentioned here only to describe the inspiration. This plugin contains no Todoist code, logos or other assets.

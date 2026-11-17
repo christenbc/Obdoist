@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting, SettingGroup } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
 import type { CustomFilter, ViewState } from "./model";
 import { t } from "./i18n";
@@ -47,6 +47,10 @@ export interface Settings {
 	pinnedLabels: string[];
 	/** label name -> palette colour (accent, p1, p2, p3, gray) */
 	labelColors: Record<string, string>;
+	/** desktop: let an AI client call the loopback MCP server. Off until the user turns it on. */
+	aiAccess: boolean;
+	/** port the server last bound. 0 picks one from the vault path. Not a secret. */
+	aiPort: number;
 }
 
 export type CheckboxShape = "circle" | "rounded";
@@ -95,7 +99,15 @@ export const DEFAULT_SETTINGS: Settings = {
 	pinnedFilters: [],
 	pinnedLabels: [],
 	labelColors: {},
+	aiAccess: false,
+	aiPort: 0,
 };
+
+/** A saved listen port. Anything else means "pick one". */
+export function portSetting(value: unknown): number {
+	const n = typeof value === "number" ? value : Number(value);
+	return Number.isInteger(n) && n >= 1024 && n <= 65535 ? n : 0;
+}
 
 function cleanPath(path: string): string {
 	return path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
@@ -331,5 +343,55 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.setValue(s.checkboxShape)
 					.onChange(async (v) => { s.checkboxShape = v as Settings["checkboxShape"]; await save(); }),
 			);
+
+		if (!Platform.isDesktopApp) {
+			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
+			return;
+		}
+		const address = this.plugin.mcpPort ? `http://127.0.0.1:${this.plugin.mcpPort}/mcp` : "";
+		const aiDesc = !s.aiAccess
+			? t("set.ai.desc")
+			: this.plugin.mcpError
+				? t("set.ai.failed", this.plugin.mcpError)
+				: address
+					? t("set.ai.address", address, `Obdoist — ${this.app.vault.getName()}`)
+					: t("set.ai.desc");
+		const ai = new Setting(el).setName(t("set.ai")).setDesc(aiDesc);
+		ai.addToggle((tg) =>
+			tg.setValue(s.aiAccess).onChange(async (v) => {
+				s.aiAccess = v;
+				await save();
+				await this.plugin.syncMcp();
+				this.display();
+			}),
+		);
+		if (s.aiAccess && this.plugin.mcpPort) {
+			ai.addButton((b) =>
+				b.setButtonText(t("set.ai.copy")).onClick(async () => {
+					const text = this.plugin.mcpClientConfig();
+					if (!text) return;
+					try {
+						await copyText(text);
+						new Notice(t("set.ai.copied"));
+					} catch (e) {
+						console.error("[obdoist] mcp", e);
+						new Notice(t("set.ai.copyFailed"));
+					}
+				}),
+			);
+		}
 	}
+}
+
+declare const require: ((id: string) => { clipboard: { writeText: (s: string) => void } }) | undefined;
+
+async function copyText(text: string): Promise<void> {
+	try {
+		await navigator.clipboard.writeText(text);
+		return;
+	} catch {
+		/* the desktop app can copy without the browser clipboard */
+	}
+	if (typeof require !== "function") throw new Error("clipboard");
+	require("electron").clipboard.writeText(text);
 }
