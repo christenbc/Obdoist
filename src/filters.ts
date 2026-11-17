@@ -23,6 +23,37 @@ const recentDone = new Set<string>();
 const rkey = (x: Task) => `${x.path}\u0000${x.titleRaw}`;
 export const markRecentlyDone = (x: Task) => void recentDone.add(rkey(x));
 export const unmarkRecentlyDone = (x: Task) => void recentDone.delete(rkey(x));
+
+function containsTask(task: Task, ancestor: Task): boolean {
+	for (let p = task.parent; p; p = p.parent) if (p === ancestor) return true;
+	return false;
+}
+
+/**
+ * Keep completed tasks on screen, including a parent that this completion finishes
+ * (every sub-task done) and the parents above it.
+ */
+export function markCompletedWithAncestors(tasks: Task | Task[]): void {
+	const list = Array.isArray(tasks) ? tasks : [tasks];
+	const extra = new Set<Task>();
+	const add = (t: Task) => {
+		extra.add(t);
+		for (const s of t.subtasks ?? []) if (!s.done && !s.cancelled) add(s);
+	};
+	for (const t of list) add(t);
+	for (const t of extra) if (!t.done) markRecentlyDone(t);
+	for (const t of list) {
+		let done: Task = t;
+		for (let p = t.parent; p && !p.done && !p.cancelled; p = p.parent) {
+			const active = (p.subtasks ?? []).filter((s) => !s.cancelled);
+			const finishes = active.length > 0 && active.every((s) => s.done || s === done || extra.has(s) || containsTask(done, s));
+			if (!finishes || p.isBlocked) break;
+			markRecentlyDone(p);
+			extra.add(p);
+			done = p;
+		}
+	}
+}
 export const clearRecentlyDone = () => recentDone.clear();
 const isDone = (x: Task) => x.done && !recentDone.has(rkey(x));
 
@@ -89,8 +120,12 @@ export function selectTasks(
 						return !!settings.me && assigneeKey(x) === settings.me;
 					case "blocked":
 						return x.isBlocked;
+					case "inprogress":
+						return x.inProgress;
 					case "nodate":
 						return !taskDate(x);
+					case "cancelled":
+						return x.cancelled;
 				}
 			});
 			break;

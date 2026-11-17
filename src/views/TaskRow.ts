@@ -1,6 +1,6 @@
 import { App, Component, Menu, Notice, setIcon } from "obsidian";
 import { formatDateLabel, addDays, diffDays, nextWeekday } from "../dates";
-import { markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
+import { markCompletedWithAncestors, nestedSubtasks, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { renderInline } from "../inline";
@@ -115,7 +115,7 @@ export async function toggleTask(ctx: UICtx, task: Task): Promise<void> {
 	}
 	// keep it visible (struck through) until the user navigates away
 	if (task.done) unmarkRecentlyDone(task);
-	else markRecentlyDone(task);
+	else markCompletedWithAncestors(task);
 	await ctx.plugin.editor.run(() => ctx.plugin.editor.toggle(task));
 }
 

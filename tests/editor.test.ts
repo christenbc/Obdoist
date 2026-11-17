@@ -196,6 +196,64 @@ describe("TaskEditor against an in-memory vault", () => {
 		expect(ctx.vault.files.get("a.md")).toContain("\n- [ ] two\n");
 	});
 
+	it("completing a task completes its open subtasks, and reopening it reopens them", async () => {
+		const nested = setup({
+			"a.md": ["- [ ] parent", "\t- [ ] child", "\t\t- [ ] grand", "\t- [x] already ✅ 2026-01-01", "\t- [-] cancelled", "\t- [/] started", "- [ ] sibling"].join("\n"),
+		});
+		await nested.ed.toggle(nested.find("parent"));
+		const lines = nested.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toBe(`- [x] parent ✅ ${today()}`);
+		expect(lines[1]).toBe(`\t- [x] child ✅ ${today()}`);
+		expect(lines[2]).toBe(`\t\t- [x] grand ✅ ${today()}`);
+		expect(lines[3]).toBe("\t- [x] already ✅ 2026-01-01");
+		expect(lines[4]).toBe("\t- [-] cancelled");
+		expect(lines[5]).toBe(`\t- [x] started ✅ ${today()}`);
+		expect(lines[6]).toBe("- [ ] sibling");
+		await nested.ed.toggle(nested.find("parent"));
+		const again = nested.vault.files.get("a.md")!.split("\n");
+		expect(again[0]).toBe("- [ ] parent");
+		expect(again[1]).toBe("\t- [ ] child");
+		expect(again[2]).toBe("\t\t- [ ] grand");
+		expect(again[3]).toBe("\t- [ ] already");
+		expect(again[4]).toBe("\t- [-] cancelled");
+		expect(again[5]).toBe("\t- [ ] started");
+		expect(again[6]).toBe("- [ ] sibling");
+	});
+
+	it("completes a parent when its last open subtask is completed, and keeps going up", async () => {
+		const nested = setup({
+			"a.md": ["- [ ] top", "\t- [ ] parent", "\t\t- [ ] child", "\t\t- [-] skipped", "\t- [ ] other"].join("\n"),
+		});
+		await nested.ed.toggle(nested.find("child"));
+		let lines = nested.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toBe("- [ ] top");
+		expect(lines[1]).toBe(`\t- [x] parent ✅ ${today()}`);
+		expect(lines[2]).toBe(`\t\t- [x] child ✅ ${today()}`);
+		expect(lines[3]).toBe("\t\t- [-] skipped");
+		expect(lines[4]).toBe("\t- [ ] other");
+		await nested.ed.toggle(nested.find("other"));
+		lines = nested.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toBe(`- [x] top ✅ ${today()}`);
+		expect(lines[4]).toBe(`\t- [x] other ✅ ${today()}`);
+		await nested.ed.toggle(nested.find("top"));
+		lines = nested.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toBe("- [ ] top");
+		expect(lines[1]).toBe("\t- [ ] parent");
+		expect(lines[2]).toBe("\t\t- [ ] child");
+		expect(lines[3]).toBe("\t\t- [-] skipped");
+		expect(lines[4]).toBe("\t- [ ] other");
+	});
+
+	it("does not complete a parent that is still blocked when its subtasks are done", async () => {
+		const nested = setup({
+			"a.md": ["- [ ] blocker 🆔 b1", "- [ ] parent ⛔ b1", "\t- [ ] only"].join("\n"),
+		});
+		await nested.ed.toggle(nested.find("only"));
+		const text = nested.vault.files.get("a.md")!;
+		expect(text).toContain("- [ ] parent ⛔ b1");
+		expect(text).toContain(`\t- [x] only ✅ ${today()}`);
+	});
+
 	it("completing a recurring task inserts the next instance below with description, without the id", async () => {
 		await ctx.ed.toggle(ctx.find("rec"));
 		const lines = ctx.vault.files.get("a.md")!.split("\n");
@@ -648,8 +706,8 @@ describe("saveDetails applies everything in one write", () => {
 		expect(lines[4]).toMatch(/^\t- \d{4}-[^:]+:\d\d:\d\d[+-]\d\d:\d\d: 👤 \[\[Carlos Ruiz\]\] brand new$/);
 		expect(lines[5]).toMatch(/: no author$/);
 		expect(lines[6]).toMatch(/^\t- \[x\] sub one ✅ /); // toggled
-		expect(lines[7]).toBe("\t- [ ] sub two");
-		expect(lines[8]).toMatch(/^\t- \[ \] sub three ➕ /);
+		expect(lines[7]).toMatch(/^\t- \[x\] sub two ✅ /); // completed with the parent
+		expect(lines[8]).toMatch(/^\t- \[x\] sub three ➕ \d{4}-\d{2}-\d{2} ✅ \d{4}-\d{2}-\d{2}$/);
 		expect(lines[9]).toBe("- [ ] after");
 		expect(lines).toHaveLength(10);
 	});
@@ -1175,6 +1233,28 @@ describe("in progress", () => {
 		expect(ctx.vault.files.get("a.md")).not.toContain("✅");
 		expect(await ctx.ed.undoLast()).toBe("ok");
 		expect(ctx.vault.files.get("a.md")).toBe(before);
+	});
+
+	it("starting a nested task starts every parent, and stopping it stops parents with nothing else in progress", async () => {
+		const nested = setup({
+			"a.md": ["- [ ] top ⏫", "\t- [x] mid ✅ 2026-01-01", "\t\t- [ ] leaf", "\t- [/] other"].join("\n"),
+		});
+		await nested.ed.setInProgress(nested.find("leaf"), true);
+		const lines = nested.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toBe("- [/] top ⏫");
+		expect(lines[1]).toBe("\t- [/] mid");
+		expect(lines[2]).toBe("\t\t- [/] leaf");
+		expect(lines[3]).toBe("\t- [/] other");
+		await nested.ed.setInProgress(nested.find("leaf"), false);
+		let again = nested.vault.files.get("a.md")!.split("\n");
+		expect(again[0]).toBe("- [/] top ⏫");
+		expect(again[1]).toBe("\t- [ ] mid");
+		expect(again[2]).toBe("\t\t- [ ] leaf");
+		expect(again[3]).toBe("\t- [/] other");
+		await nested.ed.setInProgress(nested.find("other"), false);
+		again = nested.vault.files.get("a.md")!.split("\n");
+		expect(again[0]).toBe("- [ ] top ⏫");
+		expect(again[3]).toBe("\t- [ ] other");
 	});
 });
 

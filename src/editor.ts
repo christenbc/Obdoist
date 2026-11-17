@@ -138,6 +138,8 @@ export interface DetailEdits {
 	subtaskToggles?: string[];
 	/** complete or reopen the task itself */
 	toggleDone?: boolean;
+	/** the last sub-task was completed, but the parent should stay open */
+	keepParentOpen?: boolean;
 	/** final blockers (existing and new) plus unresolved ids to keep */
 	blockers?: { tasks: Task[]; missing: string[] };
 	/** files copied into the notes folder and embedded at the end of the task's note */
@@ -420,9 +422,51 @@ export class TaskEditor {
 		});
 	}
 
-	/** Mark a task as started (`[/]`) or not (`[ ]`). Starting a finished task reopens it. */
+	/** Mark a task as started (`[/]`) or not (`[ ]`). Starting a finished task reopens it. Starting a nested task also starts every parent. Stopping it stops each parent that no longer has an in-progress sub-task. */
 	setInProgress(task: Task, on: boolean): Promise<void> {
-		return this.update(task, { status: on ? "/" : " ", doneDate: null });
+		return this.mutate(task, (lines, i) => {
+			this.writeInProgress(lines, i, on);
+			if (on) this.startParents(lines, i);
+			else this.stopParents(lines, i);
+		});
+	}
+
+	private writeInProgress(lines: string[], i: number, on: boolean): void {
+		const p = parseLine(lines[i]);
+		if (!p || (on && p.status === "/")) return;
+		lines[i] = patchLine(lines[i], { status: on ? "/" : " ", doneDate: null });
+	}
+
+	/** An in-progress sub-task means the work above it has started too. */
+	private startParents(lines: string[], i: number): void {
+		let cur = i;
+		for (;;) {
+			const parent = this.parentTaskIndex(lines, cur);
+			if (parent < 0) return;
+			this.writeInProgress(lines, parent, true);
+			cur = parent;
+		}
+	}
+
+	/** Stop parents while nothing nested under them is still in progress. A sibling that is still started keeps its parent started. */
+	private stopParents(lines: string[], i: number): void {
+		let cur = i;
+		for (;;) {
+			const parent = this.parentTaskIndex(lines, cur);
+			if (parent < 0) return;
+			if (this.descendantInProgress(lines, parent)) return;
+			const p = parseLine(lines[parent]);
+			if (p?.status === "/") this.writeInProgress(lines, parent, false);
+			cur = parent;
+		}
+	}
+
+	private descendantInProgress(lines: string[], i: number): boolean {
+		const p = parseLine(lines[i]);
+		if (!p) return false;
+		const end = blockEnd(lines, i, indentWidth(p.indent));
+		for (let j = i + 1; j <= end; j++) if (parseLine(lines[j])?.status === "/") return true;
+		return false;
 	}
 
 	// ------------------------------------------------------------- toggling
@@ -459,10 +503,25 @@ export class TaskEditor {
 	/** Complete or reopen, and write what happened to the habit log (recurring tasks only). */
 	private async toggleAndLog(task: Task, period = false): Promise<void> {
 		let outcome: ToggleOutcome | undefined;
+		const bubbled: ToggleOutcome[] = [];
 		await this.mutate(task, (lines, i) => {
-			outcome = this.toggleLine(lines, i, { habit: this.habitsOn(), period });
+			outcome = this.toggleLine(lines, i, { habit: this.habitsOn(), period }, bubbled);
 		});
 		await this.logOutcome(task, outcome);
+		await this.logBubbled(task, bubbled);
+	}
+
+	/** Habit logs of parents completed because their sub-tasks were all done, and of sub-tasks reopened with their parent. */
+	private async logBubbled(task: Task, bubbled: ToggleOutcome[]): Promise<void> {
+		for (const extra of bubbled) {
+			if (extra.kind === "reopen") {
+				await this.logOutcome(task, extra);
+				continue;
+			}
+			if (extra.kind !== "complete" || !extra.habit) continue;
+			const title = extra.habit.title;
+			await this.logHabit({ ...task, title, titleRaw: title, project: extra.habit.project ?? task.project }, { ...extra.habit, project: extra.habit.project ?? task.project }, today(), "done");
+		}
 	}
 
 	private async logOutcome(task: Task, outcome: ToggleOutcome | undefined): Promise<void> {
@@ -587,35 +646,111 @@ export class TaskEditor {
 	 * Complete or reopen the task on line `i`; completing a recurring one inserts its next occurrence after its block.
 	 * `habit` also gives a recurring task its `^hb-` id (so it can be logged); `period` moves a flexible habit to the
 	 * start of the next week/month instead of the next date of its rule.
+	 * Completing also completes open sub-tasks, and completes an open parent once every sub-task is done.
+	 * Reopening unticks completed sub-tasks. `bubble: false` skips completing the parent (the caller does that after later edits).
 	 */
-	private toggleLine(lines: string[], i: number, opts: { habit?: boolean; period?: boolean } = {}): ToggleOutcome | undefined {
+	private toggleLine(lines: string[], i: number, opts: { habit?: boolean; period?: boolean; bubble?: boolean } = {}, bubbled?: ToggleOutcome[]): ToggleOutcome | undefined {
 		const p = parseLine(lines[i]);
 		if (!p) return;
 		const end = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
 		const todayS = today();
 		if (isDoneStatus(p.status)) {
+			const checked = p.status === "x" || p.status === "X";
 			lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
+			if (checked) for (const extra of this.reopenSubtasks(lines, i + 1, end)) bubbled?.push(extra);
 			return { kind: "reopen", habitId: p.habitId, date: p.doneDate };
 		}
 		let original = lines[i];
-		const recurring = !!p.recurrence && !!parseRecurrence(p.recurrence);
+		const ruleText = p.recurrence;
+		const recurring = !!ruleText && !!parseRecurrence(ruleText);
 		if (opts.habit && recurring && !p.habitId) original = patchLine(original, { habitId: newHabitId(this.takenHabitIds()) });
 		const habitId = parseLine(original)?.habitId; // stays empty when the line already has a block id of its own
 		lines[i] = patchLine(original, { status: "x", doneDate: todayS });
-		if (!p.recurrence) return { kind: "complete" };
-		const habit = opts.habit && recurring && habitId ? { id: habitId, title: p.title, project: undefined, rule: p.recurrence, target: p.target, anchor: p.scheduled ?? p.due ?? p.start } : undefined;
-
-		const base = p.scheduled ?? p.due ?? p.start;
-		const target = effectiveTarget(p.recurrence, p.target);
-		const rule = parseRecurrence(p.recurrence);
-		const next = opts.period && target && rule ? periodOf(rule.unit as "week" | "month", todayS, this.settings().weekStart).next : nextOccurrence(p.recurrence, base, todayS);
-		if (!next) return { kind: "complete", habit };
-		const patch: LinePatch = { status: " ", doneDate: null, id: null, ...this.shiftDates(p, next, base) };
-		if (p.created) patch.created = todayS;
-		const copy = [patchLine(original, patch)];
-		for (const c of directChildren(lines, i, end)) if (c.kind === "desc") copy.push(c.raw);
-		lines.splice(end + 1, 0, ...copy);
+		// the whole subtree is done with the parent: open sub-tasks (any depth) get today's done date.
+		// already done lines keep their date; cancelled lines stay cancelled.
+		this.completeSubtasks(lines, i + 1, end, todayS);
+		const habit = opts.habit && recurring && habitId && ruleText ? { id: habitId, title: p.title, project: undefined, rule: ruleText, target: p.target, anchor: p.scheduled ?? p.due ?? p.start } : undefined;
+		if (ruleText && recurring) {
+			const base = p.scheduled ?? p.due ?? p.start;
+			const target = effectiveTarget(ruleText, p.target);
+			const rule = parseRecurrence(ruleText);
+			const next = opts.period && target && rule ? periodOf(rule.unit as "week" | "month", todayS, this.settings().weekStart).next : nextOccurrence(ruleText, base, todayS);
+			if (next) {
+				const patch: LinePatch = { status: " ", doneDate: null, id: null, ...this.shiftDates(p, next, base) };
+				if (p.created) patch.created = todayS;
+				const copy = [patchLine(original, patch)];
+				for (const c of directChildren(lines, i, end)) if (c.kind === "desc") copy.push(c.raw);
+				lines.splice(end + 1, 0, ...copy);
+			}
+		}
+		this.completeParent(lines, i, opts, bubbled);
 		return { kind: "complete", habit };
+	}
+
+	/** The task line this one is nested under, or -1. */
+	private parentTaskIndex(lines: string[], i: number): number {
+		const self = parseLine(lines[i]);
+		if (!self) return -1;
+		const width = indentWidth(self.indent);
+		if (width === 0) return -1;
+		for (let j = i - 1; j >= 0; j--) {
+			const ln = lines[j];
+			if (ln.trim() === "" || !/^\s*(?:[-*+]|\d+[.)])\s+/.test(ln)) return -1;
+			const p = parseLine(ln);
+			if (p && indentWidth(p.indent) < width) return j;
+		}
+		return -1;
+	}
+
+	/** Every sub-task that is not cancelled is checked. A parent with none does not count. */
+	private openChildrenDone(lines: string[], i: number): boolean {
+		const p = parseLine(lines[i]);
+		if (!p) return false;
+		const end = blockEnd(lines, i, indentWidth(p.indent));
+		const active = directChildren(lines, i, end).filter((c) => c.kind === "task" && parseLine(c.raw)?.status !== "-");
+		return active.length > 0 && active.every((c) => {
+			const status = parseLine(c.raw)?.status;
+			return status === "x" || status === "X";
+		});
+	}
+
+	private unfinishedBlocker(p: ParsedLine): boolean {
+		return p.blockedBy.some((id) => {
+			const b = this.index.byId.get(id);
+			return !!b && !b.done;
+		});
+	}
+
+	/** Complete the parent (and its parent, and so on) once every one of its sub-tasks is done. */
+	private completeParent(lines: string[], i: number, opts: { habit?: boolean; bubble?: boolean }, bubbled?: ToggleOutcome[]): void {
+		if (opts.bubble === false) return;
+		const parent = this.parentTaskIndex(lines, i);
+		if (parent < 0) return;
+		const p = parseLine(lines[parent]);
+		if (!p || isDoneStatus(p.status) || this.unfinishedBlocker(p) || !this.openChildrenDone(lines, parent)) return;
+		const outcome = this.toggleLine(lines, parent, { habit: opts.habit }, bubbled);
+		if (outcome) bubbled?.push(outcome);
+	}
+
+	/** Mark every open task from line `from` through `end`. Done and cancelled lines are left untouched. */
+	private completeSubtasks(lines: string[], from: number, end: number, todayS: string): void {
+		for (let j = from; j <= end; j++) {
+			const child = parseLine(lines[j]);
+			if (!child || isDoneStatus(child.status)) continue;
+			lines[j] = patchLine(lines[j], { status: "x", doneDate: todayS });
+		}
+	}
+
+	/** Untick completed sub-tasks. Cancelled lines stay cancelled. Recurring ones report the day to drop from the habit log. */
+	private reopenSubtasks(lines: string[], from: number, end: number): ToggleOutcome[] {
+		const out: ToggleOutcome[] = [];
+		for (let j = from; j <= end; j++) {
+			const child = parseLine(lines[j]);
+			if (!child || (child.status !== "x" && child.status !== "X")) continue;
+			lines[j] = patchLine(lines[j], { status: " ", doneDate: null });
+			if (child.habitId && child.doneDate) out.push({ kind: "reopen", habitId: child.habitId, date: child.doneDate });
+		}
+		return out;
 	}
 
 	delete(task: Task, withNotes = false): Promise<void> {
@@ -785,6 +920,8 @@ export class TaskEditor {
 		// task also changes note: the block that moves must already hold the result
 		const moving = opts.project !== undefined && this.targetPath(opts.project ?? undefined) !== task.path;
 		const toggleAfter = !!opts.toggleDone && !moving;
+		const bubbled: ToggleOutcome[] = [];
+		let parentOutcome: ToggleOutcome | undefined;
 		let block: string[] = [];
 		await this.mutate(task, (lines, i, end0) => {
 			const width = indentWidth(/^\s*/.exec(lines[i])![0]);
@@ -795,11 +932,12 @@ export class TaskEditor {
 				throw new StaleError();
 			};
 
-			// sub-task toggles and comment edits/deletes touch existing lines: run bottom to top so indices stay valid
+			// sub-task toggles and comment edits/deletes touch existing lines: run bottom to top so indices stay valid.
+			// bubble is off here: a new sub-task later in this save must count before the parent can complete.
 			const ops: { j: number; run: () => void }[] = [];
 			for (const raw of opts.subtaskToggles ?? []) {
 				const j = find(raw);
-				ops.push({ j, run: () => this.toggleLine(lines, j) });
+				ops.push({ j, run: () => this.toggleLine(lines, j, { bubble: false }) });
 			}
 			for (const e of opts.commentEdits ?? []) {
 				const j = find(e.raw);
@@ -844,10 +982,19 @@ export class TaskEditor {
 			}
 
 			if (Object.keys(patch).length) lines[i] = patchLine(lines[i], patch);
-			if (opts.toggleDone && !toggleAfter) this.toggleLine(lines, i); // last: a recurring task adds its next occurrence after the block
+			if (opts.toggleDone && !toggleAfter) parentOutcome = this.toggleLine(lines, i, { habit: this.habitsOn() }, bubbled);
+			else if (!opts.toggleDone && !task.done && !opts.keepParentOpen) {
+				const cur = parseLine(lines[i]);
+				if (cur && !isDoneStatus(cur.status) && !this.unfinishedBlocker(cur) && this.openChildrenDone(lines, i))
+					parentOutcome = this.toggleLine(lines, i, { habit: this.habitsOn() }, bubbled);
+			}
 			refresh();
 			block = lines.slice(i, end + 1);
 		});
+		if (!toggleAfter) {
+			await this.logOutcome(task, parentOutcome);
+			await this.logBubbled(task, bubbled);
+		}
 		if (toggleAfter) {
 			await this.toggle({ ...task, raw: block[0], isBlocked: finalBlocked });
 			return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../src/bulk";
+import { completionPlan, labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../src/bulk";
 import type { Task } from "../src/model";
 import { Selection } from "../src/views/selection";
 
@@ -72,6 +72,17 @@ describe("bulk helpers", () => {
 		const o = mk("o");
 		expect(withoutDescendants([p, k, g, o])).toEqual([p, o]);
 		expect(withoutDescendants([k, g, o])).toEqual([k, o]);
+	});
+
+	it("completionPlan completes a parent once and reopens a parent without its sub-tasks", () => {
+		const p = mk("p");
+		const k = mk("k", { parent: p });
+		const blockedChild = mk("b", { parent: p, isBlocked: true });
+		const other = mk("o", { isBlocked: true });
+		expect(completionPlan([p, k, blockedChild, other])).toEqual({ mode: "complete", run: [p], blocked: [other] });
+		const doneP = mk("p", { done: true });
+		const doneK = mk("k", { parent: doneP, done: true });
+		expect(completionPlan([doneP, doneK])).toEqual({ mode: "reopen", run: [doneP], blocked: [] });
 	});
 
 	it("complete skips blocked tasks, and reopens only when everything is done", () => {

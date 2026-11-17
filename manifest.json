@@ -1,7 +1,7 @@
 {
   "id": "obdoist",
   "name": "Obdoist",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "minAppVersion": "1.7.2",
   "description": "Task views (Inbox, Today, Upcoming, projects, labels; list, board and calendar) over plain Markdown tasks in the Obsidian Tasks emoji format. Inspired by Todoist.",
   "author": "Christen",

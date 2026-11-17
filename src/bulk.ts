@@ -19,6 +19,23 @@ export function toggleTargets(tasks: Task[]): { mode: "complete" | "reopen"; run
 	return { mode: "complete", run: open.filter((x) => !x.isBlocked), blocked: open.filter((x) => x.isBlocked) };
 }
 
+function isUnder(task: Task, ancestor: Task): boolean {
+	for (let p = task.parent; p; p = p.parent) if (p === ancestor) return true;
+	return false;
+}
+
+/**
+ * Tasks to complete or reopen. Completing or reopening a task takes its sub-tasks
+ * along, so a selected descendant is not toggled again, and a blocked sub-task of
+ * one we complete is not reported as skipped.
+ */
+export function completionPlan(tasks: Task[]): { mode: "complete" | "reopen"; run: Task[]; blocked: Task[] } {
+	const plan = toggleTargets(tasks);
+	if (plan.mode === "reopen") return { mode: "reopen", run: withoutDescendants(plan.run), blocked: [] };
+	const run = withoutDescendants(plan.run);
+	return { mode: "complete", run, blocked: plan.blocked.filter((b) => !run.some((p) => isUnder(b, p))) };
+}
+
 /** Labels shared by all, by some, or by none of the tasks (to draw the tri-state boxes). */
 export function labelState(tasks: Task[]): { all: string[]; some: string[] } {
 	const count = new Map<string, number>();

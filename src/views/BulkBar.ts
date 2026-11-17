@@ -1,7 +1,7 @@
 import { Component, Menu, Notice, setIcon } from "obsidian";
 import { addDays, nextWeekday, today } from "../dates";
-import { labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../bulk";
-import { markRecentlyDone, unmarkRecentlyDone } from "../filters";
+import { completionPlan, labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../bulk";
+import { markCompletedWithAncestors, unmarkRecentlyDone } from "../filters";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { Priority, Task } from "../model";
@@ -42,10 +42,11 @@ async function apply(h: BulkHost, op: (task: Task) => Promise<void>, tasks = sel
 }
 
 async function toggleDone(h: BulkHost): Promise<void> {
-	const { mode, run, blocked } = toggleTargets(selected(h));
+	const { mode, run, blocked } = completionPlan(selected(h));
 	const ed = h.plugin.editor;
 	// keep completed tasks visible (struck through) until the user navigates away, like a single check
-	for (const x of run) (mode === "reopen" ? unmarkRecentlyDone : markRecentlyDone)(x);
+	if (mode === "reopen") for (const x of run) unmarkRecentlyDone(x);
+	else markCompletedWithAncestors(run);
 	report(await ed.bulk(run, (x) => ed.toggle(x)), blocked.length);
 }
 

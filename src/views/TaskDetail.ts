@@ -97,6 +97,8 @@ export class TaskDetailModal extends Modal {
 	private newSubtasks: string[] = [];
 	private subtaskToggles = new Set<string>(); // exact sub-task line
 	private doneToggled = false;
+	/** Last sub-task was completed in this draft, but the parent check was turned back off. */
+	private keepParentOpen = false;
 	private blockers: Task[] = [];
 	private missing: string[] = [];
 	private depBase = "";
@@ -174,6 +176,7 @@ export class TaskDetailModal extends Modal {
 		this.newSubtasks = [];
 		this.subtaskToggles.clear();
 		this.doneToggled = false;
+		this.keepParentOpen = false;
 		this.blockers = [...task.blockers];
 		this.missing = [...task.missingDeps];
 		this.depBase = depSig(task.blockers, task.missingDeps);
@@ -395,6 +398,7 @@ export class TaskDetailModal extends Modal {
 			newSubtasks: [...this.newSubtasks],
 			subtaskToggles: [...this.subtaskToggles],
 			toggleDone: this.doneToggled || undefined,
+			keepParentOpen: this.keepParentOpen || undefined,
 			blockers: this.depDirty() ? { tasks: this.blockers, missing: this.missing } : undefined,
 			attachments,
 			makeNote: this.noteAttach.makeNote || undefined,
@@ -416,14 +420,24 @@ export class TaskDetailModal extends Modal {
 		this.render();
 	}
 
-	/** Saved done-state, flipped when this dialog has toggled that sub-task and not saved yet. */
+	/** Saved done-state, flipped when this dialog has toggled that sub-task and not saved yet. Completing the parent completes every sub-task; reopening it reopens them. */
 	private subtaskIsDone(s: Task): boolean {
+		if (!this.task.done && this.doneToggled) return true;
+		if (this.task.done && this.doneToggled && !this.task.cancelled && !s.cancelled) return false;
 		return this.subtaskToggles.has(s.raw) ? !s.done : s.done;
+	}
+
+	/** This draft just completed the last open sub-task, so the parent is done too. */
+	private childrenJustCompleted(): boolean {
+		if (this.keepParentOpen || this.doneToggled || this.task.done || this.task.isBlocked || this.newSubtasks.length) return false;
+		const active = this.task.subtasks.filter((s) => !s.cancelled);
+		if (!active.length || !active.some((s) => !s.done && this.subtaskToggles.has(s.raw))) return false;
+		return active.every((s) => this.subtaskIsDone(s));
 	}
 
 	private checkClass(): string {
 		const lockedMain = this.lockedMain();
-		const effectivelyDone = this.task.done !== this.doneToggled;
+		const effectivelyDone = this.task.done !== this.doneToggled || this.childrenJustCompleted();
 		// completing wins; reopening drops `[/]` and keeps the half circle only while a sub-task stays done
 		const started = this.task.inProgress && !this.task.done && !this.doneToggled;
 		const inProgress = !effectivelyDone && showsAsInProgress({ ...this.task, done: false, inProgress: started }, (s) => this.subtaskIsDone(s));
@@ -466,6 +480,11 @@ export class TaskDetailModal extends Modal {
 		check.addEventListener("click", () => {
 			if (lockedMain) {
 				new Notice(t("task.completeBlocked"));
+				return;
+			}
+			if (this.childrenJustCompleted()) {
+				this.keepParentOpen = true;
+				this.refresh();
 				return;
 			}
 			this.doneToggled = !this.doneToggled;
@@ -538,8 +557,10 @@ export class TaskDetailModal extends Modal {
 		this.renderProps();
 
 		// -------------------------------------------------------- subtasks
+		const completing = !task.done && this.doneToggled;
+		const reopening = task.done && this.doneToggled && !task.cancelled;
 		const subDone = (s: Task) => this.subtaskIsDone(s);
-		const doneCount = task.subtasks.filter(subDone).length;
+		const doneCount = task.subtasks.filter(subDone).length + (completing ? this.newSubtasks.length : 0);
 		const subTotal = task.subtasks.length + this.newSubtasks.length;
 		let addSub!: HTMLInputElement;
 		this.fold(
@@ -561,6 +582,7 @@ export class TaskDetailModal extends Modal {
 					});
 					setIcon(c.createSpan({ cls: "tdt-check-mark" }), "check");
 					c.addEventListener("click", () => {
+						if (completing || reopening) return;
 						if (lockedSub) {
 							new Notice(t("task.completeBlocked"));
 							return;
@@ -579,7 +601,7 @@ export class TaskDetailModal extends Modal {
 					});
 				}
 				this.newSubtasks.forEach((title2, idx) => {
-					const r = subSec.createDiv({ cls: "tdt-sub is-pending is-new" });
+					const r = subSec.createDiv({ cls: `tdt-sub is-pending is-new${completing ? " is-done" : ""}` });
 					r.createSpan({ cls: "tdt-check is-new-mark" });
 					r.createDiv({ cls: "tdt-sub-title", text: title2 });
 					const x = r.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("task.dep.remove"), type: "button" } });
