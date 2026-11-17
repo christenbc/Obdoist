@@ -17,7 +17,7 @@ import {
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
-import { navKey, type GanttZoom, type Task } from "../model";
+import { navKey, showsAsInProgress, type GanttZoom, type Task } from "../model";
 import { datePatch } from "../taskdates";
 import { blockerNames, toggleTask, type UICtx } from "./TaskRow";
 
@@ -191,7 +191,7 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 		label.style.paddingLeft = `${8 + depth * 16}px`;
 		const locked = task.isBlocked && !task.done;
 		const check = label.createEl("button", {
-			cls: `tdt-check p${task.priority}${task.done ? " is-done" : ""}${locked ? " is-blocked" : ""}`,
+			cls: `tdt-check p${task.priority}${task.done ? " is-done" : ""}${locked ? " is-blocked" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`,
 			type: "button",
 			attr: {
 				"aria-disabled": String(locked),

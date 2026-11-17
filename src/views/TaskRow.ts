@@ -8,7 +8,7 @@ import { plainTitle } from "../parentmatch";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
 import { avatarCircle, renderAvatar } from "./Avatar";
 import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
-import type { NavTarget, Section, Task, ViewState } from "../model";
+import { showsAsInProgress, type NavTarget, type Section, type Task, type ViewState } from "../model";
 import { Selection } from "./selection";
 import { effectiveTarget, periodOf } from "../habitlog";
 import { parseRecurrence } from "../recurrence";
@@ -254,7 +254,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	if (opts.card) row.addClass("is-card");
 	if (task.done) row.addClass("is-done");
 	if (task.isBlocked) row.addClass("is-blocked");
-	if (task.inProgress && !task.done) row.addClass("is-in-progress");
+	if (showsAsInProgress(task)) row.addClass("is-in-progress");
 	row.dataset.key = task.key;
 	row.dataset.id = Selection.id(task);
 	if (ctx.selection.has(task)) row.addClass("is-selected");

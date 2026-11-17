@@ -81,6 +81,25 @@ export interface Task {
 	missingDeps: string[];
 }
 
+/**
+ * An open task uses the half-filled circle when it is started (`[/]`), or when any
+ * sub-task under it is done. Done and cancelled tasks do not. `isDone` overrides a
+ * sub-task's saved state (the task dialog toggles children before writing them).
+ */
+export function showsAsInProgress(task: Task, isDone: (s: Task) => boolean = (s) => s.done): boolean {
+	if (task.done || task.cancelled) return false;
+	if (task.inProgress) return true;
+	return hasDoneDescendant(task, isDone);
+}
+
+function hasDoneDescendant(task: Task, isDone: (s: Task) => boolean): boolean {
+	for (const s of task.subtasks) {
+		if (s.cancelled) continue;
+		if (isDone(s) || hasDoneDescendant(s, isDone)) return true;
+	}
+	return false;
+}
+
 /** A user-defined filter: a name plus a query (see query.ts). */
 export interface CustomFilter {
 	id: string;

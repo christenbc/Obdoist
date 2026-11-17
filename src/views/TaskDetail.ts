@@ -10,7 +10,7 @@ import { renderInline, titleNoteLink } from "../inline";
 import { plainTitle } from "../parentmatch";
 import type ObdoistPlugin from "../main";
 import { memberKey } from "../members";
-import type { ChildLine, Priority, Task } from "../model";
+import { showsAsInProgress, type ChildLine, type Priority, type Task } from "../model";
 import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
@@ -413,10 +413,18 @@ export class TaskDetailModal extends Modal {
 		this.render();
 	}
 
+	/** Saved done-state, flipped when this dialog has toggled that sub-task and not saved yet. */
+	private subtaskIsDone(s: Task): boolean {
+		return this.subtaskToggles.has(s.raw) ? !s.done : s.done;
+	}
+
 	private checkClass(): string {
 		const lockedMain = this.lockedMain();
 		const effectivelyDone = this.task.done !== this.doneToggled;
-		return `tdt-check p${this.draft.priority}${effectivelyDone ? " is-done" : ""}${lockedMain ? " is-blocked" : ""}`;
+		// completing wins; reopening drops `[/]` and keeps the half circle only while a sub-task stays done
+		const started = this.task.inProgress && !this.task.done && !this.doneToggled;
+		const inProgress = !effectivelyDone && showsAsInProgress({ ...this.task, done: false, inProgress: started }, (s) => this.subtaskIsDone(s));
+		return `tdt-check p${this.draft.priority}${effectivelyDone ? " is-done" : ""}${lockedMain ? " is-blocked" : ""}${inProgress ? " is-in-progress" : ""}`;
 	}
 
 	private lockedMain(): boolean {
@@ -523,7 +531,7 @@ export class TaskDetailModal extends Modal {
 		this.renderProps();
 
 		// -------------------------------------------------------- subtasks
-		const subDone = (s: Task) => s.done !== this.subtaskToggles.has(s.raw);
+		const subDone = (s: Task) => this.subtaskIsDone(s);
 		const doneCount = task.subtasks.filter(subDone).length;
 		const subTotal = task.subtasks.length + this.newSubtasks.length;
 		let addSub!: HTMLInputElement;
@@ -538,8 +546,9 @@ export class TaskDetailModal extends Modal {
 					const isDone = subDone(s);
 					const r = subSec.createDiv({ cls: `tdt-sub${isDone ? " is-done" : ""}${this.subtaskToggles.has(s.raw) ? " is-pending" : ""}` });
 					const lockedSub = !isDone && s.isBlocked;
+					const childProgress = showsAsInProgress({ ...s, done: isDone, inProgress: s.inProgress && !this.subtaskToggles.has(s.raw) }, (c) => this.subtaskIsDone(c));
 					const c = r.createEl("button", {
-						cls: `tdt-check p${s.priority}${isDone ? " is-done" : ""}${lockedSub ? " is-blocked" : ""}`,
+						cls: `tdt-check p${s.priority}${isDone ? " is-done" : ""}${lockedSub ? " is-blocked" : ""}${childProgress ? " is-in-progress" : ""}`,
 						attr: { "aria-disabled": String(lockedSub), ...(lockedSub ? { "aria-label": `${t("task.blocked")}: ${blockerNames(s)}` } : {}) },
 						type: "button",
 					});

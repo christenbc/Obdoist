@@ -5,7 +5,7 @@ import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
-import type { CalRange, Task } from "../model";
+import { showsAsInProgress, type CalRange, type Task } from "../model";
 import { renderRow, toggleTask, type UICtx } from "./TaskRow";
 
 const HOUR_PX = 48;
@@ -351,7 +351,7 @@ function renderTimeGrid(
 		}
 		const chip = parent.createDiv({ cls: `tdt-tg-adchip p${task.priority}${task.done ? " is-done" : ""}` });
 		chip.draggable = true;
-		const c = chip.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}`, type: "button" });
+		const c = chip.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`, type: "button" });
 		ctx.owner.registerDomEvent(c, "click", (e) => {
 			e.stopPropagation();
 			void toggleTask(ctx, task);
@@ -441,7 +441,7 @@ function renderTimeGrid(
 			ev.style.width = `calc(${100 / p.lanes}% - 3px)`;
 			ev.draggable = true;
 			const top = ev.createDiv({ cls: "tdt-tg-ev-top" });
-			const c = top.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}`, type: "button" });
+			const c = top.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`, type: "button" });
 			ctx.owner.registerDomEvent(c, "click", (e) => {
 				e.stopPropagation();
 				void toggleTask(ctx, task);

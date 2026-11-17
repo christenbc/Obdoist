@@ -47,7 +47,7 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Abyss Tasks                                                          |
 | `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
 
-A task that has been started is written `- [/] …` (the "In progress" status of Tasks). Mark it from a task's **⋯** menu (**Start** / **Stop**, also in the bulk bar) and its circle shows half filled; completing it works as usual. To see only started tasks, turn on **In progress only** in a view's **Layout** menu, or use `in progress` in a custom filter (for example `in progress & p1`).
+A task that has been started is written `- [/] …` (the "In progress" status of Tasks). Mark it from a task's **⋯** menu (**Start** / **Stop**, also in the bulk bar) and its circle shows half filled; completing it works as usual. A parent is shown the same way as soon as any sub-task under it is completed (and so is every task above that one); the line stays `- [ ]` until you start or complete it. To see only started tasks, turn on **In progress only** in a view's **Layout** menu, or use `in progress` in a custom filter (for example `in progress & p1`).
 
 Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
 

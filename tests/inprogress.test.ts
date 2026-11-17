@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
 import { selectTasks } from "../src/filters";
+import { showsAsInProgress } from "../src/model";
 import { compileFilter } from "../src/query";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
 import { activeViewFilters } from "../src/viewfilters";
@@ -50,5 +51,61 @@ describe("Layout: in progress only", () => {
 
 	it("combines with the other Layout filters", () => {
 		expect(titles({ ...DEFAULT_VIEW, onlyInProgress: true, hideBlocked: true })).toEqual(["started", "started later"]);
+	});
+});
+
+describe("a parent shows as in progress once a sub-task is done", () => {
+	const tree = parseFileTasks(
+		"inbox.md",
+		[
+			"- [ ] parent",
+			"\t- [x] child done ✅ 2026-11-10",
+			"\t- [ ] child open",
+			"- [ ] grand",
+			"\t- [ ] mid",
+			"\t\t- [x] leaf ✅ 2026-11-10",
+			"- [ ] untouched",
+			"\t- [ ] only open",
+			"- [ ] open parent",
+			"\t- [-] cancelled child",
+			"- [-] dropped",
+			"\t- [x] dropped child ✅ 2026-11-10",
+			"- [x] finished parent ✅ 2026-11-10",
+			"\t- [x] finished child ✅ 2026-11-10",
+			"- [/] started parent",
+			"\t- [ ] started child",
+		].join("\n"),
+	);
+	const byTitle = (title: string) => {
+		const task = tree.find((x) => x.title === title);
+		if (!task) throw new Error(title);
+		return task;
+	};
+
+	it("fills every ancestor, and leaves a parent with no completed sub-task empty", () => {
+		expect(showsAsInProgress(byTitle("parent"))).toBe(true);
+		expect(showsAsInProgress(byTitle("grand"))).toBe(true);
+		expect(showsAsInProgress(byTitle("mid"))).toBe(true);
+		expect(showsAsInProgress(byTitle("untouched"))).toBe(false);
+		expect(showsAsInProgress(byTitle("only open"))).toBe(false);
+		expect(showsAsInProgress(byTitle("child open"))).toBe(false);
+		expect(showsAsInProgress(byTitle("child done"))).toBe(false);
+		expect(showsAsInProgress(byTitle("leaf"))).toBe(false);
+	});
+
+	it("keeps a started task in progress, and does not restyle a finished or cancelled one", () => {
+		expect(showsAsInProgress(byTitle("started parent"))).toBe(true);
+		expect(showsAsInProgress(byTitle("finished parent"))).toBe(false);
+		expect(showsAsInProgress(byTitle("open parent"))).toBe(false);
+		expect(showsAsInProgress(byTitle("dropped"))).toBe(false);
+	});
+
+	it("follows a sub-task toggled in the dialog before it is saved", () => {
+		const parent = byTitle("untouched");
+		const open = byTitle("only open");
+		expect(showsAsInProgress({ ...parent, inProgress: false }, (s) => (s === open ? true : s.done))).toBe(true);
+		const doneParent = byTitle("parent");
+		const doneChild = byTitle("child done");
+		expect(showsAsInProgress({ ...doneParent, inProgress: false }, (s) => (s === doneChild ? false : s.done))).toBe(false);
 	});
 });

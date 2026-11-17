@@ -349,8 +349,9 @@ button.tdt-bulk-btn.is-danger:hover { color: var(--tdt-red); }
 	button.tdt-bulk-btn { padding: 8px 10px; }
 }
 
-/* in progress (`[/]`): the circle is half filled with its priority colour; done and blocked rows win */
-.tdt-row.is-in-progress:not(.is-done):not(.is-blocked) > button.tdt-check { background-image: linear-gradient(to right, currentColor 50%, transparent 50%); }
+/* in progress (`[/]`, or a parent with a completed sub-task): the circle is half filled; done and blocked win */
+.tdt-row.is-in-progress:not(.is-done):not(.is-blocked) > button.tdt-check,
+button.tdt-check.is-in-progress:not(.is-done):not(.is-blocked) { background-image: linear-gradient(to right, currentColor 50%, transparent 50%); }
 .tdt-root.is-selecting .tdt-row.is-in-progress > button.tdt-check { background-image: none; }
 
 .tdt-more { opacity: 0; flex: 0 0 auto; align-self: flex-start; }
@@ -636,6 +637,10 @@ button.tdt-tg-check::before { content: ""; position: absolute; inset: -6px; }
 button.tdt-tg-check.p1 { border-color: var(--tdt-p1); } button.tdt-tg-check.p2 { border-color: var(--tdt-p2); } button.tdt-tg-check.p3 { border-color: var(--tdt-p3); }
 button.tdt-tg-check.is-done { background: var(--tdt-p4); border-color: var(--tdt-p4); }
 button.tdt-tg-check.is-blocked { border-style: dashed; opacity: 0.5; cursor: not-allowed; }
+button.tdt-tg-check.is-in-progress:not(.is-done):not(.is-blocked) { background-image: linear-gradient(to right, currentColor 50%, transparent 50%); color: var(--tdt-p4); }
+button.tdt-tg-check.is-in-progress.p1 { color: var(--tdt-p1); }
+button.tdt-tg-check.is-in-progress.p2 { color: var(--tdt-p2); }
+button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
 .tdt-tg-scroll { max-height: min(62vh, 640px); min-height: 280px; overflow-y: auto; position: relative; }
 .tdt-tg-body { position: relative; }
 .tdt-tg-hours { position: relative; padding: 0; }
