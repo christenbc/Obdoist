@@ -36,27 +36,30 @@ export interface DrawerSwipeHost {
 }
 
 /**
- * Swipe right opens the Obdoist drawer. Swipe left is left alone: Obsidian handles it as usual.
+ * Swipe right opens the Obdoist drawer, swipe left closes it.
  *
- * The listeners sit on the view root in the bubble phase. Once the finger moves to the right, the
- * touchmove events are stopped there, so Obsidian's own handler higher up (the one that slides in
- * the vault sidebar) never sees the drag. Moves to the left, and vertical ones, pass through untouched.
+ * The listeners sit on the view root in the bubble phase and stop the touch events there, so
+ * Obsidian's own handler higher up (the one that slides in the vault sidebar) never sees the gesture.
+ * Closed drawer: only moves to the right are stopped, a swipe left still reaches Obsidian.
+ * Open drawer: the whole gesture is ours.
  * Row drag, selection and the editors run first because they are deeper in the tree.
  */
 export function enableDrawerSwipe(host: DrawerSwipeHost): void {
 	const { root } = host;
-	let start: { x: number; y: number } | null = null;
-	let opened = false;
+	let start: { x: number; y: number; wasOpen: boolean } | null = null;
+	let done = false;
 
 	host.listen(root, "touchstart", (e) => {
 		start = null;
-		opened = false;
-		if (!host.enabled() || host.isOpen() || e.touches.length !== 1) return;
+		done = false;
+		if (!host.enabled() || e.touches.length !== 1) return;
 		const target = e.target instanceof HTMLElement ? e.target : null;
 		if (!target || ownsHorizontalGesture(target)) return;
 		if (horizontalScroller(target, root)) return;
 		const t = e.touches[0];
-		start = { x: t.clientX, y: t.clientY };
+		const wasOpen = host.isOpen();
+		start = { x: t.clientX, y: t.clientY, wasOpen };
+		if (wasOpen) e.stopPropagation();
 	}, { passive: true });
 
 	host.listen(root, "touchmove", (e) => {
@@ -68,17 +71,19 @@ export function enableDrawerSwipe(host: DrawerSwipeHost): void {
 		}
 		const t = e.touches[0];
 		const dx = t.clientX - start.x;
-		if (dx <= 0) return;
+		if (!start.wasOpen && dx <= 0) return;
 		e.stopPropagation();
-		if (opened) return;
-		if (swipeDirection(dx, t.clientY - start.y) !== "right") return;
-		opened = true;
-		host.setOpen(true);
+		if (done) return;
+		const dir = swipeDirection(dx, t.clientY - start.y);
+		if (dir === "right" && !start.wasOpen) host.setOpen(true);
+		else if (dir === "left" && start.wasOpen) host.setOpen(false);
+		else return;
+		done = true;
 	}, { passive: false });
 
 	const end = () => {
 		start = null;
-		opened = false;
+		done = false;
 	};
 	host.listen(root, "touchend", end, { passive: true });
 	host.listen(root, "touchcancel", end, { passive: true });

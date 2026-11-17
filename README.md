@@ -2,7 +2,7 @@
 
 Task views for Obsidian, inspired by Todoist (Inbox, Today, Upcoming, projects, labels; list, board and calendar layouts), built on plain Markdown tasks. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its folder: the shared parent of the inbox file and the projects, members, habits and notes folders (`Obdoist` by default). It also understands the extra conventions used by Abyss Tasks: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines.
 
-Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone, swiping right over the content opens that drawer instead of Obsidian's side panel (swiping left works as usual; turn it off in **Settings → Swipe to open the menu**).
+Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone, swiping right over the content opens that drawer instead of Obsidian's side panel (swiping left closes it; turn it off in **Settings → Swipe to open the menu**).
 
 > "If Obdoist has had a real impact on your life — how you start the day, what actually gets done, what you no longer have to keep in your head — please consider buying me a coffee. It is what keeps the plugin maintained." — Christen BC
 
