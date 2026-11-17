@@ -25,6 +25,7 @@ import { TaskDetailModal } from "./TaskDetail";
 import { submenu, type UICtx } from "./TaskRow";
 import { endSelection, openBulkMenu, renderBulkBar, type BulkHost } from "./BulkBar";
 import { Selection } from "./selection";
+import { enableDrawerSwipe } from "./drawerswipe";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
 import { PROJECT_COLORS } from "../codec";
@@ -147,6 +148,14 @@ export class TasksView extends ItemView {
 				e.stopPropagation();
 				endSelection(this.bulkHost());
 			}
+		});
+
+		enableDrawerSwipe({
+			root: this.rootEl,
+			enabled: () => this.compact && this.plugin.settings.swipeDrawer,
+			isOpen: () => this.rootEl.hasClass("is-drawer-open"),
+			setOpen: (open) => this.setDrawer(open),
+			listen: (el, type, cb, options) => this.registerDomEvent(el, type, cb, options),
 		});
 
 		this.ro = new ResizeObserver(() => this.measure());

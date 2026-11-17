@@ -30,6 +30,8 @@ export interface Settings {
 	excludeFolders: string;
 	lastNav: string;
 	sidebarCollapsed: boolean;
+	/** phone: swiping right opens the Obdoist drawer instead of Obsidian's sidebar */
+	swipeDrawer: boolean;
 	/** accent: tinted with the accent; content: same as the task list; obsidian: vault sidebar */
 	sidebarColor: "accent" | "content" | "obsidian";
 	/** complete-button shape: circle or rounded square */
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	excludeFolders: "",
 	lastNav: "today",
 	sidebarCollapsed: false,
+	swipeDrawer: true,
 	sidebarColor: "accent",
 	checkboxShape: "circle",
 	views: {},
@@ -304,6 +307,10 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.setValue(s.sidebarColor)
 					.onChange(async (v) => { s.sidebarColor = v as Settings["sidebarColor"]; await save(); this.plugin.refreshViews(); }),
 			);
+		new Setting(el)
+			.setName(t("set.swipeDrawer"))
+			.setDesc(t("set.swipeDrawer.desc"))
+			.addToggle((tg) => tg.setValue(s.swipeDrawer).onChange(async (v) => { s.swipeDrawer = v; await save(); }));
 		new Setting(el)
 			.setName(t("set.checkboxShape"))
 			.setDesc(t("set.checkboxShape.desc"))
