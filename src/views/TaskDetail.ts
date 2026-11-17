@@ -14,6 +14,7 @@ import { showsAsInProgress, type ChildLine, type Priority, type Task } from "../
 import { detailDatePatch, taskDate, taskDeadline } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
+import { bindTitleField } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 import { closeActivePopover } from "./Popover";
 import { confirmTaskDelete } from "./DeleteTask";
@@ -115,6 +116,7 @@ export class TaskDetailModal extends Modal {
 	/** Keep the scroll position across redraws of the same task; a task switch starts at the top. */
 	private preserveScroll = true;
 	private unfit?: () => void;
+	private unbindTitle?: () => void;
 	private renderProps?: () => void;
 	/** author of the next comment (member note name, "" = nobody); starts as "me" */
 	private commentAuthor: string | undefined;
@@ -246,6 +248,7 @@ export class TaskDetailModal extends Modal {
 
 	onClose(): void {
 		closeActivePopover();
+		this.unbindTitle?.();
 		this.unfit?.();
 		if (this.ref) this.plugin.index.offref(this.ref);
 		this.comp.unload();
@@ -443,6 +446,8 @@ export class TaskDetailModal extends Modal {
 		const el = this.contentEl;
 		const scroll = this.preserveScroll ? el.scrollTop : 0;
 		this.preserveScroll = true;
+		this.unbindTitle?.();
+		this.unbindTitle = undefined;
 		el.empty();
 		const d = this.draft;
 		const effectivelyDone = task.done !== this.doneToggled;
@@ -467,7 +472,9 @@ export class TaskDetailModal extends Modal {
 			this.refresh();
 		});
 		void effectivelyDone;
-		const title = head.createEl("input", { cls: "tdt-detail-title", type: "text", value: d.title });
+		const title = head.createEl("textarea", { cls: "tdt-detail-title", attr: { rows: "1", enterkeyhint: "done" } });
+		title.value = d.title;
+		this.unbindTitle = bindTitleField(title);
 		title.addEventListener("input", () => {
 			d.title = title.value;
 			this.updateButtons();

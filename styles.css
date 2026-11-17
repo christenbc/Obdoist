@@ -478,7 +478,11 @@ button.tdt-reset {
 /* ----------------------------------------------------------------- modals */
 .tdt-modal { width: min(640px, 94vw); max-height: 88vh; }
 .tdt-modal .modal-content { padding-top: 4px; }
-.tdt-quickadd .tdt-qa-title { width: 100%; font-size: 1.25em; font-weight: 600; border: 0; box-shadow: none; padding: 8px 0; background: transparent; }
+.tdt-quickadd textarea.tdt-qa-title {
+	display: block; width: 100%; box-sizing: border-box; font-family: inherit; font-size: 1.25em; font-weight: 600; line-height: 1.35;
+	border: 0; box-shadow: none; padding: 8px 0; margin: 0; background: transparent; color: var(--text-normal);
+	resize: none; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; min-height: calc(1.35em + 16px); field-sizing: fixed;
+}
 .tdt-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tdt-field label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .tdt-field input, .tdt-field select { width: 100%; min-width: 0; }
@@ -504,8 +508,16 @@ button.tdt-reset {
 .tdt-delete-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: 8px 0 0; }
 .tdt-quickadd .tdt-modal-footer { justify-content: flex-end; }
 
-.tdt-detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.tdt-detail-title { flex: 1; font-size: 1.25em; font-weight: 600; border: 0; box-shadow: none; padding: 6px 0; background: transparent; }
+.tdt-detail-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+.tdt-detail-head > button.tdt-check,
+.tdt-detail-head > .tdt-detail-more,
+.tdt-detail-head > .tdt-detail-nav { margin-top: 8px; }
+textarea.tdt-detail-title {
+	flex: 1 1 auto; min-width: 0; width: auto; box-sizing: border-box; font-family: inherit;
+	font-size: 1.25em; font-weight: 600; line-height: 1.35; border: 0; box-shadow: none; padding: 6px 0; margin: 0;
+	background: transparent; color: var(--text-normal); resize: none; overflow: hidden; overflow-wrap: anywhere;
+	white-space: pre-wrap; min-height: calc(1.35em + 12px); field-sizing: fixed;
+}
 .tdt-detail-desc { width: 100%; resize: none; min-height: 60px; }
 .tdt-section { margin-top: 16px; }
 .tdt-section-title { font-weight: 600; margin-bottom: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
@@ -887,7 +899,7 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 }
 
 /* ------------------------------------------- task dialog (decluttered) */
-.tdt-detail .tdt-detail-head { align-items: center; margin-top: 14px; }
+.tdt-detail .tdt-detail-head { align-items: flex-start; margin-top: 14px; }
 .tdt-detail .tdt-detail-more { flex: none; color: var(--text-muted); }
 .tdt-detail-nav { display: flex; align-items: center; flex: none; }
 .tdt-desc-wrap { margin: 0 0 4px; }

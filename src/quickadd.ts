@@ -15,6 +15,7 @@ import { attachProjectSuggest } from "./views/ProjectSuggest";
 import { attachTagSuggest } from "./views/TagSuggest";
 import { drawTaskProps, parseLabels, type NoteAttach, type PropDraft } from "./views/TaskProps";
 import { openPopover, popItem } from "./views/Popover";
+import { autosizeTextarea, bindTitleField } from "./views/titlefield";
 import { fitModalToViewport } from "./views/viewport";
 
 export interface QuickAddPrefill {
@@ -116,7 +117,8 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 
 export class QuickAddModal extends Modal {
 	private manual: Partial<Parsed> = {};
-	private input!: HTMLInputElement;
+	private input!: HTMLTextAreaElement;
+	private unbindTitle?: () => void;
 	private descEl?: HTMLTextAreaElement;
 	private propsEl!: HTMLElement;
 	private titleLinks?: { busy(): boolean };
@@ -199,8 +201,9 @@ export class QuickAddModal extends Modal {
 		this.unfit = fitModalToViewport(this);
 		contentEl.empty();
 
-		this.input = contentEl.createEl("input", { cls: "tdt-qa-title", type: "text", attr: { placeholder: t("task.title.ph"), enterkeyhint: "done" } });
+		this.input = contentEl.createEl("textarea", { cls: "tdt-qa-title", attr: { placeholder: t("task.title.ph"), rows: "1", enterkeyhint: "done" } });
 		if (this.prefill.label) this.input.value = `#${this.prefill.label} `;
+		this.unbindTitle = bindTitleField(this.input);
 		this.titleLinks = attachLinkSuggest(this.app, this.input);
 		this.titleTags = attachTagSuggest(this.plugin, this.input, true);
 		this.titleProjects = attachProjectSuggest(this.plugin, this.input);
@@ -291,7 +294,10 @@ export class QuickAddModal extends Modal {
 		if (!before.parentKey && draft.project !== (before.project ?? "")) this.manual.project = draft.project;
 		if (draft.assignee !== (before.assignee ?? "")) this.manual.assignee = draft.assignee;
 		const next = parseLabels(draft.labels);
-		if (next.join("\0") !== before.labels.join("\0")) this.input.value = setLabelsInTitle(this.input.value, next);
+		if (next.join("\0") !== before.labels.join("\0")) {
+			this.input.value = setLabelsInTitle(this.input.value, next);
+			autosizeTextarea(this.input);
+		}
 		this.sync();
 	}
 
@@ -402,6 +408,7 @@ export class QuickAddModal extends Modal {
 	private unfit?: () => void;
 
 	onClose(): void {
+		this.unbindTitle?.();
 		this.unfit?.();
 		this.contentEl.empty();
 	}
