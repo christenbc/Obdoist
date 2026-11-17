@@ -60,3 +60,9 @@ export function progressTargets(tasks: Task[]): { mode: "start" | "stop"; run: T
 	if (open.length && open.every((x) => x.inProgress)) return { mode: "stop", run: open };
 	return { mode: "start", run: open.filter((x) => !x.inProgress) };
 }
+
+/** What "cancel / restore" does to a selection: restore only when every task is already cancelled. */
+export function cancelTargets(tasks: Task[]): { mode: "cancel" | "restore"; run: Task[] } {
+	if (tasks.length && tasks.every((x) => x.cancelled)) return { mode: "restore", run: tasks };
+	return { mode: "cancel", run: tasks.filter((x) => !x.done) };
+}

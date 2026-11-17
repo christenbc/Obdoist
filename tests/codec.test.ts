@@ -113,6 +113,14 @@ describe("patchLine", () => {
 		expect(patchLine(done, { status: " ", doneDate: null })).toBe("- [ ] x 📅 2026-01-02 ^abc123");
 	});
 
+	it("writes and removes the cancelled date without touching the rest", () => {
+		const line = "- [ ] write ⏳ 2026-01-01 ⏫ ^abc123";
+		const cancelled = patchLine(line, { status: "-", cancelledDate: "2026-02-01", doneDate: null });
+		expect(cancelled).toBe("- [-] write ⏳ 2026-01-01 ⏫ ❌ 2026-02-01 ^abc123");
+		expect(patchLine(cancelled, { status: " ", cancelledDate: null })).toBe(line);
+		expect(patchLine("- [ ] stale ✅ 2026-01-01", { status: "-", cancelledDate: "2026-02-01", doneDate: null })).toBe("- [-] stale ❌ 2026-02-01");
+	});
+
 	it("handles dependencies", () => {
 		expect(patchLine("- [ ] a", { blockedBy: ["q1", "q2"] })).toBe("- [ ] a ⛔ q1,q2");
 		expect(patchLine("- [ ] a ⛔ q1,q2", { blockedBy: [] })).toBe("- [ ] a");

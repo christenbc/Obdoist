@@ -153,7 +153,7 @@ export function openLayoutMenu(opts: Opts): void {
 			...opts.members.map((m) => [m.key, m.name] as [string, string]),
 		];
 		row(t("layout.assignee"), (c) => select(c, people, state.assignee, (v) => commit({ assignee: v })), state.assignee !== "");
-		const toggle = (label: string, key: "hideBlocked" | "onlyInProgress" | "showCompleted") =>
+		const toggle = (label: string, key: "hideBlocked" | "onlyInProgress" | "showCompleted" | "showCancelled") =>
 			row(
 				label,
 				(c) => {
@@ -166,6 +166,7 @@ export function openLayoutMenu(opts: Opts): void {
 		toggle(t("layout.hideBlocked"), "hideBlocked");
 		toggle(t("layout.onlyInProgress"), "onlyInProgress");
 		toggle(t("layout.showCompleted"), "showCompleted");
+		toggle(t("layout.showCancelled"), "showCancelled");
 
 		const reset = pop.createEl("button", { cls: "tdt-reset", text: t("layout.reset"), type: "button" });
 		reset.addEventListener("click", () => commit({ ...DEFAULT_VIEW, mode: state.mode }));

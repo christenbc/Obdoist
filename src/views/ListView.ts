@@ -180,7 +180,7 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 		}
 		for (const task of g.tasks) renderTaskTree(body, task, ctx, 0, { draggable: ctx.nav.type !== "completed" });
 
-		if (g.id !== "done" && g.id !== "overdue" && ctx.nav.type !== "completed") {
+		if (g.id !== "done" && g.id !== "cancelled" && g.id !== "overdue" && ctx.nav.type !== "completed") {
 			const add = body.createEl("button", { cls: "tdt-add-inline", type: "button" });
 			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
 			add.createSpan({ text: t("addTask") });

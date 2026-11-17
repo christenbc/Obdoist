@@ -77,6 +77,7 @@ export interface ParsedLine {
 	scheduled?: string;
 	start?: string;
 	doneDate?: string;
+	cancelledDate?: string;
 	created?: string;
 	time?: string;
 	duration?: number;
@@ -152,6 +153,7 @@ export function parseLine(line: string): ParsedLine | null {
 		scheduled: g(RE.scheduled),
 		start: g(RE.start),
 		doneDate: g(RE.done),
+		cancelledDate: g(RE.cancelled),
 		created: g(RE.created),
 		time: g(RE.time),
 		duration: parseDuration(g(RE.duration)),
@@ -179,6 +181,8 @@ export interface LinePatch {
 	scheduled?: string | null;
 	start?: string | null;
 	doneDate?: string | null;
+	/** ❌ date; null removes it */
+	cancelledDate?: string | null;
 	time?: string | null;
 	/** minutes; null removes */
 	duration?: number | null;
@@ -252,6 +256,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 		const v = patch[f];
 		if (v !== undefined) body = setToken(body, DATE_EMOJI[f], DATE_RE[f], v);
 	}
+	if (patch.cancelledDate !== undefined) body = setToken(body, "❌", RE.cancelled, patch.cancelledDate);
 	if (patch.created !== undefined) body = setToken(body, "➕", RE.created, patch.created);
 	if (patch.time !== undefined) body = setToken(body, "⏰", RE.time, patch.time, "afterTitle");
 	if (patch.duration !== undefined) {
@@ -539,6 +544,7 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			scheduled: p.scheduled,
 			start: p.start,
 			doneDate: p.doneDate,
+			cancelledDate: p.cancelledDate,
 			created: p.created,
 			time: p.time,
 			duration: p.duration,

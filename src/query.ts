@@ -124,7 +124,8 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 	...["subtask", "subtasks"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.parent })),
 	{ words: ["time"], make: () => (x) => !!x.time },
 	{ words: ["description"], make: () => (x) => x.description.length > 0 },
-	{ words: ["completed"], make: () => (x) => x.done, done: true },
+	{ words: ["completed"], make: () => (x) => x.done && !x.cancelled, done: true },
+	{ words: ["cancelled"], make: () => (x) => x.cancelled, done: true },
 ];
 // longest phrases first so "no date" wins over a hypothetical "no"
 SIMPLE.sort((a, b) => b.words.length - a.words.length);
@@ -362,6 +363,8 @@ const LEGACY_PHRASES: [string[], string][] = (
 		[["subtareas"], "subtasks"],
 		[["completadas"], "completed"],
 		[["completada"], "completed"],
+		[["canceladas"], "cancelled"],
+		[["cancelada"], "cancelled"],
 		[["con", "limite"], "deadline"],
 		[["sin", "limite"], "no deadline"],
 		[["limite", "vencido"], "overdue deadline"],

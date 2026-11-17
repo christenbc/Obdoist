@@ -186,7 +186,7 @@ function renderMonth(
 				});
 				return;
 			}
-			const c = chips.createDiv({ cls: `tdt-cal-chip p${task.priority}${task.done ? " is-done" : ""}` });
+			const c = chips.createDiv({ cls: `tdt-cal-chip p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}` });
 			paintTitle(c, task, ctx);
 			c.draggable = true;
 			ctx.owner.registerDomEvent(c, "click", (e) => {
@@ -349,9 +349,9 @@ function renderTimeGrid(
 			ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
 			return chip;
 		}
-		const chip = parent.createDiv({ cls: `tdt-tg-adchip p${task.priority}${task.done ? " is-done" : ""}` });
+		const chip = parent.createDiv({ cls: `tdt-tg-adchip p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}` });
 		chip.draggable = true;
-		const c = chip.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`, type: "button" });
+		const c = chip.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`, type: "button" });
 		ctx.owner.registerDomEvent(c, "click", (e) => {
 			e.stopPropagation();
 			void toggleTask(ctx, task);
@@ -434,14 +434,14 @@ function renderTimeGrid(
 		for (const p of layout(timed)) {
 			earliest = Math.min(earliest, p.start);
 			const task = p.task;
-			const ev = col.createDiv({ cls: `tdt-tg-ev p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}` });
+			const ev = col.createDiv({ cls: `tdt-tg-ev p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}` });
 			ev.style.top = `${(p.start / 60) * HOUR_PX}px`;
 			ev.style.height = `${Math.max(18, ((p.end - p.start) / 60) * HOUR_PX - 2)}px`;
 			ev.style.left = `calc(${(p.lane / p.lanes) * 100}% + 1px)`;
 			ev.style.width = `calc(${100 / p.lanes}% - 3px)`;
 			ev.draggable = true;
 			const top = ev.createDiv({ cls: "tdt-tg-ev-top" });
-			const c = top.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`, type: "button" });
+			const c = top.createEl("button", { cls: `tdt-tg-check p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`, type: "button" });
 			ctx.owner.registerDomEvent(c, "click", (e) => {
 				e.stopPropagation();
 				void toggleTask(ctx, task);

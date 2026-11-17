@@ -55,7 +55,13 @@ export function markCompletedWithAncestors(tasks: Task | Task[]): void {
 	}
 }
 export const clearRecentlyDone = () => recentDone.clear();
+/** Finished (completed or cancelled) and no longer kept on screen from this session. */
 const isDone = (x: Task) => x.done && !recentDone.has(rkey(x));
+/** A settled task stays hidden until its own switch is on. Just-finished ones stay put. */
+function includeSettled(x: Task, view: ViewState): boolean {
+	if (!isDone(x)) return true;
+	return x.cancelled ? view.showCancelled : view.showCompleted;
+}
 
 import { taskDate, taskDeadline } from "./taskdates";
 export { taskDate };
@@ -72,14 +78,17 @@ export function selectTasks(
 ): Task[] {
 	let list: Task[];
 	if (calendar && (nav.type === "today" || nav.type === "upcoming")) {
-		list = all.filter((x) => !!taskDate(x) && (view.showCompleted || !isDone(x)));
+		list = all.filter((x) => !!taskDate(x) && includeSettled(x, view));
 		return applyViewFilters(list, view, settings.me);
 	}
 	switch (nav.type) {
 		case "today":
 			list = all.filter((x) => {
+				if (isDone(x)) {
+					if (x.cancelled) return view.showCancelled && x.cancelledDate === todayS;
+					return view.showCompleted && x.doneDate === todayS;
+				}
 				const d = taskDate(x);
-				if (isDone(x)) return view.showCompleted && x.doneDate === todayS;
 				return !!d && d <= todayS;
 			});
 			break;
@@ -92,19 +101,21 @@ export function selectTasks(
 			list = list.concat(all.filter((x) => !isDone(x) && !!taskDate(x) && taskDate(x)! < todayS));
 			break;
 		case "completed":
-			list = all.filter((x) => x.done);
+			list = all.filter((x) => x.done && !x.cancelled);
 			break;
 		case "inbox":
-			list = all.filter((x) => !x.project && (view.showCompleted || !isDone(x)));
+			list = all.filter((x) => !x.project && includeSettled(x, view));
 			break;
 		case "project":
-			list = all.filter((x) => x.project === nav.name && (view.showCompleted || !isDone(x)));
+			list = all.filter((x) => x.project === nav.name && includeSettled(x, view));
 			break;
 		case "label":
-			list = all.filter((x) => x.labels.includes(nav.name) && (view.showCompleted || !isDone(x)));
+			list = all.filter((x) => x.labels.includes(nav.name) && includeSettled(x, view));
 			break;
 		case "filter":
 			list = all.filter((x) => {
+				// `[-]` is a done status, but this filter exists to show those tasks
+				if (nav.id === "cancelled") return x.cancelled;
 				if (isDone(x)) return false;
 				switch (nav.id) {
 					case "p1":
@@ -124,8 +135,6 @@ export function selectTasks(
 						return x.inProgress;
 					case "nodate":
 						return !taskDate(x);
-					case "cancelled":
-						return x.cancelled;
 				}
 			});
 			break;
@@ -137,7 +146,7 @@ export function selectTasks(
 		}
 		case "search": {
 			const q = nav.query.trim().toLowerCase();
-			list = q ? all.filter((x) => (view.showCompleted || !isDone(x)) && taskMatchesQuery(x, q)) : [];
+			list = q ? all.filter((x) => includeSettled(x, view) && taskMatchesQuery(x, q)) : [];
 			break;
 		}
 		default:
@@ -200,9 +209,17 @@ export function sortTasks(list: Task[], view: ViewState): Task[] {
 	return [...list].sort(cmp);
 }
 
-/** Done tasks always sink to the bottom. */
-function splitDone(list: Task[]): [Task[], Task[]] {
-	return [list.filter((x) => !isDone(x)), list.filter((x) => isDone(x))];
+/** Finished tasks sink to the bottom: completed in one group, cancelled in another. */
+function splitSettled(list: Task[]): { open: Task[]; done: Task[]; cancelled: Task[] } {
+	const open: Task[] = [];
+	const done: Task[] = [];
+	const cancelled: Task[] = [];
+	for (const x of list) {
+		if (!isDone(x)) open.push(x);
+		else if (x.cancelled) cancelled.push(x);
+		else done.push(x);
+	}
+	return { open, done, cancelled };
 }
 
 export interface GroupContext {
@@ -213,7 +230,9 @@ export interface GroupContext {
 export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: ViewState, gctx: GroupContext = {}): Group[] {
 	if (nav.type === "completed") return groupCompleted(tasks, todayS);
 	const sorted = sortTasks(tasks, view);
-	const [open, done] = splitDone(sorted);
+	// in the cancelled filter those tasks are the list, not a trailing "Cancelled" group
+	const { open, done, cancelled } =
+		nav.type === "filter" && nav.id === "cancelled" ? { open: sorted, done: [] as Task[], cancelled: [] as Task[] } : splitSettled(sorted);
 	let groupBy = view.groupBy;
 	if (groupBy === "none" && (nav.type === "today" || nav.type === "upcoming")) groupBy = "date";
 
@@ -275,6 +294,7 @@ export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: 
 			get("all", "").tasks.push(...roots);
 	}
 	if (done.length) groups.push({ id: "done", label: t("completed"), tasks: done.filter((x) => !x.parent || !done.includes(x.parent)) });
+	if (cancelled.length) groups.push({ id: "cancelled", label: t("cancelled"), tasks: cancelled.filter((x) => !x.parent || !cancelled.includes(x.parent)) });
 	return groups;
 }
 
@@ -305,7 +325,7 @@ export function taskMatchesQuery(task: Task, query: string): boolean {
 export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState, query = ""): Task[] {
 	return task.subtasks.filter((s) => {
 		if (query.trim() && !taskMatchesQuery(s, query)) return false;
-		return visible.has(s) || (view.showCompleted && s.done);
+		return visible.has(s) || (view.showCompleted && s.done && !s.cancelled) || (view.showCancelled && s.cancelled);
 	});
 }
 
@@ -316,6 +336,7 @@ export function sectionGroups(nav: NavTarget, tasks: Task[], sections: Section[]
 	const base = groupTasks(nav, tasks, todayS, { ...view, groupBy: "none" });
 	const open = base.find((g) => g.id === "all")?.tasks ?? [];
 	const done = base.find((g) => g.id === "done");
+	const cancelled = base.find((g) => g.id === "cancelled");
 	const known = new Set(sections.map((s) => s.line));
 	const groups: Group[] = [
 		{ id: "sec:none", label: "", tasks: open.filter((x) => x.sectionLine === undefined || !known.has(x.sectionLine)) },
@@ -324,6 +345,7 @@ export function sectionGroups(nav: NavTarget, tasks: Task[], sections: Section[]
 		groups.push({ id: `sec:${s.line}`, label: s.name, section: s, tasks: open.filter((x) => x.sectionLine === s.line) });
 	}
 	if (done) groups.push(done);
+	if (cancelled) groups.push(cancelled);
 	return groups;
 }
 

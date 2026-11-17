@@ -200,6 +200,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	removeDependency: "undo.taskUpdated",
 	toggle: (task: Task) => (task.done ? "undo.taskReopened" : "undo.taskCompleted"),
 	setInProgress: (_task: Task, on: boolean) => (on ? "undo.taskStarted" : "undo.taskStopped"),
+	setCancelled: (_task: Task, on: boolean) => (on ? "undo.taskCancelled" : "undo.taskRestored"),
 	skipHabit: "undo.habitSkipped",
 	setHabitDay: "undo.habitUpdated",
 	delete: "undo.taskDeleted",
@@ -434,7 +435,7 @@ export class TaskEditor {
 	private writeInProgress(lines: string[], i: number, on: boolean): void {
 		const p = parseLine(lines[i]);
 		if (!p || (on && p.status === "/")) return;
-		lines[i] = patchLine(lines[i], { status: on ? "/" : " ", doneDate: null });
+		lines[i] = patchLine(lines[i], { status: on ? "/" : " ", doneDate: null, cancelledDate: null });
 	}
 
 	/** An in-progress sub-task means the work above it has started too. */
@@ -467,6 +468,15 @@ export class TaskEditor {
 		const end = blockEnd(lines, i, indentWidth(p.indent));
 		for (let j = i + 1; j <= end; j++) if (parseLine(lines[j])?.status === "/") return true;
 		return false;
+	}
+
+	/**
+	 * Cancel a task (`[-]` and ❌ today) or restore it (`[ ]`, ❌ gone).
+	 * Unlike completing, this does not create the next occurrence or write the habit log.
+	 */
+	setCancelled(task: Task, on: boolean): Promise<void> {
+		if (on) return this.update(task, { status: "-", cancelledDate: today(), doneDate: null });
+		return this.update(task, { status: " ", cancelledDate: null, doneDate: null });
 	}
 
 	// ------------------------------------------------------------- toggling
@@ -647,7 +657,7 @@ export class TaskEditor {
 	 * `habit` also gives a recurring task its `^hb-` id (so it can be logged); `period` moves a flexible habit to the
 	 * start of the next week/month instead of the next date of its rule.
 	 * Completing also completes open sub-tasks, and completes an open parent once every sub-task is done.
-	 * Reopening unticks completed sub-tasks. `bubble: false` skips completing the parent (the caller does that after later edits).
+	 * `bubble: false` skips that parent step (the caller completes the parent itself, after later edits).
 	 */
 	private toggleLine(lines: string[], i: number, opts: { habit?: boolean; period?: boolean; bubble?: boolean } = {}, bubbled?: ToggleOutcome[]): ToggleOutcome | undefined {
 		const p = parseLine(lines[i]);
@@ -656,7 +666,8 @@ export class TaskEditor {
 		const todayS = today();
 		if (isDoneStatus(p.status)) {
 			const checked = p.status === "x" || p.status === "X";
-			lines[i] = patchLine(lines[i], { status: " ", doneDate: null });
+			lines[i] = patchLine(lines[i], { status: " ", doneDate: null, cancelledDate: null });
+			// unticking the parent unticks completed sub-tasks; cancelled ones stay cancelled
 			if (checked) for (const extra of this.reopenSubtasks(lines, i + 1, end)) bubbled?.push(extra);
 			return { kind: "reopen", habitId: p.habitId, date: p.doneDate };
 		}
@@ -747,7 +758,7 @@ export class TaskEditor {
 		for (let j = from; j <= end; j++) {
 			const child = parseLine(lines[j]);
 			if (!child || (child.status !== "x" && child.status !== "X")) continue;
-			lines[j] = patchLine(lines[j], { status: " ", doneDate: null });
+			lines[j] = patchLine(lines[j], { status: " ", doneDate: null, cancelledDate: null });
 			if (child.habitId && child.doneDate) out.push({ kind: "reopen", habitId: child.habitId, date: child.doneDate });
 		}
 		return out;
@@ -982,7 +993,7 @@ export class TaskEditor {
 			}
 
 			if (Object.keys(patch).length) lines[i] = patchLine(lines[i], patch);
-			if (opts.toggleDone && !toggleAfter) parentOutcome = this.toggleLine(lines, i, { habit: this.habitsOn() }, bubbled);
+			if (opts.toggleDone && !toggleAfter) this.toggleLine(lines, i, { habit: this.habitsOn() }, bubbled); // last: a recurring task adds its next occurrence after the block
 			else if (!opts.toggleDone && !task.done && !opts.keepParentOpen) {
 				const cur = parseLine(lines[i]);
 				if (cur && !isDoneStatus(cur.status) && !this.unfinishedBlocker(cur) && this.openChildrenDone(lines, i))

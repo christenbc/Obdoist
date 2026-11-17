@@ -24,6 +24,7 @@ const tasks = (() => {
 				"- [ ] parent",
 				"\t- [ ] child",
 				"- [x] finished ✅ 2026-11-10 #trabajo",
+				"- [-] dropped ❌ 2026-11-10",
 				"- [ ] scheduled with deadline ⏳ 2026-12-30 📅 2027-01-10",
 				"- [ ] by ana 👤 [[Ana López]] ⏳ 2026-12-31",
 				"- [ ] by carlos 👤 [[Carlos Ruiz]] ⏳ 2026-12-31",
@@ -112,6 +113,14 @@ describe("query terms", () => {
 		expect(compileFilter("completed", TODAY)).toMatchObject({ ok: true, includesDone: true });
 		expect(compileFilter("today", TODAY)).toMatchObject({ ok: true, includesDone: false });
 	});
+
+	it("cancelled is its own state, not a completion", () => {
+		expect(run("today")).not.toContain("dropped");
+		expect(run("completed")).not.toContain("dropped");
+		expect(run("cancelled")).toEqual(["dropped"]);
+		expect(compileFilter("cancelled", TODAY)).toMatchObject({ ok: true, includesDone: true });
+		expect(run("!completed")).toContain("dropped");
+	});
 });
 
 describe("people terms", () => {
@@ -163,6 +172,8 @@ describe("legacy Spanish queries are upgraded", () => {
 			["mañana & !bloqueadas", "tomorrow & !blocked"],
 			["con hora | con descripción", "time | description"],
 			["repetitivas & subtareas & completadas", "recurring & subtasks & completed"],
+			["canceladas", "cancelled"],
+			["!cancelada", "!cancelled"],
 			["con límite", "deadline"],
 			["sin límite", "no deadline"],
 			["límite vencido", "overdue deadline"],

@@ -107,7 +107,7 @@ export function renderBoard(
 			}),
 		);
 
-		if (g.id === "done") continue;
+		if (g.id === "done" || g.id === "cancelled") continue;
 		ctx.owner.registerDomEvent(col, "dragover", (e) => {
 			if (!e.dataTransfer?.types.includes("text/tdt-task")) return;
 			e.preventDefault();

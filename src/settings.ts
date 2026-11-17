@@ -152,6 +152,7 @@ export const DEFAULT_VIEW: ViewState = {
 	hideBlocked: false,
 	onlyInProgress: false,
 	showCompleted: false,
+	showCancelled: false,
 };
 
 export class ObdoistSettingTab extends PluginSettingTab {

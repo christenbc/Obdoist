@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completionPlan, labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../src/bulk";
+import { cancelTargets, completionPlan, labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../src/bulk";
 import type { Task } from "../src/model";
 import { Selection } from "../src/views/selection";
 
@@ -74,12 +74,13 @@ describe("bulk helpers", () => {
 		expect(withoutDescendants([k, g, o])).toEqual([k, o]);
 	});
 
-	it("completionPlan completes a parent once and reopens a parent without its sub-tasks", () => {
+	it("completionPlan completes a parent once and still skips a blocked task outside it", () => {
 		const p = mk("p");
 		const k = mk("k", { parent: p });
 		const blockedChild = mk("b", { parent: p, isBlocked: true });
 		const other = mk("o", { isBlocked: true });
-		expect(completionPlan([p, k, blockedChild, other])).toEqual({ mode: "complete", run: [p], blocked: [other] });
+		const plan = completionPlan([p, k, blockedChild, other]);
+		expect(plan).toEqual({ mode: "complete", run: [p], blocked: [other] });
 		const doneP = mk("p", { done: true });
 		const doneK = mk("k", { parent: doneP, done: true });
 		expect(completionPlan([doneP, doneK])).toEqual({ mode: "reopen", run: [doneP], blocked: [] });
@@ -119,5 +120,22 @@ describe("progressTargets", () => {
 		const b = mk("b", { inProgress: true });
 		expect(progressTargets([a, b, mk("d", { done: true })])).toEqual({ mode: "stop", run: [a, b] });
 		expect(progressTargets([])).toEqual({ mode: "start", run: [] });
+	});
+});
+
+describe("cancelTargets", () => {
+	it("cancels the open tasks and leaves finished ones", () => {
+		const open = mk("open");
+		const going = mk("going", { inProgress: true });
+		const done = mk("done", { done: true });
+		const cancelled = mk("cancelled", { done: true, cancelled: true });
+		expect(cancelTargets([open, going, done, cancelled])).toEqual({ mode: "cancel", run: [open, going] });
+	});
+
+	it("restores only when every task is already cancelled", () => {
+		const a = mk("a", { done: true, cancelled: true });
+		const b = mk("b", { done: true, cancelled: true });
+		expect(cancelTargets([a, b])).toEqual({ mode: "restore", run: [a, b] });
+		expect(cancelTargets([])).toEqual({ mode: "cancel", run: [] });
 	});
 });

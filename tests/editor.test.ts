@@ -1247,7 +1247,7 @@ describe("in progress", () => {
 		expect(lines[3]).toBe("\t- [/] other");
 		await nested.ed.setInProgress(nested.find("leaf"), false);
 		let again = nested.vault.files.get("a.md")!.split("\n");
-		expect(again[0]).toBe("- [/] top ⏫");
+		expect(again[0]).toBe("- [/] top ⏫"); // other is still in progress
 		expect(again[1]).toBe("\t- [ ] mid");
 		expect(again[2]).toBe("\t\t- [ ] leaf");
 		expect(again[3]).toBe("\t- [/] other");
@@ -1255,6 +1255,76 @@ describe("in progress", () => {
 		again = nested.vault.files.get("a.md")!.split("\n");
 		expect(again[0]).toBe("- [ ] top ⏫");
 		expect(again[3]).toBe("\t- [ ] other");
+	});
+});
+
+describe("cancel", () => {
+	let ctx: ReturnType<typeof setup>;
+	let commits: string[];
+	beforeEach(() => {
+		ctx = setup({
+			"a.md": [
+				"- [ ] one ⏫ ⏳ 2026-01-01",
+				"- [/] going",
+				"- [ ] blocked ⛔ zz",
+				"- [ ] blocker 🆔 zz",
+				"- [ ] parent",
+				"\t- [ ] child",
+				"- [ ] rec 🔁 every day 📅 2026-01-01",
+				"- [ ] stale ✅ 2026-01-01",
+				"- [-] old ❌ 2026-01-02",
+			].join("\n"),
+		});
+		commits = [];
+		ctx.ed.onCommit = (e) => commits.push(e.label);
+	});
+
+	it("writes [-] and today's ❌ and keeps the rest of the line", async () => {
+		await ctx.ed.setCancelled(ctx.find("one"), true);
+		expect(ctx.vault.files.get("a.md")).toContain(`- [-] one ⏫ ⏳ 2026-01-01 ❌ ${today()}`);
+		expect(ctx.find("one")).toMatchObject({ cancelled: true, done: true, priority: 2 });
+		expect(commits).toEqual([tr("undo.taskCancelled")]);
+	});
+
+	it("cancels an in-progress task and a blocked one, and drops a done date", async () => {
+		await ctx.ed.setCancelled(ctx.find("going"), true);
+		await ctx.ed.setCancelled(ctx.find("blocked"), true);
+		await ctx.ed.setCancelled(ctx.find("stale"), true);
+		const text = ctx.vault.files.get("a.md")!;
+		expect(text).toContain(`- [-] going ❌ ${today()}`);
+		expect(text).toContain(`- [-] blocked ⛔ zz ❌ ${today()}`);
+		expect(text).toContain(`- [-] stale ❌ ${today()}`);
+		expect(text).not.toContain("stale ✅");
+	});
+
+	it("restores a cancelled task, and undo puts the line back", async () => {
+		const before = ctx.vault.files.get("a.md");
+		await ctx.ed.setCancelled(ctx.find("old"), false);
+		expect(ctx.vault.files.get("a.md")).toMatch(/- \[ \] old$/);
+		expect(ctx.vault.files.get("a.md")).not.toContain("❌");
+		expect(commits).toEqual([tr("undo.taskRestored")]);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+	});
+
+	it("does not create the next occurrence or a habit log", async () => {
+		await ctx.ed.setCancelled(ctx.find("rec"), true);
+		const text = ctx.vault.files.get("a.md")!;
+		expect(text).toContain(`- [-] rec 🔁 every day 📅 2026-01-01 ❌ ${today()}`);
+		expect(text.match(/^- \[.\] rec/gm)).toHaveLength(1);
+		expect([...ctx.vault.files.keys()].some((p) => p.startsWith("habits/"))).toBe(false);
+	});
+
+	it("leaves sub-tasks alone", async () => {
+		await ctx.ed.setCancelled(ctx.find("parent"), true);
+		expect(ctx.vault.files.get("a.md")).toContain("\t- [ ] child");
+	});
+
+	it("reopening from the circle clears ❌", async () => {
+		await ctx.ed.toggle(ctx.find("old"));
+		expect(ctx.vault.files.get("a.md")).toMatch(/- \[ \] old$/);
+		expect(ctx.vault.files.get("a.md")).not.toContain("❌");
+		expect(ctx.find("old")).toMatchObject({ cancelled: false, done: false });
 	});
 });
 

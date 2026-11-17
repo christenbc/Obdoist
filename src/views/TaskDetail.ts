@@ -441,7 +441,8 @@ export class TaskDetailModal extends Modal {
 		// completing wins; reopening drops `[/]` and keeps the half circle only while a sub-task stays done
 		const started = this.task.inProgress && !this.task.done && !this.doneToggled;
 		const inProgress = !effectivelyDone && showsAsInProgress({ ...this.task, done: false, inProgress: started }, (s) => this.subtaskIsDone(s));
-		return `tdt-check p${this.draft.priority}${effectivelyDone ? " is-done" : ""}${lockedMain ? " is-blocked" : ""}${inProgress ? " is-in-progress" : ""}`;
+		const showCancelled = this.task.cancelled && !this.doneToggled;
+		return `tdt-check p${this.draft.priority}${effectivelyDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${lockedMain ? " is-blocked" : ""}${inProgress ? " is-in-progress" : ""}`;
 	}
 
 	private lockedMain(): boolean {
@@ -476,7 +477,7 @@ export class TaskDetailModal extends Modal {
 			type: "button",
 		});
 		this.checkEl = check;
-		setIcon(check.createSpan({ cls: "tdt-check-mark" }), "check");
+		setIcon(check.createSpan({ cls: "tdt-check-mark" }), task.cancelled && !this.doneToggled ? "minus" : "check");
 		check.addEventListener("click", () => {
 			if (lockedMain) {
 				new Notice(t("task.completeBlocked"));
@@ -572,15 +573,16 @@ export class TaskDetailModal extends Modal {
 			(subSec) => {
 				for (const s of task.subtasks) {
 					const isDone = subDone(s);
-					const r = subSec.createDiv({ cls: `tdt-sub${isDone ? " is-done" : ""}${this.subtaskToggles.has(s.raw) ? " is-pending" : ""}` });
+					const showCancelled = s.cancelled && isDone;
+					const r = subSec.createDiv({ cls: `tdt-sub${isDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${this.subtaskToggles.has(s.raw) ? " is-pending" : ""}` });
 					const lockedSub = !isDone && s.isBlocked;
 					const childProgress = showsAsInProgress({ ...s, done: isDone, inProgress: s.inProgress && !this.subtaskToggles.has(s.raw) }, (c) => this.subtaskIsDone(c));
 					const c = r.createEl("button", {
-						cls: `tdt-check p${s.priority}${isDone ? " is-done" : ""}${lockedSub ? " is-blocked" : ""}${childProgress ? " is-in-progress" : ""}`,
+						cls: `tdt-check p${s.priority}${isDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${lockedSub ? " is-blocked" : ""}${childProgress ? " is-in-progress" : ""}`,
 						attr: { "aria-disabled": String(lockedSub), ...(lockedSub ? { "aria-label": `${t("task.blocked")}: ${blockerNames(s)}` } : {}) },
 						type: "button",
 					});
-					setIcon(c.createSpan({ cls: "tdt-check-mark" }), "check");
+					setIcon(c.createSpan({ cls: "tdt-check-mark" }), showCancelled ? "minus" : "check");
 					c.addEventListener("click", () => {
 						if (completing || reopening) return;
 						if (lockedSub) {

@@ -191,19 +191,19 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 		label.style.paddingLeft = `${8 + depth * 16}px`;
 		const locked = task.isBlocked && !task.done;
 		const check = label.createEl("button", {
-			cls: `tdt-check p${task.priority}${task.done ? " is-done" : ""}${locked ? " is-blocked" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`,
+			cls: `tdt-check p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}${locked ? " is-blocked" : ""}${showsAsInProgress(task) ? " is-in-progress" : ""}`,
 			type: "button",
 			attr: {
 				"aria-disabled": String(locked),
-				"aria-label": locked ? `${t("task.blocked")}: ${blockerNames(task)}` : task.done ? "Reopen" : "Complete",
+				"aria-label": locked ? `${t("task.blocked")}: ${blockerNames(task)}` : task.cancelled ? t("task.restore") : task.done ? "Reopen" : "Complete",
 			},
 		});
-		setIcon(check.createSpan({ cls: "tdt-check-mark" }), "check");
+		setIcon(check.createSpan({ cls: "tdt-check-mark" }), task.cancelled ? "minus" : "check");
 		ctx.owner.registerDomEvent(check, "click", (e) => {
 			e.stopPropagation();
 			void toggleTask(ctx, task);
 		});
-		const title = label.createDiv({ cls: `tdt-gantt-title${task.done ? " is-done" : ""}` });
+		const title = label.createDiv({ cls: `tdt-gantt-title${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}` });
 		renderInline(title, task.title || task.titleRaw, ctx.app, task.path, ctx.owner);
 		ctx.owner.registerDomEvent(title, "click", () => ctx.openDetail(task));
 
@@ -285,7 +285,7 @@ function renderBar(lane: HTMLElement, task: Task, span: NonNullable<ReturnType<t
 	const late = !!span.deadline && !task.done && span.deadline < ctx.todayS;
 
 	const bar = lane.createDiv({
-		cls: `tdt-gantt-bar p${task.priority}${task.done ? " is-done" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}${width < 80 ? " is-short" : ""}`,
+		cls: `tdt-gantt-bar p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}${width < 80 ? " is-short" : ""}`,
 		attr: { tabindex: "0", role: "button", "aria-label": task.title },
 	});
 	bar.style.left = `${left}px`;

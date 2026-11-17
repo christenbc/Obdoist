@@ -48,6 +48,8 @@ export interface Task {
 	scheduled?: string;
 	start?: string;
 	doneDate?: string;
+	/** ❌ date, when the task was cancelled */
+	cancelledDate?: string;
 	created?: string;
 	time?: string;
 	/** planned duration in minutes (⏱️ 1h30m) */
@@ -132,6 +134,7 @@ export interface ViewState {
 	/** only tasks marked `[/]` */
 	onlyInProgress: boolean;
 	showCompleted: boolean;
+	showCancelled: boolean;
 }
 
 export type NavTarget =
@@ -147,7 +150,7 @@ export type NavTarget =
 	| { type: "completed" }
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }
-	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "deadline" | "blocked" | "nodate" | "mine" }
+	| { type: "filter"; id: "p1" | "p2" | "p3" | "p4" | "overdue" | "deadline" | "blocked" | "nodate" | "mine" | "inprogress" | "cancelled" }
 	| { type: "custom"; id: string }
 	| { type: "search"; query: string };
 

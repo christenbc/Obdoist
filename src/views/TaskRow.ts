@@ -1,6 +1,6 @@
 import { App, Component, Menu, Notice, setIcon } from "obsidian";
 import { formatDateLabel, addDays, diffDays, nextWeekday } from "../dates";
-import { markCompletedWithAncestors, nestedSubtasks, unmarkRecentlyDone } from "../filters";
+import { markCompletedWithAncestors, markRecentlyDone, nestedSubtasks, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { renderInline } from "../inline";
@@ -136,6 +136,26 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 				.setIcon(task.inProgress ? "square" : "play")
 				.onClick(() => void ed.run(() => ed.setInProgress(task, !task.inProgress))),
 		);
+		menu.addItem((i) =>
+			i
+				.setTitle(t("task.cancelTask"))
+				.setIcon("ban")
+				.onClick(() => {
+					markRecentlyDone(task);
+					void ed.run(() => ed.setCancelled(task, true));
+				}),
+		);
+	}
+	if (task.cancelled) {
+		menu.addItem((i) =>
+			i
+				.setTitle(t("task.restore"))
+				.setIcon("rotate-ccw")
+				.onClick(() => {
+					unmarkRecentlyDone(task);
+					void ed.run(() => ed.setCancelled(task, false));
+				}),
+		);
 	}
 	if (!task.done && task.recurrence && ctx.plugin.settings.habitsFolder && parseRecurrence(task.recurrence) && !effectiveTarget(task.recurrence, task.target)) {
 		menu.addItem((i) => i.setTitle(t("task.skip")).setIcon("skip-forward").onClick(() => void ed.run(() => ed.skipHabit(task))));
@@ -253,6 +273,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	const row = parent.createDiv({ cls: `tdt-row p${task.priority}` });
 	if (opts.card) row.addClass("is-card");
 	if (task.done) row.addClass("is-done");
+	if (task.cancelled) row.addClass("is-cancelled");
 	if (task.isBlocked) row.addClass("is-blocked");
 	if (showsAsInProgress(task)) row.addClass("is-in-progress");
 	row.dataset.key = task.key;
@@ -264,13 +285,13 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	const check = row.createEl("button", {
 		cls: "tdt-check",
 		attr: {
-			"aria-label": locked ? `${t("task.blocked")}: ${blockerNames(task)}` : task.done ? "Reopen" : "Complete",
+			"aria-label": locked ? `${t("task.blocked")}: ${blockerNames(task)}` : task.cancelled ? t("task.restore") : task.done ? "Reopen" : "Complete",
 			"aria-disabled": locked ? "true" : "false",
 			type: "button",
 		},
 	});
 	check.createSpan({ cls: "tdt-check-mark" });
-	setIcon(check.firstElementChild as HTMLElement, "check");
+	setIcon(check.firstElementChild as HTMLElement, task.cancelled ? "minus" : "check");
 	ctx.owner.registerDomEvent(check, "click", (e) => {
 		e.stopPropagation();
 		// while selecting, the circle is a selection box

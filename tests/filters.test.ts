@@ -78,6 +78,21 @@ describe("deadline filter", () => {
 	});
 });
 
+describe("in progress and cancelled filters", () => {
+	it("selects started tasks and cancelled tasks, and leaves the other states out", () => {
+		const t = parseFileTasks(
+			"p.md",
+			["- [/] started", "- [ ] parent", "\t- [x] child ✅ 2026-11-10", "- [ ] idle", "- [-] dropped", "- [x] finished ✅ 2026-11-10"].join("\n"),
+		);
+		const by = (id: "inprogress" | "cancelled") => selectTasks({ type: "filter", id }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title);
+		expect(by("inprogress")).toEqual(["started"]);
+		expect(by("cancelled")).toEqual(["dropped"]);
+		const groups = groupTasks({ type: "filter", id: "cancelled" }, selectTasks({ type: "filter", id: "cancelled" }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW), TODAY, DEFAULT_VIEW);
+		expect(groups.map((g) => g.id)).toEqual(["all"]);
+		expect(groups[0].tasks.map((x) => x.title)).toEqual(["dropped"]);
+	});
+});
+
 describe("priority filters", () => {
 	it("select open tasks by priority", () => {
 		const t = parseFileTasks("p.md", ["- [ ] a 🔺", "- [ ] b ⏫", "- [ ] c 🔼", "- [ ] d", "- [x] e 🔺 ✅ 2026-11-10"].join("\n"));
@@ -118,6 +133,40 @@ describe("completed tasks", () => {
 		expect(groups.map((g) => g.id)).not.toContain("done");
 		clearRecentlyDone();
 		expect(sel({ type: "today" })).not.toContain("done today");
+	});
+});
+
+describe("cancelled tasks", () => {
+	const list = parseFileTasks(
+		"a.md",
+		["- [ ] open", "- [x] finished ✅ 2026-11-11", "- [-] gone today ❌ 2026-11-11", "- [-] gone earlier ❌ 2026-11-09"].join("\n"),
+	);
+	const pick = (nav: Parameters<typeof selectTasks>[0], view: Partial<typeof DEFAULT_VIEW> = {}) =>
+		selectTasks(nav, list, TODAY, DEFAULT_SETTINGS, { ...DEFAULT_VIEW, ...view }).map((t) => t.title);
+
+	beforeEach(() => clearRecentlyDone());
+
+	it("stay hidden until show cancelled, and are not part of show completed", () => {
+		expect(pick({ type: "inbox" })).toEqual(["open"]);
+		expect(pick({ type: "inbox" }, { showCompleted: true }).sort()).toEqual(["finished", "open"]);
+		expect(pick({ type: "inbox" }, { showCancelled: true }).sort()).toEqual(["gone earlier", "gone today", "open"]);
+		expect(pick({ type: "completed" })).toEqual(["finished"]);
+	});
+
+	it("Today shows only the ones cancelled today", () => {
+		expect(pick({ type: "today" }, { showCancelled: true })).toEqual(["gone today"]);
+		expect(pick({ type: "today" }, { showCompleted: true })).toEqual(["finished"]);
+	});
+
+	it("one cancelled this session stays in place; the rest sink to their own group", () => {
+		const earlier = list.find((x) => x.title === "gone earlier")!;
+		markRecentlyDone(earlier);
+		expect(pick({ type: "inbox" })).toContain("gone earlier");
+		const shown = selectTasks({ type: "inbox" }, list, TODAY, DEFAULT_SETTINGS, { ...DEFAULT_VIEW, showCancelled: true });
+		const groups = groupTasks({ type: "inbox" }, shown, TODAY, DEFAULT_VIEW);
+		expect(groups.map((g) => g.id)).toEqual(["all", "cancelled"]);
+		expect(groups.find((g) => g.id === "all")!.tasks.map((t) => t.title)).toContain("gone earlier");
+		expect(groups.find((g) => g.id === "cancelled")!.tasks.map((t) => t.title)).toEqual(["gone today"]);
 	});
 });
 

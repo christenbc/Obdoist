@@ -30,6 +30,7 @@ const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
 	{ text: "recurring", label: () => t("chip.recurring") },
 	{ text: "time", label: () => t("chip.time") },
 	{ text: "completed", label: () => t("chip.completed") },
+	{ text: "cancelled", label: () => t("chip.cancelled") },
 	{ text: "&", op: true },
 	{ text: "|", op: true },
 	{ text: "!", op: true },

@@ -307,6 +307,10 @@ button.tdt-check:hover .tdt-check-mark { opacity: 0.6; }
 .tdt-row.is-blocked > button.tdt-check:hover .tdt-check-mark, button.tdt-check.is-blocked:hover .tdt-check-mark { opacity: 0; }
 .tdt-row.is-done > button.tdt-check, button.tdt-check.is-done { background: var(--tdt-p4); border-color: var(--tdt-p4); color: var(--background-primary); }
 .tdt-row.is-done > button.tdt-check .tdt-check-mark, button.tdt-check.is-done .tdt-check-mark { opacity: 1; }
+/* cancelled (`[-]`): struck through like a done task, but the circle stays open with a minus */
+.tdt-row.is-cancelled .tdt-title { color: var(--text-faint); text-decoration: line-through; }
+.tdt-row.is-cancelled > button.tdt-check, button.tdt-check.is-cancelled { background: transparent; border-color: var(--text-faint); color: var(--text-faint); }
+.tdt-row.is-cancelled > button.tdt-check .tdt-check-mark, button.tdt-check.is-cancelled .tdt-check-mark { opacity: 1; }
 
 /* ------------------------------------------------- bulk edit: selection */
 .tdt-row.is-selected, .tdt-row.is-selected:hover { background: var(--tdt-accent-soft); }
@@ -382,6 +386,8 @@ button.tdt-add-inline:hover { color: var(--tdt-accent); background: transparent;
 .tdt-filters-row .p3 { color: var(--tdt-p3); }
 .tdt-filters-row .p4 { color: var(--text-faint); }
 .tdt-filters-row .is-overdue { color: var(--tdt-red); }
+.tdt-filters-row .is-progress { color: var(--tdt-accent); }
+.tdt-filters-row .is-cancelled { color: var(--text-muted); }
 .tdt-search { width: 100%; margin: 6px 0 12px; }
 
 /* ---------------------------------------------------------------- board */
@@ -440,7 +446,7 @@ button.tdt-btn { padding: 4px 10px; height: auto; }
 .tdt-cal-chip.p1 { border-color: var(--tdt-p1); background: color-mix(in srgb, var(--tdt-p1) 14%, transparent); }
 .tdt-cal-chip.p2 { border-color: var(--tdt-p2); background: color-mix(in srgb, var(--tdt-p2) 14%, transparent); }
 .tdt-cal-chip.p3 { border-color: var(--tdt-p3); background: color-mix(in srgb, var(--tdt-p3) 14%, transparent); }
-.tdt-cal-chip.is-done { text-decoration: line-through; opacity: 0.6; }
+.tdt-cal-chip.is-done, .tdt-cal-chip.is-cancelled { text-decoration: line-through; opacity: 0.6; }
 .tdt-cal-more { font-size: 11px; color: var(--text-faint); padding-left: 4px; }
 .tdt-cal-dots { display: none; gap: 3px; justify-content: center; margin-top: 4px; }
 .tdt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tdt-p4); }
@@ -526,6 +532,7 @@ textarea.tdt-detail-title {
 .tdt-sub-title, .tdt-dep-title { flex: 1; min-width: 0; }
 .tdt-dep.is-missing { color: var(--tdt-orange); cursor: default; }
 .tdt-inline-input { width: 100%; margin-top: 6px; }
+.tdt-settled-toggles { display: flex; flex-direction: column; align-items: flex-start; margin-top: 8px; }
 button.tdt-link-btn {
 	display: inline-flex; align-items: center; gap: 6px; background: transparent; box-shadow: none; border: 0;
 	color: var(--text-muted); padding: 6px 0; height: auto; max-width: 100%;
@@ -636,8 +643,8 @@ button.tdt-tg-more:hover { color: var(--text-normal); background: var(--backgrou
 .tdt-tg-adchip.p1, .tdt-tg-ev.p1 { background: color-mix(in srgb, var(--tdt-p1) 18%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p1) 45%, transparent); }
 .tdt-tg-adchip.p2, .tdt-tg-ev.p2 { background: color-mix(in srgb, var(--tdt-p2) 18%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p2) 45%, transparent); }
 .tdt-tg-adchip.p3, .tdt-tg-ev.p3 { background: color-mix(in srgb, var(--tdt-p3) 18%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p3) 45%, transparent); }
-.tdt-tg-adchip.is-done, .tdt-tg-ev.is-done { opacity: 0.55; }
-.tdt-tg-adchip.is-done .tdt-tg-title, .tdt-tg-ev.is-done .tdt-tg-title { text-decoration: line-through; }
+.tdt-tg-adchip.is-done, .tdt-tg-ev.is-done, .tdt-tg-adchip.is-cancelled, .tdt-tg-ev.is-cancelled { opacity: 0.55; }
+.tdt-tg-adchip.is-done .tdt-tg-title, .tdt-tg-ev.is-done .tdt-tg-title, .tdt-tg-adchip.is-cancelled .tdt-tg-title, .tdt-tg-ev.is-cancelled .tdt-tg-title { text-decoration: line-through; }
 .tdt-tg-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 button.tdt-tg-check {
 	box-sizing: border-box !important; min-width: 0 !important; min-height: 0 !important;
@@ -648,6 +655,8 @@ button.tdt-tg-check {
 button.tdt-tg-check::before { content: ""; position: absolute; inset: -6px; }
 button.tdt-tg-check.p1 { border-color: var(--tdt-p1); } button.tdt-tg-check.p2 { border-color: var(--tdt-p2); } button.tdt-tg-check.p3 { border-color: var(--tdt-p3); }
 button.tdt-tg-check.is-done { background: var(--tdt-p4); border-color: var(--tdt-p4); }
+button.tdt-tg-check.is-cancelled { display: inline-flex; align-items: center; justify-content: center; background: transparent; border-color: var(--text-faint); color: var(--text-faint); }
+button.tdt-tg-check.is-cancelled::after { content: ""; width: 6px; height: 1.5px; background: currentColor; border-radius: 1px; }
 button.tdt-tg-check.is-blocked { border-style: dashed; opacity: 0.5; cursor: not-allowed; }
 button.tdt-tg-check.is-in-progress:not(.is-done):not(.is-blocked) { background-image: linear-gradient(to right, currentColor 50%, transparent 50%); color: var(--tdt-p4); }
 button.tdt-tg-check.is-in-progress.p1 { color: var(--tdt-p1); }
@@ -783,7 +792,7 @@ button.tdt-filter-chip-x:hover { color: var(--text-normal); }
 .tdt-gantt-group-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tdt-gantt-label button.tdt-check { --tdt-check-size: 16px; margin: 0; flex: none; }
 .tdt-gantt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-small); cursor: pointer; }
-.tdt-gantt-title.is-done { color: var(--text-faint); text-decoration: line-through; }
+.tdt-gantt-title.is-done, .tdt-gantt-title.is-cancelled { color: var(--text-faint); text-decoration: line-through; }
 .tdt-gantt-lane { position: relative; flex: none; height: 100%; }
 .tdt-gantt-lane.is-undated { cursor: copy; }
 .tdt-gantt-lane.is-undated:hover { background: var(--background-modifier-hover); }
@@ -796,7 +805,7 @@ button.tdt-filter-chip-x:hover { color: var(--text-normal); }
 .tdt-gantt-bar.p1 { background: color-mix(in srgb, var(--tdt-p1) 22%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p1) 60%, transparent); }
 .tdt-gantt-bar.p2 { background: color-mix(in srgb, var(--tdt-p2) 22%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p2) 60%, transparent); }
 .tdt-gantt-bar.p3 { background: color-mix(in srgb, var(--tdt-p3) 22%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-p3) 60%, transparent); }
-.tdt-gantt-bar.is-done { opacity: 0.55; }
+.tdt-gantt-bar.is-done, .tdt-gantt-bar.is-cancelled { opacity: 0.55; }
 .tdt-gantt-bar.is-blocked { border-style: dashed; }
 .tdt-gantt-bar.is-dragging { opacity: 0.85; cursor: grabbing; z-index: 6; box-shadow: var(--shadow-s); }
 .tdt-gantt-bar:focus-visible { outline: 2px solid var(--tdt-accent); outline-offset: 1px; }

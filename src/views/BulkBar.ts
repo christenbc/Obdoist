@@ -1,7 +1,7 @@
 import { Component, Menu, Notice, setIcon } from "obsidian";
 import { addDays, nextWeekday, today } from "../dates";
-import { completionPlan, labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../bulk";
-import { markCompletedWithAncestors, unmarkRecentlyDone } from "../filters";
+import { cancelTargets, completionPlan, labelState, labelsAfter, progressTargets, toggleTargets, withoutDescendants } from "../bulk";
+import { markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from "../filters";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { Priority, Task } from "../model";
@@ -54,6 +54,14 @@ async function toggleProgress(h: BulkHost): Promise<void> {
 	const { mode, run } = progressTargets(selected(h));
 	const ed = h.plugin.editor;
 	report(await ed.bulk(run, (x) => ed.setInProgress(x, mode === "start")));
+}
+
+async function toggleCancelled(h: BulkHost): Promise<void> {
+	const { mode, run } = cancelTargets(selected(h));
+	const ed = h.plugin.editor;
+	// keep a just-cancelled task visible (struck through) until the user navigates away
+	for (const x of run) (mode === "restore" ? unmarkRecentlyDone : markRecentlyDone)(x);
+	report(await ed.bulk(run, (x) => ed.setCancelled(x, mode === "cancel")));
 }
 
 async function remove(h: BulkHost): Promise<void> {
@@ -200,6 +208,8 @@ export function openBulkMenu(h: BulkHost, at: MouseEvent | { x: number; y: numbe
 	menu.addItem((i) => i.setTitle(mode === "reopen" ? t("bulk.reopen") : t("bulk.complete")).setIcon(mode === "reopen" ? "circle" : "check-circle-2").onClick(() => void toggleDone(h)));
 	const progress = progressTargets(tasks).mode;
 	menu.addItem((i) => i.setTitle(progress === "stop" ? t("bulk.stop") : t("bulk.start")).setIcon(progress === "stop" ? "square" : "play").onClick(() => void toggleProgress(h)));
+	const cancel = cancelTargets(tasks).mode;
+	menu.addItem((i) => i.setTitle(cancel === "restore" ? t("task.restore") : t("task.cancelTask")).setIcon(cancel === "restore" ? "rotate-ccw" : "ban").onClick(() => void toggleCancelled(h)));
 	submenu(menu, t("task.date"), "calendar", dateItems(h));
 	submenu(menu, t("task.priority"), "flag", priorityItems(h));
 	submenu(menu, t("layout.assignee"), "user", assigneeItems(h));
@@ -274,6 +284,8 @@ export function renderBulkBar(host: HTMLElement, h: BulkHost): void {
 	on(btn(mode === "reopen" ? "circle" : "check-circle-2", mode === "reopen" ? t("bulk.reopen") : t("bulk.complete")), () => void toggleDone(h));
 	const progress = progressTargets(tasks).mode;
 	on(btn(progress === "stop" ? "square" : "play", progress === "stop" ? t("bulk.stop") : t("bulk.start")), () => void toggleProgress(h));
+	const cancel = cancelTargets(tasks).mode;
+	on(btn(cancel === "restore" ? "rotate-ccw" : "ban", cancel === "restore" ? t("task.restore") : t("task.cancelTask")), () => void toggleCancelled(h));
 	dropdown("calendar", t("task.date"), dateItems(h));
 	dropdown("flag", t("task.priority"), priorityItems(h));
 	const labels = btn("tag", t("task.labels"), "tdt-bulk-labels");

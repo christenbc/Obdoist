@@ -770,8 +770,18 @@ export class TasksView extends ItemView {
 				return n.name;
 			case "label":
 				return `#${n.name}`;
-			case "filter":
-				return t(/^p[1-4]$/.test(n.id) ? `filters.${n.id}` : n.id === "overdue" ? "filters.overdue" : n.id === "deadline" ? "filters.deadline" : n.id === "mine" ? "filters.mine" : n.id === "blocked" ? "filters.blocked" : "filters.noDate");
+			case "filter": {
+				const titles: Record<string, string> = {
+					overdue: "filters.overdue",
+					deadline: "filters.deadline",
+					mine: "filters.mine",
+					blocked: "filters.blocked",
+					inprogress: "filters.inProgress",
+					nodate: "filters.noDate",
+					cancelled: "filters.cancelled",
+				};
+				return t(titles[n.id] ?? `filters.${n.id}`);
+			}
 			case "search":
 				return t("nav.search");
 		}
@@ -1116,10 +1126,11 @@ export class TasksView extends ItemView {
 		if (nav.type === "project" && this.plugin.index.archived.has(nav.name)) this.renderArchivedBanner(el, nav.name);
 		if (nav.type !== "completed") this.renderFilterNotice(el, view);
 
+		const counted = (x: Task) => (nav.type === "filter" && nav.id === "cancelled" ? x.cancelled : !x.done);
 		const open =
 			nav.type === "completed"
 				? tasks.length
-				: tasks.filter((x) => !x.done && (q.trim() ? !x.parent || !ctx.visible.has(x.parent) : !x.parent)).length;
+				: tasks.filter((x) => counted(x) && (q.trim() ? !x.parent || !ctx.visible.has(x.parent) : !x.parent)).length;
 		if (open || tasks.length) {
 			const sub = el.createDiv({ cls: "tdt-subtitle" });
 			sub.setText(open === 1 ? t("count.task") : t("count.tasks", open));
@@ -1160,24 +1171,35 @@ export class TasksView extends ItemView {
 		const listGroups = narrow(useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, view, { members: this.plugin.index.members }));
 		// grouping by assignee offers a group per member for the board; the list only shows the used ones
 		renderList(el, view.groupBy === "assignee" ? listGroups.filter((g) => g.tasks.length) : listGroups, ctx);
-		this.renderCompletedToggle(el, nav, view, todayS);
+		this.renderSettledToggles(el, nav, view, todayS);
 	}
 
-	/** "Show completed (N)" / "Hide completed" link under the list. */
-	private renderCompletedToggle(el: HTMLElement, nav: NavTarget, view: ViewState, todayS: string): void {
+	/** "Show completed (N)" and "Show cancelled (N)" under the list. */
+	private renderSettledToggles(el: HTMLElement, nav: NavTarget, view: ViewState, todayS: string): void {
 		if (nav.type === "completed" || nav.type === "filter" || nav.type === "search") return;
+		const box = el.createDiv({ cls: "tdt-settled-toggles" });
+		this.renderSettledToggle(box, view, todayS, "completed", nav);
+		this.renderSettledToggle(box, view, todayS, "cancelled", nav);
+		if (!box.childElementCount) box.remove();
+	}
+
+	private renderSettledToggle(el: HTMLElement, view: ViewState, todayS: string, kind: "completed" | "cancelled", nav: NavTarget): void {
+		const on = kind === "completed" ? view.showCompleted : view.showCancelled;
 		let label: string;
-		if (view.showCompleted) label = t("completed.hide");
+		if (on) label = t(kind === "completed" ? "completed.hide" : "cancelled.hide");
 		else {
-			const withDone = selectTasks(nav, this.poolFor(nav), todayS, this.plugin.settings, { ...view, showCompleted: true });
-			const n = withDone.filter((x) => x.done).length;
+			const shown = selectTasks(nav, this.poolFor(nav), todayS, this.plugin.settings, {
+				...view,
+				...(kind === "completed" ? { showCompleted: true } : { showCancelled: true }),
+			});
+			const n = shown.filter((x) => (kind === "completed" ? x.done && !x.cancelled : x.cancelled)).length;
 			if (!n) return;
-			label = t("completed.show", n);
+			label = t(kind === "completed" ? "completed.show" : "cancelled.show", n);
 		}
-		const b = el.createEl("button", { cls: "tdt-link-btn tdt-show-completed", type: "button" });
-		setIcon(b.createSpan({ cls: "tdt-ico" }), "check-circle-2");
+		const b = el.createEl("button", { cls: `tdt-link-btn tdt-show-${kind}`, type: "button" });
+		setIcon(b.createSpan({ cls: "tdt-ico" }), kind === "completed" ? "check-circle-2" : "ban");
 		b.createSpan({ text: label });
-		this.registerDomEvent(b, "click", () => this.setViewState({ ...view, showCompleted: !view.showCompleted }));
+		this.registerDomEvent(b, "click", () => this.setViewState({ ...view, [kind === "completed" ? "showCompleted" : "showCancelled"]: !on }));
 	}
 
 	private renderEmpty(el: HTMLElement, nav: NavTarget): void {
@@ -1308,7 +1330,9 @@ export class TasksView extends ItemView {
 		row(f, "target", t("filters.deadline"), countOpen(idx.activeTasks, (x) => !!taskDeadline(x)), { type: "filter", id: "deadline" });
 		if (this.plugin.settings.me) row(f, "user", t("filters.mine"), countOpen(idx.activeTasks, (x) => !!x.assignee && memberKey(x.assignee) === this.plugin.settings.me), { type: "filter", id: "mine" });
 		row(f, "lock", t("filters.blocked"), countOpen(idx.activeTasks, (x) => x.isBlocked), { type: "filter", id: "blocked" });
+		row(f, "play", t("filters.inProgress"), countOpen(idx.activeTasks, (x) => x.inProgress), { type: "filter", id: "inprogress" }, "is-progress");
 		row(f, "calendar-x", t("filters.noDate"), countOpen(idx.activeTasks, (x) => !taskDate(x)), { type: "filter", id: "nodate" });
+		row(f, "ban", t("filters.cancelled"), idx.activeTasks.filter((x) => x.cancelled).length, { type: "filter", id: "cancelled" }, "is-cancelled");
 		const labels = [...idx.labelCounts().entries()].sort((a, b) => a[0].localeCompare(b[0]));
 		const l = section(t("nav.labels"));
 		for (const [name, count] of labels) row(l, "tag", name, count, { type: "label", name });
@@ -1328,7 +1352,7 @@ export class TasksView extends ItemView {
 		const run = () => {
 			results.empty();
 			const view = this.viewState();
-			const tasks = selectTasks({ type: "search", query: input.value }, this.plugin.index.all, today(), this.plugin.settings, { ...view, showCompleted: true });
+			const tasks = selectTasks({ type: "search", query: input.value }, this.plugin.index.all, today(), this.plugin.settings, { ...view, showCompleted: true, showCancelled: true });
 			if (!input.value.trim()) return;
 			if (!tasks.length) {
 				results.createDiv({ cls: "tdt-muted", text: t("empty.generic.desc") });

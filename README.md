@@ -49,6 +49,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 
 A task that has been started is written `- [/] …` (the "In progress" status of Tasks). Mark it from a task's **⋯** menu (**Start** / **Stop**, also in the bulk bar) and its circle shows half filled; completing it works as usual. A parent is shown the same way as soon as any sub-task under it is completed (and so is every task above that one); the line stays `- [ ]` until you start or complete it. To see only started tasks, turn on **In progress only** in a view's **Layout** menu, or use `in progress` in a custom filter (for example `in progress & p1`).
 
+**Cancel task** (the same menu, and the bulk bar) writes `- [-] … ❌` with today's date. The task leaves the open list, and **Show cancelled (n)** under it brings those tasks back, the same way **Show completed** does for finished ones. In **Today** that link shows the ones cancelled today. **Restore**, or the circle, brings one back to `- [ ]`. Cancelling does not move a recurring task to its next date (use **Skip this time** for that), and its sub-tasks stay as they are.
+
 Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
 
 `⏰`, `⏱️` and `👤` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
@@ -148,13 +150,13 @@ Create your own filters from **Filters & Labels → My filters → +**, with a T
 | Priority          | `p1` … `p4`                                                                                                                    |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox`                                                     |
 | People            | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me`                        |
-| State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`                                             |
+| State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`, `cancelled`                                |
 | Text              | `"a phrase"`, `search: word`                                                                                                   |
 | Operators         | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses                                                                             |
 
 Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `deadline & overdue deadline` · `7 days & p1 | p2` (AND binds tighter than OR).
 
-Filters only return open tasks unless the query contains `completed`. They are stored in the plugin's `data.json`. Filters saved with the earlier Spanish keywords are upgraded automatically.
+Filters only return open tasks unless the query contains `completed` or `cancelled`. They are stored in the plugin's `data.json`. Filters saved with the earlier Spanish keywords are upgraded automatically.
 
 ## Disclaimer
 
