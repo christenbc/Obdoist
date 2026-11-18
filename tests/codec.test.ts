@@ -214,6 +214,22 @@ describe("natural language", () => {
 		expect(parseNatural("regar cada lunes", now)).toMatchObject({ text: "regar", recurrence: "every monday", due: "2026-11-16" });
 		expect(parseNatural("sin fecha", now).due).toBeUndefined();
 	});
+	it("parses de/fr/pt-BR dates", () => {
+		expect(parseNatural("Anna morgen anrufen", now)).toMatchObject({ text: "Anna anrufen", due: "2026-11-12" });
+		expect(parseNatural("zahlen in 3 Tagen", now)).toMatchObject({ text: "zahlen", due: "2026-11-14" });
+		expect(parseNatural("Flug 15. Dez", now)).toMatchObject({ text: "Flug", due: "2026-12-15" });
+		expect(parseNatural("jeden Montag gießen", now)).toMatchObject({ text: "gießen", recurrence: "every monday", due: "2026-11-16" });
+		expect(parseNatural("übermorgen", now)).toMatchObject({ text: "", due: "2026-11-13" });
+		expect(parseNatural("appeler Ana demain 17h30", now)).toMatchObject({ text: "appeler Ana", due: "2026-11-12", time: "17:30" });
+		expect(parseNatural("vol 15 déc", now)).toMatchObject({ text: "vol", due: "2026-12-15" });
+		expect(parseNatural("tous les lundis", now)).toMatchObject({ text: "", recurrence: "every monday", due: "2026-11-16" });
+		expect(parseNatural("après-demain", now)).toMatchObject({ text: "", due: "2026-11-13" });
+		expect(parseNatural("ligar amanhã", now)).toMatchObject({ text: "ligar", due: "2026-11-12" });
+		expect(parseNatural("pagar em 3 dias", now)).toMatchObject({ text: "pagar", due: "2026-11-14" });
+		expect(parseNatural("voo 15 dez", now)).toMatchObject({ text: "voo", due: "2026-12-15" });
+		expect(parseNatural("toda segunda", now)).toMatchObject({ text: "", recurrence: "every monday", due: "2026-11-16" });
+		expect(parseNatural("depois de amanhã", now)).toMatchObject({ text: "", due: "2026-11-13" });
+	});
 });
 
 describe("project status", () => {

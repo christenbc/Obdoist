@@ -1,7 +1,7 @@
 import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
 import type { CustomFilter, ReminderOffset, ViewState } from "./model";
-import { t } from "./i18n";
+import { t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { memberKey } from "./members";
@@ -19,7 +19,7 @@ export interface Settings {
 	notesFolder: string;
 	/** key of the member that means "me" (default author of comments) */
 	me: string;
-	language: "auto" | "es" | "en";
+	language: LanguagePref;
 	weekStart: number;
 	/** shade off-hours on the week, 3-day, and day calendars */
 	shadeRest: boolean;
@@ -412,6 +412,9 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.addOption("auto", "Auto")
 					.addOption("es", "Español")
 					.addOption("en", "English")
+					.addOption("de", "Deutsch")
+					.addOption("fr", "Français")
+					.addOption("pt-BR", "Português (Brasil)")
 					.setValue(s.language)
 					.onChange(async (v) => { s.language = v as Settings["language"]; await save(); this.plugin.refreshViews(); }),
 			);

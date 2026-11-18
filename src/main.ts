@@ -1,6 +1,6 @@
 import { Notice, Platform, Plugin, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
-import { setLanguage, t } from "./i18n";
+import { languageSetting, setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
 import { cleanLabelColors } from "./codec";
 import { isBuiltinFilterId, navKey, type NavTarget } from "./model";
@@ -67,7 +67,10 @@ export default class ObdoistPlugin extends Plugin {
 			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
 			new Date(),
 		);
-		if (upgraded || droppedInboxScope) void this.saveSettings();
+		const language = languageSetting(this.settings.language);
+		const languageFixed = language !== this.settings.language;
+		this.settings.language = language;
+		if (upgraded || droppedInboxScope || languageFixed) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 

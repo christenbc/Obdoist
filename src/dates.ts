@@ -62,22 +62,61 @@ export const WEEKDAYS_ES = ["domingo", "lunes", "martes", "miércoles", "jueves"
 const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const MONTHS_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+/** Surface forms, longest match first when built into a pattern. Sunday is index 0. */
+const WEEKDAY_ALIASES: string[][] = [
+	["sunday", "sun", "domingos", "domingo", "dom", "sonntage", "sonntag", "dimanches", "dimanche"],
+	["monday", "mon", "lunes", "lun", "montage", "montag", "lundis", "lundi", "segundas-feiras", "segunda-feira", "segundas", "segunda"],
+	["tuesday", "tue", "martes", "mar", "dienstage", "dienstag", "mardis", "mardi", "terças-feiras", "terça-feira", "tercas-feiras", "terca-feira", "terças", "terça", "tercas", "terca"],
+	["wednesday", "wed", "miércoles", "miercoles", "mie", "mittwoche", "mittwoch", "mercredis", "mercredi", "quartas-feiras", "quarta-feira", "quartas", "quarta"],
+	["thursday", "thu", "jueves", "jue", "donnerstage", "donnerstag", "jeudis", "jeudi", "quintas-feiras", "quinta-feira", "quintas", "quinta"],
+	["friday", "fri", "viernes", "vie", "freitage", "freitag", "vendredis", "vendredi", "sextas-feiras", "sexta-feira", "sextas", "sexta"],
+	["saturday", "sat", "sábados", "sabados", "sábado", "sabado", "sáb", "sab", "samstage", "samstag", "samedis", "samedi"],
+];
+const WEEKDAY_FOLDED = WEEKDAY_ALIASES.map((list) => [...new Set(list.map(fold))]);
+
+const MONTH_ALIASES: string[][] = [
+	["january", "jan", "enero", "ene", "januar", "janvier", "janeiro"],
+	["february", "feb", "febrero", "februar", "février", "fevrier", "fevereiro", "fev"],
+	["march", "mar", "marzo", "märz", "marz", "maerz", "mär", "mars", "março", "marco"],
+	["april", "apr", "abril", "avril", "abr"],
+	["may", "mayo", "mai", "maio"],
+	["june", "jun", "junio", "juni", "juin", "junho"],
+	["july", "jul", "julio", "juli", "juillet", "juil", "julho"],
+	["august", "aug", "agosto", "août", "aout", "ago"],
+	["september", "sep", "sept", "septiembre", "setiembre", "septembre", "setembro"],
+	["october", "oct", "octubre", "oktober", "okt", "octobre", "outubro", "out"],
+	["november", "nov", "noviembre", "novembre", "novembro"],
+	["december", "dec", "déc", "dic", "diciembre", "dezember", "dez", "décembre", "decembre", "dezembro"],
+];
+
+function escapeReg(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function alt(words: string[]): string {
+	return [...new Set(words.map((w) => w.toLowerCase()))].sort((a, b) => b.length - a.length).map(escapeReg).join("|");
+}
+
 function weekdayIndexFromName(name: string): number {
-	const n = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-	for (let i = 0; i < 7; i++) {
-		const en = WEEKDAYS_EN[i];
-		const es = WEEKDAYS_ES[i].normalize("NFD").replace(/[̀-ͯ]/g, "");
-		if (n === en || n === en.slice(0, 3) || n === es || n === es.slice(0, 3)) return i;
-	}
-	return -1;
+	const hit = (s: string) => {
+		for (let i = 0; i < 7; i++) if (WEEKDAY_FOLDED[i].includes(s)) return i;
+		return -1;
+	};
+	const n = fold(name).replace(/-feiras?$/, "");
+	const direct = hit(n);
+	if (direct >= 0) return direct;
+	return n.endsWith("s") ? hit(n.slice(0, -1)) : -1;
 }
 
 function monthIndexFromName(name: string): number {
-	const n = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+	const n = fold(name);
+	for (let i = 0; i < 12; i++) if (MONTH_ALIASES[i].some((a) => fold(a) === n)) return i;
 	for (let i = 0; i < 12; i++) {
 		const en = MONTHS_EN[i];
-		const es = MONTHS_ES[i];
-		if (n === en || n === en.slice(0, 3) || n === es || n === es.slice(0, 3) || (i === 8 && n === "sept")) return i;
+		const es = fold(MONTHS_ES[i]);
+		if ((n.length === 3 && (n === en.slice(0, 3) || n === es.slice(0, 3))) || (i === 8 && n === "sept")) return i;
 	}
 	return -1;
 }
@@ -99,19 +138,28 @@ export interface NaturalResult {
 
 const L = "(?<![\\p{L}\\d])";
 const R = "(?![\\p{L}\\d])";
-const WD_NAMES =
-	"lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday|lun|mar|mie|mi[eé]|jue|vie|s[aá]b|dom|mon|tue|wed|thu|fri|sat|sun";
-const MONTH_NAMES =
-	"enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|january|february|march|april|june|july|august|september|october|november|december|ene|feb|mar|abr|may|jun|jul|ago|sept|sep|oct|nov|dic|dec|jan|apr|aug";
+const WD_NAMES = alt(WEEKDAY_ALIASES.flat());
+const MONTH_NAMES = alt(MONTH_ALIASES.flat());
+const EVERY = "a cada|todos os|todas as|tous les|toutes les|every|cada|todo|toda|jeden|jede|jedes|alle|chaque";
+const EVERY_UNIT = [
+	"jours ouvrables", "jour ouvrable", "dias úteis", "dias uteis", "dia útil", "dia util",
+	"werktage", "werktag", "weekdays", "weekday",
+	"days", "day", "días", "dias", "día", "dia", "tagen", "tage", "tag", "jours", "jour",
+	"weeks", "week", "semanas", "semana", "semaines", "semaine", "wochen", "woche",
+	"months", "month", "meses", "mês", "mes", "mois", "monaten", "monate", "monat",
+	"years", "year", "años", "anos", "año", "ano", "années", "annees", "année", "annee", "jahren", "jahre", "jahr", "ans", "an",
+].join("|");
+const REL_UNIT = "tagen|tage|tag|jours?|days?|d[ií]as?|dias?|semaines?|semanas?|wochen?|woche|weeks?|monaten|monate|monat|months?|meses|m[eê]s|mois";
 
 function strip(text: string, m: RegExpExecArray): string {
 	return (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
 }
 
 /**
- * Tiny es/en natural-language parser for quick add. Removes whatever it
- * recognises from the text and returns it separately. `removed` lists each
- * phrase that left the text, so the caller can put it back.
+ * Natural-language dates for quick add (es, en, de, fr, pt-BR). Removes whatever
+ * it recognises from the text and returns it separately. `removed` lists each
+ * phrase that left the text, so the caller can put it back. A repeat is stored
+ * as an English rule (`every monday`).
  */
 export function parseNatural(input: string, now = new Date()): NaturalResult {
 	let text = input;
@@ -127,25 +175,22 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		text = strip(text, match);
 	};
 
-	// recurrence: "every day", "cada lunes", "every 2 weeks"
-	m = new RegExp(
-		`${L}(?:every|cada)\\s+(?:(\\d+)\\s+)?(day|days|d[ií]as?|week|weeks|semanas?|month|months|mes(?:es)?|year|years|a[nñ]os?|weekday|(?:${WD_NAMES}))${R}`,
-		"iu",
-	).exec(text);
+	// recurrence: "every day", "cada lunes", "jeden Montag", "tous les lundis", "a cada 2 semanas"
+	m = new RegExp(`${L}(?:${EVERY})\\s+(?:(\\d+)\\s+)?(${EVERY_UNIT}|${WD_NAMES})${R}`, "iu").exec(text);
 	if (m) {
 		const n = m[1] ? Number(m[1]) : 1;
-		const unit = m[2].toLowerCase();
-		const wdi = weekdayIndexFromName(unit);
-		const prefix = n > 1 ? `every ${n} ` : "every ";
-		if (/^d(ay|[ií]a)/.test(unit)) recurrence = n > 1 ? `every ${n} days` : "every day";
-		else if (/^(week$|weeks|semana)/.test(unit)) recurrence = n > 1 ? `every ${n} weeks` : "every week";
-		else if (/^(month|mes)/.test(unit)) recurrence = n > 1 ? `every ${n} months` : "every month";
-		else if (/^(year|a[nñ]o)/.test(unit)) recurrence = n > 1 ? `every ${n} years` : "every year";
-		else if (unit === "weekday") recurrence = "every weekday";
+		const unit = fold(m[2]);
+		const every = (one: string, many: string) => (n > 1 ? `every ${n} ${many}` : `every ${one}`);
+		const wdi = weekdayIndexFromName(m[2]);
+		if (/^(?:days?|dias?|tag(?:en|e)?|jours?)$/.test(unit)) recurrence = every("day", "days");
+		else if (/^(?:weeks?|semanas?|semaines?|wochen?)$/.test(unit)) recurrence = every("week", "weeks");
+		else if (/^(?:months?|meses|mes|mois|monat(?:en|e)?)$/.test(unit)) recurrence = every("month", "months");
+		else if (/^(?:years?|anos?|ans?|annees?|jahre?n?)$/.test(unit)) recurrence = every("year", "years");
+		else if (/^(?:weekdays?|werktage?|jours? ouvrables?|dia util|dias uteis)$/.test(unit)) recurrence = "every weekday";
 		else if (wdi >= 0) {
 			recurrence = `every ${WEEKDAYS_EN[wdi]}`;
 			due = nextWeekday(base, wdi);
-		} else recurrence = prefix.trim();
+		} else recurrence = n > 1 ? `every ${n}` : "every";
 		take(m);
 	}
 
@@ -157,37 +202,54 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 	}
 
 	if (!due) {
-		m = new RegExp(`${L}(pasado\\s+ma[nñ]ana|day\\s+after\\s+tomorrow)${R}`, "iu").exec(text);
+		m = new RegExp(
+			`${L}(pasado\\s+ma[nñ]ana|day\\s+after\\s+tomorrow|übermorgen|ubermorgen|après-demain|apres-demain|depois\\s+de\\s+amanhã|depois\\s+de\\s+amanha)${R}`,
+			"iu",
+		).exec(text);
 		if (m) {
 			due = addDays(base, 2);
 			take(m);
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(hoy|today|ma[nñ]ana|tomorrow)${R}`, "iu").exec(text);
+		m = new RegExp(
+			`${L}(aujourd['’]hui|aujourdhui|ma[nñ]ana|tomorrow|morgen|demain|amanhã|amanha|heute|hoje|hoy|today)${R}`,
+			"iu",
+		).exec(text);
 		if (m) {
-			due = /^(hoy|today)$/i.test(m[1]) ? base : addDays(base, 1);
+			const word = fold(m[1]).replace(/['’]/g, "");
+			due = /^(hoy|today|heute|aujourdhui|hoje)$/.test(word) ? base : addDays(base, 1);
 			take(m);
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(?:en|in)\\s+(\\d+)\\s+(d[ií]as?|days?|semanas?|weeks?|mes(?:es)?|months?)${R}`, "iu").exec(text);
+		m = new RegExp(`${L}(?:en|in|em|dans)\\s+(\\d+)\\s+(${REL_UNIT})${R}`, "iu").exec(text);
 		if (m) {
 			const n = Number(m[1]);
-			const u = m[2].toLowerCase();
-			due = /^d/.test(u) ? addDays(base, n) : /^(s|w)/.test(u) ? addDays(base, n * 7) : addMonths(base, n);
+			const u = fold(m[2]);
+			due = /^(?:days?|dias?|tag(?:en|e)?|jours?)$/.test(u)
+				? addDays(base, n)
+				: /^(?:weeks?|semanas?|semaines?|wochen?|woche)$/.test(u)
+					? addDays(base, n * 7)
+					: addMonths(base, n);
 			take(m);
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(pr[oó]xima\\s+semana|next\\s+week)${R}`, "iu").exec(text);
+		m = new RegExp(
+			`${L}(pr[oó]xima\\s+semana|next\\s+week|n[aä]chste\\s+woche|naechste\\s+woche|(?:la\\s+)?semaine\\s+prochaine|semana\\s+que\\s+vem)${R}`,
+			"iu",
+		).exec(text);
 		if (m) {
 			due = nextWeekday(base, 1);
 			take(m);
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(?:(?:pr[oó]xim[oa]|next|este|esta|el|this)\\s+)?(${WD_NAMES})${R}`, "iu").exec(text);
+		m = new RegExp(
+			`${L}(?:(?:pr[oó]xim[oa]|next|este|esta|el|this|n[aä]chsten|n[aä]chste|naechsten|naechste|diesen|diese|prochain|prochaine|ce|cette)\\s+)?(${WD_NAMES})(?:\\s+(?:prochain|prochaine|que\\s+vem))?${R}`,
+			"iu",
+		).exec(text);
 		if (m) {
 			const wdi = weekdayIndexFromName(m[1]);
 			if (wdi >= 0) {
@@ -197,7 +259,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(\\d{1,2})\\s+(?:de\\s+)?(${MONTH_NAMES})(?:\\s+(?:de\\s+)?(\\d{4}))?${R}`, "iu").exec(text);
+		m = new RegExp(`${L}(\\d{1,2})\\.?\\s+(?:de\\s+|d['’]\\s*)?(${MONTH_NAMES})(?:\\s+(?:de\\s+)?(\\d{4}))?${R}`, "iu").exec(text);
 		let day: number | undefined;
 		let month = -1;
 		let year: number | undefined;
@@ -239,19 +301,33 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		}
 	}
 
-	// time
-	m = new RegExp(`${L}(?:(?:a\\s+las|a\\s+la|at|@)\\s*)?(\\d{1,2}):(\\d{2})\\s*(am|pm)?${R}`, "iu").exec(text);
-	if (!m) m = new RegExp(`${L}(?:(?:a\\s+las|a\\s+la|at|@)\\s*)?(\\d{1,2})()\\s*(am|pm)${R}`, "iu").exec(text);
-	if (m) {
-		let h = Number(m[1]);
-		const min = m[2] ? Number(m[2]) : 0;
-		const ap = m[3]?.toLowerCase();
+	// time. Colon times already work in every language; um/às/à are swallowed so they leave the title.
+	const clock = (match: RegExpExecArray, hour: number, minute: number, ap?: string) => {
+		let h = hour;
 		if (ap === "pm" && h < 12) h += 12;
 		if (ap === "am" && h === 12) h = 0;
-		if (h <= 23 && min <= 59) {
-			time = `${pad(h)}:${pad(min)}`;
-			take(m);
-		}
+		if (h > 23 || minute > 59) return;
+		time = `${pad(h)}:${pad(minute)}`;
+		take(match);
+	};
+	const clockPrefix = "a\\s+las|a\\s+la|às|as|à|um|at|@";
+	m = new RegExp(`${L}(?:(?:${clockPrefix})\\s*)?(\\d{1,2}):(\\d{2})\\s*(am|pm)?${R}`, "iu").exec(text);
+	if (m) clock(m, Number(m[1]), Number(m[2]), m[3]?.toLowerCase());
+	if (!time) {
+		m = new RegExp(`${L}(?:(?:${clockPrefix})\\s*)?(\\d{1,2})\\s*(am|pm)${R}`, "iu").exec(text);
+		if (m) clock(m, Number(m[1]), 0, m[2].toLowerCase());
+	}
+	if (!time) {
+		m = new RegExp(`${L}(?:um\\s+)?(\\d{1,2})\\s*uhr${R}`, "iu").exec(text);
+		if (m) clock(m, Number(m[1]), 0);
+	}
+	if (!time) {
+		m = new RegExp(`${L}(?:à|a)\\s*(\\d{1,2})\\s*h(?:\\s*(\\d{2}))?${R}`, "iu").exec(text);
+		if (m) clock(m, Number(m[1]), m[2] ? Number(m[2]) : 0);
+	}
+	if (!time) {
+		m = new RegExp(`${L}(\\d{1,2})\\s*h\\s*(\\d{2})${R}`, "iu").exec(text);
+		if (m) clock(m, Number(m[1]), Number(m[2]));
 	}
 	if (recurrence && !due) due = base;
 

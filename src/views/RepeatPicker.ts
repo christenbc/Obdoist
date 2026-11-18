@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, App, Modal, setIcon } from "obsidian";
 import { parseYmd, today, weekday } from "../dates";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { fitModalToViewport } from "./viewport";
 import type ObdoistPlugin from "../main";
 import { norm as fold } from "../query";
@@ -96,7 +96,7 @@ function nextLabel(text: string, date: string | undefined): string | null {
 	if (target) return null;
 	const next = nextOccurrence(rule, date, todayS);
 	if (!next) return null;
-	return new Intl.DateTimeFormat(navigator.language, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseYmd(next));
+	return new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(parseYmd(next));
 }
 
 class RepeatSuggest extends AbstractInputSuggest<Item> {
