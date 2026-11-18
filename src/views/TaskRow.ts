@@ -1,4 +1,4 @@
-import { App, Component, Menu, Notice, setIcon } from "obsidian";
+import { App, Component, Menu, Notice, Platform, setIcon } from "obsidian";
 import { formatDateLabel, addDays, diffDays, nextWeekday } from "../dates";
 import { labelColorClass } from "../codec";
 import { listedSubtasks, markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from "../filters";
@@ -110,16 +110,110 @@ function projectSections(plugin: ObdoistPlugin, name: string): Section[] {
 	return plugin.index.sectionsOf(plugin.editor.targetPath(name));
 }
 
+type Place = { project?: string; section?: string; sectionLine?: number } | null;
+type MoveFn = (project?: string, section?: SectionRef | null) => void;
+
+/** Which heading of `name` the task is under, when it lives in that project. */
+function sectionMark(task: Place, sections: Section[], name: string): { here: boolean; current?: Section } {
+	const here = !!task && task.project === name;
+	if (!here || !task) return { here: false };
+	const named = task.section ? sections.filter((s) => s.name === task.section) : [];
+	const current = sections.find((s) => s.line === task.sectionLine) ?? (named.length === 1 ? named[0] : undefined);
+	return { here, current };
+}
+
+function menuEl(x: object): HTMLElement | undefined {
+	return (x as { dom?: HTMLElement }).dom;
+}
+
+/** Chevron, same cue Obsidian draws for a row that opens another page. */
+function cueSubmenu(dom: HTMLElement | undefined): void {
+	if (!dom || dom.hasClass("has-submenu")) return;
+	dom.addClass("has-submenu");
+	setIcon(dom.createDiv({ cls: "menu-item-icon mod-submenu" }), "chevron-right");
+}
+
+/** "No section", then each heading. `depth` indents headings nested under another. */
+function fillSectionItems(menu: Menu, name: string, sections: Section[], task: Place, move: MoveFn): void {
+	const { here, current } = sectionMark(task, sections, name);
+	menu.addItem((i) =>
+		i
+			.setTitle(t("section.none"))
+			.setIcon("minus")
+			.setChecked(here && !task?.section)
+			.onClick(() => move(name, null)),
+	);
+	for (const s of sections) {
+		menu.addItem((i) => {
+			i.setTitle(s.name)
+				.setIcon("heading")
+				.setChecked(current?.line === s.line)
+				.onClick(() => move(name, { name: s.name, line: s.line }));
+			const depth = s.level - 2;
+			if (depth > 0) menuEl(i)?.addClass(`tdt-menu-depth-${Math.min(depth, 4)}`);
+		});
+	}
+}
+
+/**
+ * The project list on a phone is the inner page of the task sheet, not its own
+ * sheet. A further flyout never appears (only the root sheet is on screen), so
+ * the row replaces that page with the project's sections. The heading brings
+ * the project list back.
+ */
+function showSectionsInPlace(scroll: HTMLElement, name: string, sections: Section[], task: Place, move: MoveFn): void {
+	const saved: ChildNode[] = [];
+	const top = scroll.scrollTop;
+	while (scroll.firstChild) saved.push(scroll.removeChild(scroll.firstChild));
+	const restore = () => {
+		while (scroll.firstChild) scroll.removeChild(scroll.firstChild);
+		for (const n of saved) scroll.appendChild(n);
+		scroll.scrollTop = top;
+	};
+	const { here, current } = sectionMark(task, sections, name);
+	const group = scroll.createDiv({ cls: "menu-group" });
+	const add = (icon: string, title: string, onClick: () => void, o?: { label?: boolean; checked?: boolean; depth?: number }) => {
+		const cls = ["menu-item", "tappable"];
+		if (o?.label) cls.push("is-label");
+		if (o?.checked) cls.push("mod-checked");
+		if (o?.depth) cls.push(`tdt-menu-depth-${Math.min(o.depth, 4)}`);
+		const row = group.createDiv({ cls: cls.join(" ") });
+		setIcon(row.createDiv({ cls: "menu-item-icon" }), icon);
+		row.createDiv({ cls: "menu-item-title", text: title });
+		if (o?.checked) setIcon(row.createDiv({ cls: "menu-item-icon mod-checked" }), "check");
+		row.addEventListener("click", (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			onClick();
+		});
+	};
+	add("chevron-left", name, restore, { label: true });
+	add("minus", t("section.none"), () => move(name, null), { checked: here && !task?.section });
+	for (const s of sections) {
+		const depth = s.level - 2;
+		add("heading", s.name, () => move(name, { name: s.name, line: s.line }), {
+			checked: current?.line === s.line,
+			depth: depth > 0 ? depth : undefined,
+		});
+	}
+	scroll.scrollTop = 0;
+}
+
+/** Sections as their own sheet, when the project row is not inside an open one. */
+function openSectionSheet(name: string, sections: Section[], task: Place, move: MoveFn): void {
+	const sheet = new Menu().setUseNativeMenu(false);
+	sheet.addItem((i) => i.setTitle(name).setIcon("folder").setIsLabel(true).setDisabled(true));
+	fillSectionItems(sheet, name, sections, task, move);
+	sheet.showAtPosition({ x: 0, y: 0 });
+}
+
 /**
  * Inbox, then each project. A project with sections opens another flyout:
  * the zone above the first heading, then each heading (nested ones indented).
+ * `nested` is set when this menu is itself a submenu (the task menu's Project
+ * row). On a phone that page cannot open a further flyout.
  */
-export function fillProjectMenu(
-	menu: Menu,
-	plugin: ObdoistPlugin,
-	task: { project?: string; section?: string; sectionLine?: number } | null,
-	move: (project?: string, section?: SectionRef | null) => void,
-): void {
+export function fillProjectMenu(menu: Menu, plugin: ObdoistPlugin, task: Place, move: MoveFn, opts?: { nested?: boolean }): void {
 	repairSiblingSubmenus(menu);
 	menu.addItem((i) =>
 		i
@@ -130,7 +224,7 @@ export function fillProjectMenu(
 	);
 	for (const name of plugin.index.projectNames()) {
 		const sections = projectSections(plugin, name);
-		const here = !!task && task.project === name;
+		const { here } = sectionMark(task, sections, name);
 		if (!sections.length) {
 			menu.addItem((i) =>
 				i
@@ -141,33 +235,31 @@ export function fillProjectMenu(
 			);
 			continue;
 		}
-		const named = task?.section ? sections.filter((s) => s.name === task.section) : [];
-		const current = here ? sections.find((s) => s.line === task?.sectionLine) ?? (named.length === 1 ? named[0] : undefined) : undefined;
-		submenu(
-			menu,
-			name,
-			"folder",
-			(sub) => {
-				sub.addItem((i) =>
-					i
-						.setTitle(t("section.none"))
-						.setIcon("minus")
-						.setChecked(here && !task?.section)
-						.onClick(() => move(name, null)),
-				);
-				for (const s of sections) {
-					sub.addItem((i) => {
-						i.setTitle(s.name)
-							.setIcon("heading")
-							.setChecked(current?.line === s.line)
-							.onClick(() => move(name, { name: s.name, line: s.line }));
-						const depth = s.level - 2;
-						if (depth > 0) (i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-depth-${Math.min(depth, 4)}`);
+		if (Platform.isPhone && opts?.nested) {
+			menu.addItem((i) => {
+				i.setTitle(name)
+					.setIcon("folder")
+					.setChecked(here)
+					.onClick((evt) => {
+						evt.preventDefault();
+						evt.stopPropagation();
+						const row = menuEl(i);
+						const scroll = row?.closest<HTMLElement>(".menu-scroll");
+						// After this click Obsidian closes the row's own menu. On a phone
+						// that menu is not the sheet, so wait until the click has finished
+						// and then rewrite the page that is actually on screen. A fresh
+						// sheet (the list was already gone) waits out the tap so it is
+						// not the thing under the finger.
+						window.setTimeout(() => {
+							if (scroll?.isConnected) showSectionsInPlace(scroll, name, sections, task, move);
+							else window.setTimeout(() => openSectionSheet(name, sections, task, move), 320);
+						}, 0);
 					});
-				}
-			},
-			here,
-		);
+				cueSubmenu(menuEl(i));
+			});
+			continue;
+		}
+		submenu(menu, name, "folder", (sub) => fillSectionItems(sub, name, sections, task, move), here);
 	}
 }
 
@@ -338,11 +430,17 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	}
 	const place = task.project ? (task.section ? `${task.project} · ${task.section}` : task.project) : t("nav.inbox");
 	submenu(menu, withCurrent(t("task.project"), place), task.project ? "folder" : "inbox", (sub) => {
-		fillProjectMenu(sub, ctx.plugin, task, (project, section) => {
-			// the row lives in a nested menu; on a phone only the root sheet is on screen
-			menu.hide();
-			void relocateTask(ctx.plugin, ctx.nav, task, project, section);
-		});
+		fillProjectMenu(
+			sub,
+			ctx.plugin,
+			task,
+			(project, section) => {
+				// the row lives in a nested menu; on a phone only the root sheet is on screen
+				menu.hide();
+				void relocateTask(ctx.plugin, ctx.nav, task, project, section);
+			},
+			{ nested: true },
+		);
 	});
 	menu.addSeparator();
 	menu.addItem((i) =>
