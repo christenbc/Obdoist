@@ -618,14 +618,18 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 .tdt-root.is-compact .tdt-cal-dots { display: flex; }
 .tdt-root.is-compact .tdt-cal-num { margin: 0 auto; }
 
-/* modals on small screens: full-width sheet */
+/* modals on small screens: floating card. Top inset clears the status bar. */
 @media (max-width: 640px) {
-	/* floating card with all four corners rounded; follows the visible area when the keyboard is open */
 	.tdt-modal {
-		width: calc(100vw - 16px); max-width: calc(100vw - 16px); margin: 8px 8px calc(8px + env(safe-area-inset-bottom));
-		max-height: calc(var(--tdt-vvh, 100dvh) - 16px - env(safe-area-inset-bottom)); border-radius: 16px;
+		--tdt-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+		--tdt-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+		width: calc(100vw - 16px); max-width: calc(100vw - 16px);
+		margin: calc(8px + var(--tdt-safe-top)) 8px calc(8px + var(--tdt-safe-bottom));
+		max-height: calc(var(--tdt-vvh, 100dvh) - 16px - var(--tdt-safe-top) - var(--tdt-safe-bottom));
+		border-radius: 16px;
 	}
-	.tdt-quickadd { align-self: flex-start; margin-top: calc(env(safe-area-inset-top) + 8px); border-radius: 16px; }
+	/* quick add stays at the top of the screen, under the status bar */
+	.tdt-quickadd { align-self: flex-start; }
 }
 @container (max-width: 420px) {
 	.tdt-meta { gap: 3px 8px; }
@@ -1147,10 +1151,14 @@ button.tdt-prop.is-add:hover { color: var(--text-normal); }
 .tdt-modal { display: flex; flex-direction: column; overflow: hidden; }
 .tdt-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 80px; }
 .tdt-detail .tdt-detail-footer { margin-top: 12px; }
+/* later and more specific than the 640px card, so the shorthand margin keeps the status-bar inset */
 body.is-mobile .tdt-modal {
-	border-radius: 16px; margin: 8px 8px calc(8px + env(safe-area-inset-bottom));
+	--tdt-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+	--tdt-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+	border-radius: 16px;
+	margin: calc(8px + var(--tdt-safe-top)) 8px calc(8px + var(--tdt-safe-bottom));
 	width: calc(100vw - 16px); max-width: calc(100vw - 16px);
-	max-height: calc(var(--tdt-vvh, 100dvh) - 16px - env(safe-area-inset-bottom));
+	max-height: calc(var(--tdt-vvh, 100dvh) - 16px - var(--tdt-safe-top) - var(--tdt-safe-bottom));
 }
 
 /* touch drag: no text-selection callout while a row is being picked up */
