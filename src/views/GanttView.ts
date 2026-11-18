@@ -25,9 +25,9 @@ const ROW_H = 36;
 const ZOOMS: GanttZoom[] = ["day", "week", "month"];
 const SVG = "http://www.w3.org/2000/svg";
 
-/** Folded groups (session only) and the scroll position, kept across redraws. */
+/** Folded groups (session only) and each screen's scroll, kept across redraws and back/forward. */
 const collapsed = new Set<string>();
-let saved: { key: string; zoom: GanttZoom; x: number; y: number } | undefined;
+const ganttScroll = new Map<string, { zoom: GanttZoom; x: number; y: number }>();
 
 type Row = { kind: "group"; id: string; label: string; count: number; groupId?: string } | { kind: "task"; task: Task; depth: number };
 
@@ -261,13 +261,17 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 	}
 
 	// --------------------------------------------------- scroll position
-	const sameView = saved && saved.key === nk && saved.zoom === zoom;
-	scroller.scrollLeft = sameView ? saved!.x : startOfView();
-	scroller.scrollTop = sameView ? saved!.y : 0;
-	ctx.owner.registerDomEvent(scroller, "scroll", () => {
-		saved = { key: nk, zoom, x: scroller.scrollLeft, y: scroller.scrollTop };
-	});
-	saved = { key: nk, zoom, x: scroller.scrollLeft, y: scroller.scrollTop };
+	const prev = ganttScroll.get(nk);
+	if (prev && prev.zoom === zoom) {
+		scroller.scrollLeft = prev.x;
+		scroller.scrollTop = prev.y;
+	} else {
+		scroller.scrollLeft = startOfView();
+		scroller.scrollTop = 0;
+	}
+	const remember = () => ganttScroll.set(nk, { zoom, x: scroller.scrollLeft, y: scroller.scrollTop });
+	ctx.owner.registerDomEvent(scroller, "scroll", remember);
+	remember();
 }
 
 // ---------------------------------------------------------------------- bar

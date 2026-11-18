@@ -117,7 +117,9 @@ export class TaskDetailModal extends Modal {
 	/** Tasks opened inside this dialog, so Back/Forward can return after a dependency or sub-task. */
 	private history: Task[] = [];
 	private historyAt = 0;
-	/** Keep the scroll position across redraws of the same task; a task switch starts at the top. */
+	/** Scroll of each task in {@link history}, restored when Back/Forward returns to it. */
+	private historyScroll: number[] = [];
+	/** Keep the scroll position across redraws of the same task. */
 	private preserveScroll = true;
 	private unfit?: () => void;
 	private unbindTitle?: () => void;
@@ -295,12 +297,19 @@ export class TaskDetailModal extends Modal {
 		if (this.saveBtn) this.saveBtn.disabled = !this.isDirty() || !this.draft.title.trim();
 	}
 
+	/** Scroll of the task on screen, kept so Back/Forward can put it back. */
+	private rememberDetailScroll(): void {
+		this.historyScroll[this.historyAt] = this.contentEl.scrollTop;
+	}
+
 	/** Open another task inside the dialog, keeping the user from losing a draft by accident. */
 	private switchTo(task: Task): void {
 		const fresh = this.locate(task) ?? task;
 		if (fresh.key === this.task.key) return;
 		if (!this.confirmDiscard()) return;
+		this.rememberDetailScroll();
 		this.history = this.history.slice(0, this.historyAt + 1);
+		this.historyScroll = this.historyScroll.slice(0, this.historyAt + 1);
 		this.history.push(fresh);
 		this.historyAt = this.history.length - 1;
 		this.show(fresh);
@@ -313,6 +322,7 @@ export class TaskDetailModal extends Modal {
 		const task = this.locate(this.history[i]);
 		if (!task) {
 			this.history.splice(i, 1);
+			this.historyScroll.splice(i, 1);
 			if (delta < 0) this.historyAt--;
 			this.render();
 			return;
@@ -324,6 +334,7 @@ export class TaskDetailModal extends Modal {
 			return;
 		}
 		if (!this.confirmDiscard()) return;
+		this.rememberDetailScroll();
 		this.history[i] = task;
 		this.historyAt = i;
 		this.show(task);
@@ -462,7 +473,7 @@ export class TaskDetailModal extends Modal {
 	private render(): void {
 		const task = this.task;
 		const el = this.contentEl;
-		const scroll = this.preserveScroll ? el.scrollTop : 0;
+		const scroll = this.preserveScroll ? el.scrollTop : (this.historyScroll[this.historyAt] ?? 0);
 		this.preserveScroll = true;
 		this.unbindTitle?.();
 		this.unbindTitle = undefined;

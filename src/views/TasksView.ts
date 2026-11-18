@@ -71,6 +71,12 @@ export class TasksView extends ItemView {
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
 	private scrollTimer?: number;
+	/** Vertical scroll of each screen, so back/forward returns to where it was left. */
+	private contentScroll = new Map<string, number>();
+	/** Horizontal scroll of a board on that screen. */
+	private boardScroll = new Map<string, number>();
+	/** Nav key the content currently on screen belongs to. */
+	private scrolledNav = "";
 	/** Per-view text filter, kept while this pane stays open. Not written to settings. */
 	private queries = new Map<string, string>();
 	/** Views whose search field is expanded. A non-empty query also keeps it open. */
@@ -553,6 +559,7 @@ export class TasksView extends ItemView {
 
 	private renderSidebar(): void {
 		const sb = this.sidebarEl;
+		const scroll = sb.scrollTop;
 		sb.empty();
 		const idx = this.plugin.index;
 		const todayS = today();
@@ -752,6 +759,7 @@ export class TasksView extends ItemView {
 			};
 			renderNodes(tree, list, "projects:");
 		}
+		sb.scrollTop = scroll;
 	}
 
 	private renderTop(): void {
@@ -967,49 +975,78 @@ export class TasksView extends ItemView {
 		return {};
 	}
 
+	/**
+	 * Scroll to put back after a rebuild.
+	 * The screen on display keeps its live offset. A screen we are returning to uses the offset it was left at.
+	 * A scroller that has not been laid out yet still reads 0, so a saved offset wins until the list has a height.
+	 */
+	private contentTop(el: HTMLElement, key: string): number {
+		const live = el.scrollTop;
+		const saved = this.contentScroll.get(key) ?? 0;
+		if (this.scrolledNav !== key) return saved;
+		const laidOut = el.scrollHeight > el.clientHeight + 1;
+		if (!laidOut && live === 0 && saved > 0) return saved;
+		return live;
+	}
+
+	/** Remember the scroll of the screen still on display, before it is rebuilt or replaced. */
+	private snapshotScroll(): void {
+		if (!this.scrolledNav) return;
+		const el = this.contentEl2;
+		const top = el.scrollTop;
+		const saved = this.contentScroll.get(this.scrolledNav) ?? 0;
+		// a rebuild can zero the scroller before layout; don't let that erase a real position
+		const laidOut = el.scrollHeight > el.clientHeight + 1;
+		if (laidOut || top > 0 || saved === 0) this.contentScroll.set(this.scrolledNav, top);
+		const board = el.querySelector<HTMLElement>(".tdt-board");
+		if (board) this.boardScroll.set(this.scrolledNav, board.scrollLeft);
+	}
+
+	private placeScroll(el: HTMLElement, key: string, top: number): void {
+		const boardX = this.boardScroll.get(key) ?? 0;
+		const apply = () => {
+			if (!el.isConnected || this.scrolledNav !== key) return;
+			el.scrollTop = top;
+			const board = el.querySelector<HTMLElement>(".tdt-board");
+			if (board) board.scrollLeft = boardX;
+		};
+		apply();
+		// the list's height is sometimes not ready in the same turn the DOM is built
+		if (top > 0 && el.scrollTop + 1 < top) requestAnimationFrame(apply);
+	}
+
 	private renderContent(): void {
 		const el = this.contentEl2;
-		const scroll = el.scrollTop;
+		const key = navKey(this.nav);
+		this.snapshotScroll();
+		const top = this.contentTop(el, key);
+		this.scrolledNav = key;
 		el.empty();
 		el.toggleClass("is-dashboard", this.nav.type === "dashboard" || this.nav.type === "habits" || this.nav.type === "habit");
 		const idx = this.plugin.index;
 		if (!idx.built) {
 			el.createDiv({ cls: "tdt-muted tdt-loading", text: t("loading") });
-			return;
-		}
-		if (this.nav.type === "dashboard") {
+		} else if (this.nav.type === "dashboard") {
 			this.renderDashboard(el);
-			el.scrollTop = scroll;
-			return;
-		}
-		if (this.nav.type === "habits" || this.nav.type === "habit") {
+		} else if (this.nav.type === "habits" || this.nav.type === "habit") {
 			this.renderHabits(el);
-			el.scrollTop = scroll;
-			return;
-		}
-		if (this.nav.type === "filters") {
+		} else if (this.nav.type === "filters") {
 			this.renderFilters(el);
-			return;
-		}
-		if (this.nav.type === "members") {
+		} else if (this.nav.type === "members") {
 			this.renderMembers(el);
-			return;
-		}
-		if (this.nav.type === "search") {
+		} else if (this.nav.type === "search") {
 			this.renderSearch(el);
-			return;
-		}
-		if (this.nav.type === "custom" && !this.customFilter(this.nav.id)) {
+		} else if (this.nav.type === "custom" && !this.customFilter(this.nav.id)) {
 			const box = el.createDiv({ cls: "tdt-empty" });
 			box.createEl("h3", { text: t("filter.notfound") });
 			const b = box.createEl("button", { cls: "tdt-link-btn", type: "button" });
 			setIcon(b.createSpan({ cls: "tdt-ico" }), "layout-grid");
 			b.createSpan({ text: t("nav.filters") });
 			this.registerDomEvent(b, "click", () => this.go({ type: "filters" }));
-			return;
+		} else {
+			this.renderTasks(el, this.nav);
 		}
-		this.renderTasks(el, this.nav);
-		el.scrollTop = scroll;
+		this.placeScroll(el, key, top);
 	}
 
 	private makeCtx(view: ViewState, visible: Set<Task>): UICtx {
@@ -1621,6 +1658,6 @@ export class TasksView extends ItemView {
 			run();
 		});
 		run();
-		window.setTimeout(() => input.focus(), 0);
+		window.setTimeout(() => input.focus({ preventScroll: true }), 0);
 	}
 }

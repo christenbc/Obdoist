@@ -5,7 +5,7 @@ import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
-import { showsAsInProgress, type CalRange, type Task } from "../model";
+import { navKey, showsAsInProgress, type CalRange, type Task } from "../model";
 import { renderRow, toggleTask, type UICtx } from "./TaskRow";
 
 const HOUR_PX = 48;
@@ -14,7 +14,7 @@ const DEFAULT_DURATION = 30;
 
 let focus: string | undefined; // anchor date: month = its month, week/3days/day = visible range
 let selected: string | undefined; // selected day (month agenda)
-let tgScroll: number | undefined; // remembered vertical scroll of the time grid
+const tgScroll = new Map<string, { x: number; y: number }>(); // time-grid scroll of each screen
 let nowTimer: number | undefined;
 const allDayOpenOverride = new Map<string, boolean>(); // per-day choice for this session
 let allDayOpenSetting: boolean | undefined;
@@ -106,7 +106,7 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 		const b = seg.createEl("button", { cls: `tdt-cal-seg-btn${r === range ? " is-active" : ""}`, text: t(`cal.${r}`), type: "button", attr: { role: "tab", "aria-selected": String(r === range) } });
 		ctx.owner.registerDomEvent(b, "click", () => {
 			if (r === range) return;
-			tgScroll = undefined;
+			tgScroll.delete(navKey(ctx.nav));
 			ctx.setView({ calRange: r });
 		});
 	}
@@ -131,7 +131,7 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 		() => {
 			focus = ctx.todayS;
 			selected = ctx.todayS;
-			tgScroll = undefined;
+			tgScroll.delete(navKey(ctx.nav));
 			rerender();
 		},
 		t("cal.today"),
@@ -515,13 +515,19 @@ function renderTimeGrid(
 		nowTimer = window.setInterval(place, 60_000);
 	}
 
-	// initial / remembered scroll position
-	if (tgScroll !== undefined) scroll.scrollTop = tgScroll;
-	else {
+	// initial / remembered scroll position (per screen, so back/forward keeps the hour you left)
+	const key = navKey(ctx.nav);
+	const remembered = tgScroll.get(key);
+	if (remembered) {
+		scroll.scrollTop = remembered.y;
+		scroller.scrollLeft = remembered.x;
+	} else {
 		const d = new Date();
 		const anchor = nowEl ? d.getHours() * 60 + d.getMinutes() - 60 : Math.min(earliest === Infinity ? 8 * 60 : earliest - 30, 8 * 60);
 		scroll.scrollTop = Math.max(0, (anchor / 60) * HOUR_PX);
-		tgScroll = scroll.scrollTop;
 	}
-	ctx.owner.registerDomEvent(scroll, "scroll", () => (tgScroll = scroll.scrollTop));
+	const remember = () => tgScroll.set(key, { x: scroller.scrollLeft, y: scroll.scrollTop });
+	ctx.owner.registerDomEvent(scroll, "scroll", remember);
+	ctx.owner.registerDomEvent(scroller, "scroll", remember);
+	remember();
 }
