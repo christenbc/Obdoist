@@ -475,6 +475,18 @@ button.tdt-btn { padding: 4px 10px; height: auto; }
 }
 .tdt-pop-title { font-weight: 600; margin-bottom: 8px; }
 .tdt-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--background-secondary); padding: 4px; border-radius: 10px; }
+.tdt-seg.is-2 { grid-template-columns: repeat(2, 1fr); }
+.tdt-flex-editor { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 0; }
+.tdt-flex-goal { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.tdt-flex-goal input[type="number"] { width: 76px; text-align: center; }
+button.tdt-flex-step {
+	display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; flex: none;
+}
+button.tdt-flex-step svg { width: 16px; height: 16px; }
+button.tdt-flex-step:disabled { opacity: 0.35; }
+.tdt-flex-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-flex-actions { padding: 8px 8px 2px; }
+.tdt-flex-actions .mod-cta { width: 100%; }
 button.tdt-seg-btn {
 	display: flex; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 8px 4px;
 	background: transparent; box-shadow: none; border: 0; border-radius: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller);
@@ -918,6 +930,7 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 .tdt-repeat-every input[type="number"] { width: 84px; }
 .tdt-repeat-days { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .tdt-repeat-preview { margin: 16px 0 4px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-repeat-preview.is-off { display: none; }
 .tdt-repeat-rule { color: var(--text-normal); font-weight: var(--font-medium); }
 .tdt-menu-person { display: inline-flex; align-items: center; gap: 8px; }
 .tdt-menu-person .tdt-avatar { cursor: inherit; }

@@ -70,6 +70,37 @@ export function effectiveTarget(rule: string | undefined, target: number | undef
 	return r.unit === "week" || r.unit === "month" ? target : undefined;
 }
 
+/** A flexible goal is "N times per week" or "N times per month". */
+export type FlexUnit = "week" | "month";
+
+/**
+ * Most times a flexible habit can ask for. The log keeps one mark per day, so a week holds 7
+ * and a month holds 31 (shorter months simply cannot be finished when the goal is that high).
+ */
+export function flexMax(unit: FlexUnit): number {
+	return unit === "week" ? 7 : 31;
+}
+
+/** `n` brought into 1…`flexMax` (a blank or junk value becomes 1). */
+export function clampFlexCount(unit: FlexUnit, n: number): number {
+	const v = Math.floor(Number(n));
+	if (!Number.isFinite(v)) return 1;
+	return Math.max(1, Math.min(flexMax(unit), v));
+}
+
+/** `every week x4` or `6 times a month` → the goal; anything else is not one. */
+export function parseFlexible(text: string): { unit: FlexUnit; count: number } | null {
+	const { rule, target } = splitRule(text);
+	const count = effectiveTarget(rule, target);
+	if (!count) return null;
+	return { unit: /\bmonth\b/.test(rule) ? "month" : "week", count };
+}
+
+/** Dialog text for a flexible goal, with the count clamped to what a period can hold. */
+export function flexibleRule(unit: FlexUnit, count: number): string {
+	return `every ${unit} x${clampFlexCount(unit, count)}`;
+}
+
 /** Canonical text of a task's schedule: `every day`, `every week on Monday, Friday`, `every week x3`. */
 export function scheduleText(rule: string | undefined, target?: number): string {
 	const r = rule ? parseRecurrence(rule) : null;

@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, Modal } from "obsidian";
+import { AbstractInputSuggest, App, Modal, setIcon } from "obsidian";
 import { parseYmd, today, weekday } from "../dates";
 import { t } from "../i18n";
 import { fitModalToViewport } from "./viewport";
@@ -6,7 +6,7 @@ import type ObdoistPlugin from "../main";
 import { norm as fold } from "../query";
 import { nextOccurrence, ordinal, parseRecurrence, repeatSuggestions, ruleToText, typedSuggestions, weekdayName } from "../recurrence";
 import type { RepeatOption, Rule } from "../recurrence";
-import { isRepeatText, splitRule } from "../habitlog";
+import { clampFlexCount, flexMax, flexibleRule, isRepeatText, parseFlexible, splitRule, type FlexUnit } from "../habitlog";
 
 type Item = ({ kind: "rule" } & RepeatOption) | { kind: "custom" } | { kind: "none" };
 
@@ -15,12 +15,78 @@ const norm = (s: string) => fold(s).replace(/\s+/g, " ").trim();
 /** "3 times a week" / "4 times a month" when the user types a number (the target of a flexible habit). */
 function flexibleSuggestions(q: string): RepeatOption[] {
 	const m = /^(?:every\s+)?(\d{1,2})(?:\s*(?:x|times?))?$/i.exec(q.trim());
-	if (!m || Number(m[1]) < 2) return [];
+	if (!m) return [];
 	const n = Number(m[1]);
-	return [
-		{ rule: `every week x${n}`, label: t("repeat.timesWeek", n) },
-		{ rule: `every month x${n}`, label: t("repeat.timesMonth", n) },
-	];
+	const out: RepeatOption[] = [];
+	if (n >= 1 && n <= flexMax("week")) out.push({ rule: flexibleRule("week", n), label: t("repeat.timesWeek", n) });
+	if (n >= 1 && n <= flexMax("month")) out.push({ rule: flexibleRule("month", n), label: t("repeat.timesMonth", n) });
+	return out;
+}
+
+export interface FlexDraft {
+	unit: FlexUnit;
+	count: number;
+}
+
+/**
+ * Stepper plus week/month for a flexible goal. Mutates `draft`. `onSubmit` runs on Enter
+ * (the number is clamped first). One mark per day, so the stepper stops at 7 or 31.
+ */
+export function mountFlexibleEditor(parent: HTMLElement, draft: FlexDraft, onChange: () => void, onSubmit?: () => void): void {
+	parent.empty();
+	parent.addClass("tdt-flex-editor");
+	const goal = parent.createDiv({ cls: "tdt-flex-goal" });
+	const minus = goal.createEl("button", { type: "button", cls: "tdt-flex-step", attr: { "aria-label": t("repeat.decrease") } });
+	setIcon(minus, "minus");
+	const num = goal.createEl("input", { type: "number", attr: { min: "1", inputmode: "numeric", "aria-label": t("repeat.flexible") } });
+	const plus = goal.createEl("button", { type: "button", cls: "tdt-flex-step", attr: { "aria-label": t("repeat.increase") } });
+	setIcon(plus, "plus");
+
+	const seg = parent.createDiv({ cls: "tdt-seg is-2" });
+	const week = seg.createEl("button", { type: "button", cls: "tdt-seg-btn", text: t("repeat.perWeek") });
+	const month = seg.createEl("button", { type: "button", cls: "tdt-seg-btn", text: t("repeat.perMonth") });
+	const hint = parent.createDiv({ cls: "tdt-flex-hint" });
+
+	const paint = () => {
+		draft.count = clampFlexCount(draft.unit, draft.count);
+		num.value = String(draft.count);
+		num.max = String(flexMax(draft.unit));
+		minus.disabled = draft.count <= 1;
+		plus.disabled = draft.count >= flexMax(draft.unit);
+		week.toggleClass("is-active", draft.unit === "week");
+		month.toggleClass("is-active", draft.unit === "month");
+		hint.setText(t(draft.unit === "month" ? "repeat.flexibleMonth" : "repeat.flexibleWeek", draft.count));
+	};
+	const commit = (n: number) => {
+		draft.count = clampFlexCount(draft.unit, n);
+		paint();
+		onChange();
+	};
+	minus.addEventListener("click", () => commit(draft.count - 1));
+	plus.addEventListener("click", () => commit(draft.count + 1));
+	num.addEventListener("input", () => {
+		const v = Number(num.value);
+		if (!Number.isInteger(v) || v < 1 || v > flexMax(draft.unit)) return;
+		draft.count = v;
+		minus.disabled = v <= 1;
+		plus.disabled = v >= flexMax(draft.unit);
+		hint.setText(t(draft.unit === "month" ? "repeat.flexibleMonth" : "repeat.flexibleWeek", v));
+		onChange();
+	});
+	num.addEventListener("blur", () => commit(num.value === "" ? draft.count : Number(num.value)));
+	num.addEventListener("keydown", (e) => {
+		if (e.key !== "Enter") return;
+		e.preventDefault();
+		commit(num.value === "" ? draft.count : Number(num.value));
+		onSubmit?.();
+	});
+	const pick = (unit: FlexUnit) => () => {
+		draft.unit = unit;
+		commit(draft.count);
+	};
+	week.addEventListener("click", pick("week"));
+	month.addEventListener("click", pick("month"));
+	paint();
 }
 
 function nextLabel(text: string, date: string | undefined): string | null {
@@ -122,15 +188,21 @@ const UNITS: Rule["unit"][] = ["day", "week", "month", "year"];
 const UNIT_KEYS = { day: "repeat.unit.day", week: "repeat.unit.week", month: "repeat.unit.month", year: "repeat.unit.year" } as const;
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-/** "Custom repeat" dialog: based on, every N unit, on (weekdays / day of month). */
+/** "Custom repeat" dialog: a schedule, or a flexible goal of N times per week or month. */
 class RepeatDialog extends Modal {
 	private rule: Rule;
 	private monthSel: "day" | "nth" | "last";
+	private mode: "schedule" | "flexible";
+	private flex: FlexDraft;
 
 	constructor(app: App, current: string, private anchor: string, private onSave: (text: string) => void) {
 		super(app);
-		this.rule = parseRecurrence(current) ?? { unit: "day", interval: 1, whenDone: false };
+		const goal = parseFlexible(current);
+		const { rule } = splitRule(current);
+		this.rule = parseRecurrence(rule) ?? { unit: "day", interval: 1, whenDone: false };
 		this.monthSel = this.rule.monthDay === -1 ? "last" : this.rule.nth ? "nth" : "day";
+		this.mode = goal ? "flexible" : "schedule";
+		this.flex = { unit: goal?.unit ?? "week", count: goal ? clampFlexCount(goal.unit, goal.count) : 3 };
 	}
 
 	private get dom(): number {
@@ -178,66 +250,85 @@ class RepeatDialog extends Modal {
 		l.createSpan({ text: label });
 	}
 
+	private savedText(): string {
+		return this.mode === "flexible" ? flexibleRule(this.flex.unit, this.flex.count) : ruleToText(this.current());
+	}
+
 	private render(): void {
 		const el = this.contentEl;
 		el.empty();
 		el.createEl("h3", { text: t("repeat.title") });
 
-		el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.basedOn") });
-		const based = el.createDiv({ cls: "tdt-repeat-group" });
-		this.radio(based, "based", t("repeat.basedDate"), !this.rule.whenDone, () => {
-			this.rule.whenDone = false;
-			this.update();
+		el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.kind") });
+		const kind = el.createDiv({ cls: "tdt-repeat-group" });
+		this.radio(kind, "kind", t("repeat.kindSchedule"), this.mode === "schedule", () => {
+			this.mode = "schedule";
+			this.render();
 		});
-		this.radio(based, "based", t("repeat.basedDone"), this.rule.whenDone, () => {
-			this.rule.whenDone = true;
-			this.update();
-		});
-
-		el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.every") });
-		const every = el.createDiv({ cls: "tdt-repeat-every" });
-		const n = every.createEl("input", { type: "number", attr: { min: "1", max: "999" } });
-		n.value = String(this.rule.interval);
-		n.addEventListener("input", () => {
-			this.rule.interval = Math.max(1, Math.min(999, Math.floor(Number(n.value)) || 1));
-			this.update();
-		});
-		const unit = every.createEl("select", { cls: "dropdown" });
-		for (const u of UNITS) unit.createEl("option", { value: u, text: t(UNIT_KEYS[u]) });
-		unit.value = this.rule.unit;
-		unit.addEventListener("change", () => {
-			this.rule.unit = unit.value as Rule["unit"];
-			if (this.rule.unit === "week" && !this.rule.weekdays?.length) this.rule.weekdays = [weekday(this.anchor)];
+		this.radio(kind, "kind", t("repeat.kindFlexible"), this.mode === "flexible", () => {
+			this.mode = "flexible";
 			this.render();
 		});
 
-		if (this.rule.unit === "week") {
-			el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.on") });
-			const days = el.createDiv({ cls: "tdt-repeat-days" });
-			for (const wd of WEEK_ORDER) {
-				const l = days.createEl("label", { cls: "tdt-check-inline" });
-				const cb = l.createEl("input", { type: "checkbox" });
-				cb.checked = !!this.rule.weekdays?.includes(wd);
-				cb.addEventListener("change", () => {
-					const set = new Set(this.rule.weekdays ?? []);
-					if (cb.checked) set.add(wd);
-					else set.delete(wd);
-					this.rule.weekdays = [...set];
-					this.update();
-				});
-				l.createSpan({ text: weekdayName(wd).slice(0, 3) });
-			}
-		} else if (this.rule.unit === "month") {
-			el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.on") });
-			const group = el.createDiv({ cls: "tdt-repeat-group" });
-			const nth = this.nth;
-			const pick = (sel: "day" | "nth" | "last") => () => {
-				this.monthSel = sel;
+		if (this.mode === "flexible") {
+			mountFlexibleEditor(el.createDiv(), this.flex, () => this.update(), () => this.save());
+		} else {
+			el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.basedOn") });
+			const based = el.createDiv({ cls: "tdt-repeat-group" });
+			this.radio(based, "based", t("repeat.basedDate"), !this.rule.whenDone, () => {
+				this.rule.whenDone = false;
 				this.update();
-			};
-			this.radio(group, "month", `The ${ordinal(this.dom)}`, this.monthSel === "day", pick("day"));
-			this.radio(group, "month", `The ${nth.n === -1 ? "last" : ordinal(nth.n)} ${weekdayName(nth.weekday)}`, this.monthSel === "nth", pick("nth"));
-			this.radio(group, "month", t("repeat.lastDay"), this.monthSel === "last", pick("last"));
+			});
+			this.radio(based, "based", t("repeat.basedDone"), this.rule.whenDone, () => {
+				this.rule.whenDone = true;
+				this.update();
+			});
+
+			el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.every") });
+			const every = el.createDiv({ cls: "tdt-repeat-every" });
+			const n = every.createEl("input", { type: "number", attr: { min: "1", max: "999" } });
+			n.value = String(this.rule.interval);
+			n.addEventListener("input", () => {
+				this.rule.interval = Math.max(1, Math.min(999, Math.floor(Number(n.value)) || 1));
+				this.update();
+			});
+			const unit = every.createEl("select", { cls: "dropdown" });
+			for (const u of UNITS) unit.createEl("option", { value: u, text: t(UNIT_KEYS[u]) });
+			unit.value = this.rule.unit;
+			unit.addEventListener("change", () => {
+				this.rule.unit = unit.value as Rule["unit"];
+				if (this.rule.unit === "week" && !this.rule.weekdays?.length) this.rule.weekdays = [weekday(this.anchor)];
+				this.render();
+			});
+
+			if (this.rule.unit === "week") {
+				el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.on") });
+				const days = el.createDiv({ cls: "tdt-repeat-days" });
+				for (const wd of WEEK_ORDER) {
+					const l = days.createEl("label", { cls: "tdt-check-inline" });
+					const cb = l.createEl("input", { type: "checkbox" });
+					cb.checked = !!this.rule.weekdays?.includes(wd);
+					cb.addEventListener("change", () => {
+						const set = new Set(this.rule.weekdays ?? []);
+						if (cb.checked) set.add(wd);
+						else set.delete(wd);
+						this.rule.weekdays = [...set];
+						this.update();
+					});
+					l.createSpan({ text: weekdayName(wd).slice(0, 3) });
+				}
+			} else if (this.rule.unit === "month") {
+				el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.on") });
+				const group = el.createDiv({ cls: "tdt-repeat-group" });
+				const nth = this.nth;
+				const pick = (sel: "day" | "nth" | "last") => () => {
+					this.monthSel = sel;
+					this.update();
+				};
+				this.radio(group, "month", `The ${ordinal(this.dom)}`, this.monthSel === "day", pick("day"));
+				this.radio(group, "month", `The ${nth.n === -1 ? "last" : ordinal(nth.n)} ${weekdayName(nth.weekday)}`, this.monthSel === "nth", pick("nth"));
+				this.radio(group, "month", t("repeat.lastDay"), this.monthSel === "last", pick("last"));
+			}
 		}
 
 		this.preview = el.createDiv({ cls: "tdt-repeat-preview" });
@@ -245,17 +336,25 @@ class RepeatDialog extends Modal {
 		const right = footer.createDiv({ cls: "tdt-footer-right" });
 		right.createEl("button", { text: t("task.cancel"), type: "button" }).addEventListener("click", () => this.close());
 		this.saveBtn = right.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
-		this.saveBtn.addEventListener("click", () => {
-			this.onSave(ruleToText(this.current()));
-			this.close();
-		});
+		this.saveBtn.addEventListener("click", () => this.save());
 		this.update();
 	}
 
 	private preview!: HTMLElement;
 	private saveBtn!: HTMLButtonElement;
 
+	private save(): void {
+		this.onSave(this.savedText());
+		this.close();
+	}
+
 	private update(): void {
+		this.preview.toggleClass("is-off", this.mode === "flexible");
+		if (this.mode === "flexible") {
+			this.preview.empty();
+			this.saveBtn.disabled = false;
+			return;
+		}
 		const text = ruleToText(this.current());
 		const next = nextLabel(text, this.anchor);
 		this.preview.empty();

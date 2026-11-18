@@ -3,10 +3,11 @@ import { addDays, nextWeekday, parseYmd, today } from "../dates";
 import { locale, t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { Priority } from "../model";
+import { parseFlexible, flexibleRule, clampFlexCount } from "../habitlog";
 import { repeatSuggestions } from "../recurrence";
 import { avatarCircle } from "./Avatar";
 import { openPopover, popItem } from "./Popover";
-import { openRepeatDialog } from "./RepeatPicker";
+import { mountFlexibleEditor, openRepeatDialog, type FlexDraft } from "./RepeatPicker";
 import { attachTagSuggest } from "./TagSuggest";
 import { dateClass, dateLabel } from "./TaskRow";
 import { titleNoteLink } from "../inline";
@@ -147,13 +148,14 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 			back.addEventListener("click", main);
 			const list = pop.createDiv({ cls: "tdt-pop-list" });
 			const cur = d.recurrence.trim();
+			const goal = parseFlexible(cur);
 			const options = repeatSuggestions(d.date || todayS);
 			const choose = (rule: string) => {
 				d.recurrence = rule;
 				host.onChange();
 				ctx.close();
 			};
-			if (cur && !options.some((o) => o.rule.toLowerCase() === cur.toLowerCase())) {
+			if (cur && !goal && !options.some((o) => o.rule.toLowerCase() === cur.toLowerCase())) {
 				popItem(list, { icon: "repeat", label: cur, checked: true, onClick: () => ctx.close() });
 			}
 			for (const o of options) {
@@ -165,10 +167,13 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 					onClick: () => choose(o.rule),
 				});
 			}
-			for (const [n, per] of [[2, "week"], [3, "week"], [4, "week"], [5, "week"], [4, "month"]] as const) {
-				const rule = `every ${per} x${n}`;
-				popItem(list, { icon: "target", label: t(per === "week" ? "repeat.timesWeek" : "repeat.timesMonth", n), checked: rule === cur.toLowerCase(), onClick: () => choose(rule) });
-			}
+			popItem(list, {
+				icon: "target",
+				label: goal ? t(goal.unit === "month" ? "repeat.timesMonth" : "repeat.timesWeek", goal.count) : t("repeat.flexible"),
+				checked: !!goal,
+				chevron: true,
+				onClick: flexibleView,
+			});
 			popItem(list, {
 				icon: "settings-2",
 				label: t("repeat.custom"),
@@ -181,6 +186,27 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 				},
 			});
 			if (cur) popItem(list, { icon: "x", label: t("repeat.none"), onClick: () => choose("") });
+			ctx.place();
+		};
+		const flexibleView = () => {
+			pop.empty();
+			const back = pop.createEl("button", { cls: "tdt-pop-back", type: "button" });
+			setIcon(back.createSpan({ cls: "tdt-ico" }), "chevron-left");
+			back.createSpan({ text: t("repeat.flexible") });
+			back.addEventListener("click", repeatView);
+			const goal = parseFlexible(d.recurrence.trim());
+			const draft: FlexDraft = {
+				unit: goal?.unit ?? "week",
+				count: goal ? clampFlexCount(goal.unit, goal.count) : 3,
+			};
+			const apply = () => {
+				d.recurrence = flexibleRule(draft.unit, draft.count);
+				host.onChange();
+				ctx.close();
+			};
+			mountFlexibleEditor(pop.createDiv(), draft, () => {}, apply);
+			const actions = pop.createDiv({ cls: "tdt-flex-actions" });
+			actions.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" }).addEventListener("click", apply);
 			ctx.place();
 		};
 		main();

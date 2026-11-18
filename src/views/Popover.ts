@@ -121,8 +121,8 @@ export function popItem(parent: HTMLElement, o: PopItem): HTMLButtonElement {
 	b.createSpan({ cls: "tdt-pop-item-label", text: o.label });
 	if (o.detail) b.createSpan({ cls: "tdt-pop-item-detail", text: o.detail });
 	if (o.checked) setIcon(b.createSpan({ cls: "tdt-pop-item-end" }), "check");
-	else if (o.chevron) setIcon(b.createSpan({ cls: "tdt-pop-item-end is-chevron" }), "chevron-right");
-	else if (o.endIcon) setIcon(b.createSpan({ cls: "tdt-pop-item-end is-chevron" }), o.endIcon);
+	if (o.chevron) setIcon(b.createSpan({ cls: "tdt-pop-item-end is-chevron" }), "chevron-right");
+	else if (!o.checked && o.endIcon) setIcon(b.createSpan({ cls: "tdt-pop-item-end is-chevron" }), o.endIcon);
 	b.addEventListener("click", o.onClick);
 	return b;
 }

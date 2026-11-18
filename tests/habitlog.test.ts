@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseLine, patchLine, parseFileTasks } from "../src/codec";
 import {
+	clampFlexCount,
 	effectiveTarget,
+	flexMax,
+	flexibleRule,
 	habitPath,
+	parseFlexible,
 	newHabitId,
 	parseHabitLog,
 	parseSchedule,
@@ -69,6 +73,24 @@ describe("schedule text", () => {
 		expect(effectiveTarget("every week on Monday", 3)).toBeUndefined();
 		expect(effectiveTarget("every week when done", 3)).toBeUndefined();
 		expect(effectiveTarget("every week", undefined)).toBeUndefined();
+	});
+
+	it("a flexible goal is any count a week or a month can hold", () => {
+		expect(flexMax("week")).toBe(7);
+		expect(flexMax("month")).toBe(31);
+		expect(clampFlexCount("week", 0)).toBe(1);
+		expect(clampFlexCount("week", 3.9)).toBe(3);
+		expect(clampFlexCount("week", 9)).toBe(7);
+		expect(clampFlexCount("month", 40)).toBe(31);
+		expect(clampFlexCount("week", Number.NaN)).toBe(1);
+		expect(parseFlexible("every week x4")).toEqual({ unit: "week", count: 4 });
+		expect(parseFlexible("6 times a month")).toEqual({ unit: "month", count: 6 });
+		expect(parseFlexible("1 time per week")).toEqual({ unit: "week", count: 1 });
+		expect(parseFlexible("every day")).toBeNull();
+		expect(parseFlexible("every week on Monday x3")).toBeNull();
+		expect(flexibleRule("week", 6)).toBe("every week x6");
+		expect(flexibleRule("month", 99)).toBe("every month x31");
+		expect(flexibleRule("week", 1)).toBe("every week x1");
 	});
 
 	it("writes and reads a schedule with or without a target", () => {
