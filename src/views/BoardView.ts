@@ -5,7 +5,8 @@ import type { Group } from "../filters";
 import { t } from "../i18n";
 import type { Priority, Task } from "../model";
 import { datePatch } from "../taskdates";
-import { renderRow, type UICtx } from "./TaskRow";
+import { structuralDrag } from "./dragset";
+import { applyToDragged, droppedTasks, renderRow, type UICtx } from "./TaskRow";
 
 /** The section column being dragged by its header (dataTransfer data is unreadable during dragover). */
 let draggedSection: SectionRef | null = null;
@@ -18,7 +19,6 @@ export function renderBoard(
 	groupBy: "date" | "project" | "priority" | "label" | "section" | "assignee" | "none",
 ): void {
 	const board = parent.createDiv({ cls: "tdt-board" });
-	const find = (key: string): Task | undefined => ctx.plugin.index.all.find((x) => x.key === key);
 
 	for (const g of groups) {
 		const col = board.createDiv({ cls: "tdt-col" });
@@ -122,35 +122,37 @@ export function renderBoard(
 		});
 		ctx.owner.registerDomEvent(col, "drop", (e) => {
 			col.removeClass("is-drop");
-			const key = e.dataTransfer?.getData("text/tdt-task");
-			const task = key ? find(key) : undefined;
-			if (!task) return;
+			const tasks = droppedTasks(ctx, e.dataTransfer?.getData("text/tdt-task"));
+			if (!tasks.length) return;
 			e.preventDefault();
 			const ed = ctx.plugin.editor;
+			const run = (list: Task[], op: (t: Task) => Promise<void>) => void applyToDragged(ed, list, op);
 			switch (groupBy) {
 				case "date":
 					if (g.overdue) return;
-					void ed.run(() => ed.update(task, datePatch(task, g.date ?? null)));
+					run(tasks, (t) => ed.update(t, datePatch(t, g.date ?? null)));
 					break;
 				case "priority":
-					void ed.run(() => ed.update(task, { priority: Number(g.id.slice(1)) as Priority }));
+					run(tasks, (t) => ed.update(t, { priority: Number(g.id.slice(1)) as Priority }));
 					break;
 				case "project":
-					void ed.run(() => ed.moveTask(task, g.id === "·inbox" ? undefined : g.id));
+					run(structuralDrag(tasks), (t) => ed.moveTask(t, g.id === "·inbox" ? undefined : g.id));
 					break;
 				case "assignee": {
 					// the column id is the member key; the member's note name is what gets written
 					const note = ctx.plugin.index.members.find((m) => m.key === g.id)?.note ?? g.label;
-					void ed.run(() => ed.update(task, { assignee: g.id === "·none" ? null : note }));
+					run(tasks, (t) => ed.update(t, { assignee: g.id === "·none" ? null : note }));
 					break;
 				}
 				case "section":
-					void ed.run(() => ed.moveToSection(task, g.section ? { name: g.section.name, line: g.section.line } : null));
+					run(
+						structuralDrag(tasks).filter((t) => !ctx.projectPath || t.path === ctx.projectPath),
+						(t) => ed.moveToSection(t, g.section ? { name: g.section.name, line: g.section.line } : null),
+					);
 					break;
 				case "label": {
 					if (g.id === "·none") break;
-					const labels = [...new Set([...task.labels, g.id])];
-					void ed.run(() => ed.setLabels(task, labels));
+					run(tasks, (t) => ed.setLabels(t, [...new Set([...t.labels, g.id])]));
 					break;
 				}
 			}

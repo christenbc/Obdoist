@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { patchLine } from "../src/codec";
-import { buildAxis, dateAt, resizeEndPatch, resizeStartPatch, shiftPatch, spanDays, taskSpan, weekGridOffset, xOf } from "../src/gantt";
+import { barDragPatch, buildAxis, dateAt, resizeEndPatch, resizeStartPatch, shiftPatch, spanDays, taskSpan, weekGridOffset, xOf } from "../src/gantt";
 
 const apply = (line: string, patch: object) => patchLine(line, patch);
 
@@ -50,6 +50,11 @@ describe("resizing", () => {
 	it("a lone 📅 is kept as the date (⏳) when its right edge is extended", () => {
 		expect(apply("- [ ] a 📅 2026-11-12", resizeEndPatch({ due: "2026-11-12" }, "2026-11-16"))).toBe("- [ ] a 📅 2026-11-16 ⏳ 2026-11-12");
 		expect(resizeEndPatch({ due: "2026-11-12" }, "2026-11-12")).toEqual({});
+	});
+	it("applies one drag to a task of its own", () => {
+		expect(barDragPatch({ scheduled: "2026-11-12", due: "2026-11-14" }, "move", 2)).toEqual({ scheduled: "2026-11-14", due: "2026-11-16" });
+		expect(barDragPatch({ scheduled: "2026-11-12" }, "move", 0)).toEqual({});
+		expect(barDragPatch({}, "move", 3)).toEqual({});
 	});
 	it("a task with only 🛫 gets a date at the dragged end", () => {
 		expect(resizeEndPatch({ start: "2026-11-10" }, "2026-11-14")).toEqual({ due: "2026-11-14" });

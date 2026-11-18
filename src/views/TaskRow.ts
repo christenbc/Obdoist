@@ -14,6 +14,7 @@ import { Selection } from "./selection";
 import { effectiveTarget, periodOf } from "../habitlog";
 import { parseRecurrence } from "../recurrence";
 import { TaskEditor, type SectionRef } from "../editor";
+import { anchorOrder, structuralDrag, tasksForDrag } from "./dragset";
 import { confirmTaskDelete } from "./DeleteTask";
 import type ObdoistPlugin from "../main";
 
@@ -356,8 +357,97 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	else menu.showAtPosition(ev);
 }
 
-/** Task currently being dragged (dataTransfer cannot be read during dragover). */
-export let currentDrag: Task | null = null;
+/** Tasks currently being dragged (dataTransfer cannot be read during dragover). */
+export interface TaskDrag {
+	/** the row the pointer grabbed */
+	primary: Task;
+	/** every task the drop applies to, in on-screen order */
+	tasks: Task[];
+}
+export let currentDrag: TaskDrag | null = null;
+
+/** The off-screen image the browser snapshots while several tasks are dragged. */
+let dragImage: HTMLElement | null = null;
+
+function markDragging(source: HTMLElement, tasks: Task[], on: boolean): void {
+	source.toggleClass("is-dragging", on);
+	const ids = new Set(tasks.map((t) => Selection.id(t)));
+	const root = source.closest(".tdt-root") ?? source.ownerDocument.body;
+	root.querySelectorAll<HTMLElement>(".tdt-row[data-id]").forEach((r) => {
+		if (ids.has(r.dataset.id!)) r.toggleClass("is-dragging", on);
+	});
+}
+
+/** A count on the drag image when more than one task is coming along. */
+function paintDragCount(e: DragEvent, source: HTMLElement, n: number): void {
+	if (n < 2) return;
+	const ghost = document.querySelector<HTMLElement>(".tdt-drag-ghost");
+	const host = ghost ?? (source.cloneNode(true) as HTMLElement);
+	if (!host.querySelector(".tdt-drag-count")) {
+		const badge = document.createElement("span");
+		badge.className = "tdt-drag-count";
+		badge.textContent = String(n);
+		host.appendChild(badge);
+	}
+	if (ghost || !e.dataTransfer) return;
+	const rect = source.getBoundingClientRect();
+	host.classList.add("tdt-drag-image");
+	host.style.width = `${rect.width}px`;
+	host.style.top = "-1000px";
+	host.style.left = "0";
+	document.body.appendChild(host);
+	const ox = Number.isFinite(e.offsetX) ? e.offsetX : Math.round(rect.width / 2);
+	const oy = Number.isFinite(e.offsetY) ? e.offsetY : 12;
+	e.dataTransfer.setDragImage(host, ox, oy);
+	dragImage = host;
+}
+
+/** Start a task drag. A grabbed task that is part of a multi-selection carries all of them. */
+export function beginTaskDrag(ctx: UICtx, task: Task, source: HTMLElement, e: DragEvent): void {
+	const tasks = tasksForDrag(task, ctx.selection, ctx.plugin.index.all, visibleIds(source));
+	currentDrag = { primary: task, tasks };
+	e.dataTransfer?.setData("text/tdt-task", task.key);
+	e.dataTransfer?.setData("text/plain", task.title);
+	paintDragCount(e, source, tasks.length);
+	markDragging(source, tasks, true);
+}
+
+export function endTaskDrag(): void {
+	currentDrag = null;
+	document
+		.querySelectorAll(".tdt-row.is-dragging, .tdt-cal-chip.is-dragging, .tdt-tg-adchip.is-dragging, .tdt-tg-ev.is-dragging")
+		.forEach((el) => el.removeClass("is-dragging"));
+	dragImage?.remove();
+	dragImage = null;
+}
+
+/** The tasks a drop should change: the whole drag, or the one task named by the payload. */
+export function droppedTasks(ctx: UICtx, key: string | undefined): Task[] {
+	if (!key) return [];
+	if (currentDrag?.primary.key === key) return currentDrag.tasks;
+	const task = ctx.plugin.index.all.find((x) => x.key === key);
+	return task ? [task] : [];
+}
+
+/** One task keeps its own undo label; several are one bulk step. */
+export async function applyToDragged(ed: TaskEditor, tasks: Task[], op: (task: Task) => Promise<void>): Promise<boolean> {
+	if (!tasks.length) return false;
+	if (tasks.length === 1) {
+		const ok = await ed.run(async () => {
+			await op(tasks[0]);
+			return true;
+		});
+		return ok === true;
+	}
+	const res = await ed.bulk(tasks, op);
+	if (res.failed || res.blocked) {
+		const parts = [t("bulk.done", res.ok)];
+		if (res.blocked) parts.push(t("bulk.skippedBlocked", res.blocked));
+		if (res.failed) parts.push(t("bulk.failed", res.failed));
+		new Notice(parts.join(" · "));
+	}
+	return res.ok > 0;
+}
 
 /** Collapsed parents (session only), keyed so it survives re-indexing. */
 const collapsed = new Set<string>();
@@ -551,29 +641,27 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		touch = enableTouchDrag({ row, listen: (type, cb, options) => ctx.owner.registerDomEvent(row, type, cb, options) });
 		ctx.owner.registerDomEvent(row, "dragstart", (e) => {
 			e.stopPropagation();
-			currentDrag = task;
-			e.dataTransfer?.setData("text/tdt-task", task.key);
-			e.dataTransfer?.setData("text/plain", task.title);
-			row.addClass("is-dragging");
+			beginTaskDrag(ctx, task, row, e);
 		});
 		const clearMarks = () => {
 			for (const c of ["is-nest-target", "is-drop-before", "is-drop-after"]) row.removeClass(c);
 		};
 		ctx.owner.registerDomEvent(row, "dragend", () => {
-			currentDrag = null;
-			row.removeClass("is-dragging");
+			endTaskDrag();
 			document.querySelectorAll(".is-nest-target, .is-drop-before, .is-drop-after").forEach((el) => el.removeClasses(["is-nest-target", "is-drop-before", "is-drop-after"]));
 		});
 
 		/**
 		 * Where a dragged task would land on this row: the top/bottom quarter places it
-		 * before/after (same note only), the middle nests it as a sub-task.
+		 * before/after (same note as at least one of them), the middle nests it as a sub-task.
+		 * A row that is itself being dragged is not a target.
 		 */
 		const dropZone = (e: DragEvent): "before" | "after" | "nest" | null => {
 			const dragged = currentDrag;
 			if (!dragged || !e.dataTransfer?.types.includes("text/tdt-task")) return null;
-			const canNest = TaskEditor.canNest(dragged, task);
-			const canReorder = !opts.card && TaskEditor.canReorder(dragged, task);
+			if (dragged.tasks.some((t) => t === task)) return null;
+			const canNest = dragged.tasks.some((t) => TaskEditor.canNest(t, task));
+			const canReorder = !opts.card && dragged.tasks.some((t) => TaskEditor.canReorder(t, task));
 			const r = row.getBoundingClientRect();
 			const y = r.height ? (e.clientY - r.top) / r.height : 0.5;
 			if (canReorder && y < 0.28) return "before";
@@ -584,6 +672,15 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		};
 		let zone: "before" | "after" | "nest" | null = null;
 		ctx.owner.registerDomEvent(row, "dragover", (e) => {
+			if (currentDrag?.tasks.some((t) => t === task)) {
+				// a list row must not fall through into its section; a card should, so the column still receives the drop
+				if (!opts.card) {
+					e.preventDefault();
+					e.stopPropagation();
+					clearMarks();
+				}
+				return;
+			}
 			zone = dropZone(e);
 			if (!zone) return;
 			e.preventDefault();
@@ -597,28 +694,37 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		ctx.owner.registerDomEvent(row, "drop", (e) => {
 			clearMarks();
 			const dragged = currentDrag;
+			if (dragged?.tasks.some((t) => t === task)) {
+				if (!opts.card) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
+				return;
+			}
 			const z = dropZone(e) ?? zone;
 			if (!dragged || !z) return;
 			e.preventDefault();
 			e.stopPropagation();
 			currentDrag = null;
 			const ed = ctx.plugin.editor;
+			const manual = () => {
+				if (ctx.view.sortBy !== "manual") {
+					ctx.setView({ sortBy: "manual" });
+					new Notice(t("task.manualSort"));
+				}
+			};
 			if (z === "nest") {
-				void ed.run(() => ed.nestTask(dragged, task));
+				const nestable = structuralDrag(dragged.tasks).filter((t) => TaskEditor.canNest(t, task));
+				void applyToDragged(ed, nestable, (t) => ed.nestTask(t, task));
 				return;
 			}
-			void ed
-				.run(async () => {
-					await ed.reorderTask(dragged, task, z);
-					return true;
-				})
-				.then((ok) => {
-					// the order only shows when the view is sorted by it
-					if (ok && ctx.view.sortBy !== "manual") {
-						ctx.setView({ sortBy: "manual" });
-						new Notice(t("task.manualSort"));
-					}
-				});
+			const placeable = anchorOrder(
+				structuralDrag(dragged.tasks).filter((t) => TaskEditor.canPlace(t, task)),
+				z,
+			);
+			void applyToDragged(ed, placeable, (t) => ed.placeTask(t, task, z)).then((ok) => {
+				if (ok) manual();
+			});
 		});
 	}
 	return row;

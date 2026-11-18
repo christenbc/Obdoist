@@ -6,7 +6,7 @@ import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
 import { navKey, showsAsInProgress, type CalRange, type Task } from "../model";
-import { renderRow, toggleTask, type UICtx } from "./TaskRow";
+import { applyToDragged, beginTaskDrag, droppedTasks, endTaskDrag, renderRow, toggleTask, type UICtx } from "./TaskRow";
 
 const HOUR_PX = 48;
 const SNAP_MIN = 15;
@@ -75,12 +75,10 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 		if (!l) deadlines.set(d, (l = []));
 		l.push(task);
 	}
-	const find = (key: string) => ctx.plugin.index.all.find((x) => x.key === key);
-
 	const wrap = parent.createDiv({ cls: `tdt-cal tdt-cal-${range}` });
 	renderHeader(wrap, ctx, range, weekStart, rerender);
-	if (range === "month") renderMonth(wrap, byDate, deadlines, ctx, weekStart, rerender, find);
-	else renderTimeGrid(wrap, byDate, deadlines, ctx, visibleDays(range, focus, weekStart), find);
+	if (range === "month") renderMonth(wrap, byDate, deadlines, ctx, weekStart, rerender);
+	else renderTimeGrid(wrap, byDate, deadlines, ctx, visibleDays(range, focus, weekStart));
 }
 
 function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart: number, rerender: () => void): void {
@@ -148,7 +146,6 @@ function renderMonth(
 	ctx: UICtx,
 	weekStart: number,
 	rerender: () => void,
-	find: (key: string) => Task | undefined,
 ): void {
 	const monthFirst = focus!.slice(0, 8) + "01";
 	const grid = wrap.createDiv({ cls: "tdt-cal-grid" });
@@ -193,7 +190,8 @@ function renderMonth(
 				e.stopPropagation();
 				ctx.openDetail(task);
 			});
-			ctx.owner.registerDomEvent(c, "dragstart", (e) => e.dataTransfer?.setData("text/tdt-task", task.key));
+			ctx.owner.registerDomEvent(c, "dragstart", (e) => beginTaskDrag(ctx, task, c, e));
+			ctx.owner.registerDomEvent(c, "dragend", () => endTaskDrag());
 		});
 		if (entries.length > 3) chips.createDiv({ cls: "tdt-cal-more", text: `+${entries.length - 3}` });
 		const dots = cell.createDiv({ cls: "tdt-cal-dots" });
@@ -213,11 +211,11 @@ function renderMonth(
 		ctx.owner.registerDomEvent(cell, "dragleave", () => cell.removeClass("is-drop"));
 		ctx.owner.registerDomEvent(cell, "drop", (e) => {
 			cell.removeClass("is-drop");
-			const key = e.dataTransfer?.getData("text/tdt-task");
-			const task = key ? find(key) : undefined;
-			if (!task) return;
+			const tasks = droppedTasks(ctx, e.dataTransfer?.getData("text/tdt-task"));
+			if (!tasks.length) return;
 			e.preventDefault();
-			void ctx.plugin.editor.run(() => ctx.plugin.editor.update(task, datePatch(task, date)));
+			const ed = ctx.plugin.editor;
+			void applyToDragged(ed, tasks, (t) => ed.update(t, datePatch(t, date)));
 		});
 	}
 
@@ -297,7 +295,6 @@ function renderTimeGrid(
 	deadlines: Map<string, Task[]>,
 	ctx: UICtx,
 	days: string[],
-	find: (key: string) => Task | undefined,
 ): void {
 	const ed = ctx.plugin.editor;
 	syncAllDayDefault(ctx.plugin.settings.allDayOpen);
@@ -329,12 +326,11 @@ function renderTimeGrid(
 		ctx.owner.registerDomEvent(cell, "dragleave", () => cell.removeClass("is-drop"));
 		ctx.owner.registerDomEvent(cell, "drop", (e) => {
 			cell.removeClass("is-drop");
-			const key = e.dataTransfer?.getData("text/tdt-task");
-			const task = key ? find(key) : undefined;
-			if (!task) return;
+			const tasks = droppedTasks(ctx, e.dataTransfer?.getData("text/tdt-task"));
+			if (!tasks.length) return;
 			e.preventDefault();
 			const time = withTime(e);
-			void ed.run(() => ed.update(task, { ...datePatch(task, date), time }));
+			void applyToDragged(ed, tasks, (t) => ed.update(t, { ...datePatch(t, date), time }));
 		});
 	};
 	const renderAllDayEntry = (parent: HTMLElement, task: Task, date: string, deadline: boolean): HTMLElement => {
@@ -358,7 +354,8 @@ function renderTimeGrid(
 		});
 		paintTitle(chip.createSpan({ cls: "tdt-tg-title" }), task, ctx);
 		ctx.owner.registerDomEvent(chip, "click", () => ctx.openDetail(task));
-		ctx.owner.registerDomEvent(chip, "dragstart", (e) => e.dataTransfer?.setData("text/tdt-task", task.key));
+		ctx.owner.registerDomEvent(chip, "dragstart", (e) => beginTaskDrag(ctx, task, chip, e));
+		ctx.owner.registerDomEvent(chip, "dragend", () => endTaskDrag());
 		return chip;
 	};
 	for (const d of days) {
@@ -451,9 +448,10 @@ function renderTimeGrid(
 
 			ctx.owner.registerDomEvent(ev, "click", () => ctx.openDetail(task));
 			ctx.owner.registerDomEvent(ev, "dragstart", (e) => {
-				e.dataTransfer?.setData("text/tdt-task", task.key);
+				beginTaskDrag(ctx, task, ev, e);
 				e.dataTransfer?.setData("text/tdt-grab", String(e.offsetY));
 			});
+			ctx.owner.registerDomEvent(ev, "dragend", () => endTaskDrag());
 
 			// resize handle (pointer events so it also works with touch)
 			const handle = ev.createDiv({ cls: "tdt-tg-resize", attr: { "aria-label": "Resize" } });

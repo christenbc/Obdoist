@@ -7,8 +7,9 @@ import { navKey } from "../model";
 import { renderInline } from "../inline";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
+import { anchorOrder, structuralDrag } from "./dragset";
 import * as row from "./TaskRow";
-import { renderTaskTree, type UICtx } from "./TaskRow";
+import { applyToDragged, droppedTasks, renderTaskTree, type UICtx } from "./TaskRow";
 
 const collapsed = new Set<string>();
 
@@ -194,7 +195,7 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 		// drag a sub-task onto empty space to promote it to a top-level task
 		if (!(hasSections && isSectionGroup) && ctx.nav.type !== "completed") {
 			ctx.owner.registerDomEvent(section, "dragover", (e) => {
-				if (!row.currentDrag?.parent) return;
+				if (!row.currentDrag?.tasks.some((t) => t.parent)) return;
 				e.preventDefault();
 				section.addClass("is-drop");
 			});
@@ -203,10 +204,10 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 			});
 			ctx.owner.registerDomEvent(section, "drop", (e) => {
 				section.removeClass("is-drop");
-				const task = row.currentDrag;
-				if (!task?.parent) return;
+				const tasks = anchorOrder(structuralDrag(row.currentDrag?.tasks ?? []).filter((t) => t.parent), "after");
+				if (!tasks.length) return;
 				e.preventDefault();
-				void ed.run(() => ed.unnestTask(task));
+				void applyToDragged(ed, tasks, (t) => ed.unnestTask(t));
 			});
 		}
 
@@ -251,11 +252,12 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 			});
 			ctx.owner.registerDomEvent(section, "drop", (e) => {
 				section.removeClass("is-drop");
-				const k = e.dataTransfer?.getData("text/tdt-task");
-				const task = k ? ctx.plugin.index.all.find((x) => x.key === k) : undefined;
-				if (!task) return;
+				const tasks = structuralDrag(droppedTasks(ctx, e.dataTransfer?.getData("text/tdt-task"))).filter(
+					(t) => !ctx.projectPath || t.path === ctx.projectPath,
+				);
+				if (!tasks.length) return;
 				e.preventDefault();
-				void ed.run(() => ed.moveToSection(task, refOf(g)));
+				void applyToDragged(ed, tasks, (t) => ed.moveToSection(t, refOf(g)));
 			});
 		}
 	}

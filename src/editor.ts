@@ -210,6 +210,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	moveTask: "undo.taskMoved",
 	moveToSection: "undo.taskMoved",
 	reorderTask: "undo.taskMoved",
+	placeTask: "undo.taskMoved",
 	nestTask: "undo.taskMoved",
 	unnestTask: "undo.taskMoved",
 	createProject: "undo.projectCreated",
@@ -1310,11 +1311,16 @@ export class TaskEditor {
 		return true;
 	}
 
-	/** Can `task` be placed right before/after `target`? Same note, and not inside its own block. */
-	static canReorder(task: Task, target: Task): boolean {
-		if (task === target || task.path !== target.path) return false;
+	/** Can `task` sit beside `target`? Not itself, and not inside its own block. Works across notes. */
+	static canPlace(task: Task, target: Task): boolean {
+		if (task === target) return false;
 		for (let p: Task | undefined = target; p; p = p.parent) if (p === task) return false;
 		return true;
+	}
+
+	/** Can `task` be placed right before/after `target`? Same note, and not inside its own block. */
+	static canReorder(task: Task, target: Task): boolean {
+		return task.path === target.path && TaskEditor.canPlace(task, target);
 	}
 
 	/**
@@ -1324,6 +1330,28 @@ export class TaskEditor {
 	async reorderTask(task: Task, target: Task, where: "before" | "after"): Promise<void> {
 		if (!TaskEditor.canReorder(task, target)) throw new NestError();
 		await this.relocateInFile(task, target, where);
+	}
+
+	/**
+	 * Put `task` (with its block) immediately before or after `target`, at
+	 * `target`'s level. Same note, or another: the block is copied first and
+	 * removed from the source only afterwards.
+	 */
+	async placeTask(task: Task, target: Task, where: "before" | "after"): Promise<void> {
+		if (!TaskEditor.canPlace(task, target)) throw new NestError();
+		if (task.path === target.path) {
+			await this.relocateInFile(task, target, where);
+			return;
+		}
+		let block: string[] = [];
+		await this.mutate(task, (lines, i, end) => {
+			block = lines.slice(i, end + 1);
+		});
+		await this.mutate(target, (lines, i, end) => {
+			const indent = /^\s*/.exec(lines[i])![0];
+			lines.splice(where === "before" ? i : end + 1, 0, ...TaskEditor.reindent(block, task.indent, indent));
+		});
+		await this.delete(task);
 	}
 
 	/** Re-indent a block whose first line had indent `from` so it starts at indent `to`. */

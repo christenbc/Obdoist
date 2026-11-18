@@ -1,13 +1,11 @@
 import { setIcon } from "obsidian";
-import { labelColorClass, type LinePatch } from "../codec";
+import { labelColorClass } from "../codec";
 import { addDays, diffDays, parseYmd, weekday } from "../dates";
 import { nestedSubtasks, type Group } from "../filters";
 import {
+	barDragPatch,
 	buildAxis,
 	dateAt,
-	resizeEndPatch,
-	resizeStartPatch,
-	shiftPatch,
 	spanDays,
 	taskSpan,
 	weekGridOffset,
@@ -19,7 +17,8 @@ import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
 import { navKey, showsAsInProgress, type GanttZoom, type Task } from "../model";
 import { datePatch } from "../taskdates";
-import { blockerNames, toggleTask, type UICtx } from "./TaskRow";
+import { tasksForDrag } from "./dragset";
+import { applyToDragged, blockerNames, toggleTask, type UICtx } from "./TaskRow";
 
 const ROW_H = 36;
 const ZOOMS: GanttZoom[] = ["day", "week", "month"];
@@ -353,17 +352,21 @@ function renderBar(lane: HTMLElement, task: Task, span: NonNullable<ReturnType<t
 				if (mode === "move") ctx.openDetail(task);
 				return;
 			}
-			let patch: LinePatch = {};
-			if (delta) {
-				if (mode === "move") patch = shiftPatch(task, delta);
-				else if (mode === "start") patch = resizeStartPatch(task, addDays(span.start, delta));
-				else patch = resizeEndPatch(task, addDays(span.end, delta));
-			}
-			if (!Object.keys(patch).length) {
+			const jobs = tasksForDrag(task, ctx.selection, ctx.plugin.index.all, [])
+				.map((t) => ({ t, patch: barDragPatch(t, mode, delta) }))
+				.filter((j) => Object.keys(j.patch).length);
+			if (!jobs.length) {
 				restore();
 				return;
 			}
-			void ed.run(() => ed.update(task, patch));
+			void applyToDragged(
+				ed,
+				jobs.map((j) => j.t),
+				(t) => {
+					const patch = jobs.find((j) => j.t === t)?.patch;
+					return patch ? ed.update(t, patch) : Promise.resolve();
+				},
+			);
 		};
 		target.addEventListener("pointermove", onMove);
 		target.addEventListener("pointerup", onUp);

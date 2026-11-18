@@ -828,8 +828,25 @@ describe("reordering by drag and drop", () => {
 	it("refuses other notes, itself and its own descendants", async () => {
 		const [two, child, other] = [ctx.find("two"), ctx.find("two child"), ctx.find("elsewhere")];
 		expect(TaskEditor.canReorder(two, other)).toBe(false);
+		expect(TaskEditor.canPlace(two, other)).toBe(true);
 		expect(TaskEditor.canReorder(two, two)).toBe(false);
 		await expect(ctx.ed.reorderTask(two, child, "after")).rejects.toBeInstanceOf(NestError);
+		await expect(ctx.ed.placeTask(two, child, "after")).rejects.toBeInstanceOf(NestError);
+	});
+
+	it("places several tasks before a target, keeping order, and brings one in from another note", async () => {
+		const [two, four, other, one] = ctx.findMany("two", "four", "elsewhere", "one");
+		await ctx.ed.bulk([two, four, other], (t) => ctx.ed.placeTask(t, one, "before"));
+		expect(a()).toBe(
+			["- [ ] two", "\t- [ ] two child", "- [ ] four", "- [ ] elsewhere", "- [ ] one", "\t- > odesc", "- [ ] three"].join("\n"),
+		);
+		expect(ctx.vault.files.get("b.md")).toBe("");
+	});
+
+	it("places several tasks after a target when applied last-to-first", async () => {
+		const [four, two, three] = ctx.findMany("four", "two", "three");
+		await ctx.ed.bulk([four, two], (t) => ctx.ed.placeTask(t, three, "after"));
+		expect(a()).toBe(["- [ ] one", "\t- > odesc", "- [ ] three", "- [ ] two", "\t- [ ] two child", "- [ ] four"].join("\n"));
 	});
 });
 

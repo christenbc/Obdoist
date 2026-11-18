@@ -62,6 +62,15 @@ export function resizeEndPatch(x: Dates, newEnd: string): LinePatch {
 	return x.scheduled ? { due: end } : { scheduled: date, due: end };
 }
 
+/** One bar drag, applied to a task of its own: move shifts every date, an edge resizes that task's span. */
+export function barDragPatch(x: Dates, mode: "move" | "start" | "end", delta: number): LinePatch {
+	if (!delta) return {};
+	if (mode === "move") return shiftPatch(x, delta);
+	const span = taskSpan(x);
+	if (!span) return {};
+	return mode === "start" ? resizeStartPatch(x, addDays(span.start, delta)) : resizeEndPatch(x, addDays(span.end, delta));
+}
+
 export interface Axis {
 	first: string;
 	last: string;
