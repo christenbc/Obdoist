@@ -533,6 +533,21 @@ button.tdt-reset {
 .tdt-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .tdt-delete-actions { display: flex; gap: 8px; margin-left: auto; }
 .tdt-delete-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: 8px 0 0; }
+.tdt-delete-notes {
+	display: flex; flex-direction: column; margin-top: 10px; max-height: 280px; overflow: auto;
+	border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
+}
+.tdt-delete-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; cursor: pointer; }
+.tdt-delete-note.is-all {
+	position: sticky; top: 0; z-index: 1; background: var(--modal-background);
+	border-bottom: 1px solid var(--background-modifier-border); font-weight: var(--font-medium);
+}
+.tdt-delete-note:hover { background: var(--background-modifier-hover); }
+.tdt-delete-note.is-all:hover { background: var(--modal-background); box-shadow: inset 0 0 0 100px var(--background-modifier-hover); }
+.tdt-delete-note input { margin: 3px 0 0; flex: none; }
+.tdt-delete-note-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.tdt-delete-note-name { overflow-wrap: anywhere; }
+.tdt-delete-note-meta { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .tdt-quickadd .tdt-modal-footer { justify-content: flex-end; }
 
 .tdt-detail-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; }

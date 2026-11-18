@@ -1750,7 +1750,13 @@ describe("flexible habits (🎯 N per week)", () => {
 		ctx.vault.set("Other.md", "keep ![[Obdoist/notes/files/shared.png]]\n");
 		ctx.vault.set("tasks/active.md", "- [ ] [[Llamar a Ana]]\n\t- [ ] [[Child note]]\n- [ ] also [[Llamar a Ana]]\n");
 		const task = ctx.find("[[Llamar a Ana]]");
-		expect(ctx.ed.deletionNotes([task])).toMatchObject({ notes: [{ name: "Llamar a Ana" }, { name: "Child note" }], shared: 1 });
+		expect(ctx.ed.deletionNotes([task])).toMatchObject({
+			notes: [
+				{ name: "Llamar a Ana", shared: 1 },
+				{ name: "Child note", shared: 0 },
+			],
+			shared: 1,
+		});
 		await ctx.ed.delete(task, true);
 		expect(ctx.vault.files.get("tasks/active.md")).toContain("also [[Llamar a Ana]]");
 		expect(ctx.vault.files.get("tasks/active.md")).not.toContain("Child note");
@@ -1764,5 +1770,30 @@ describe("flexible habits (🎯 N per week)", () => {
 		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toContain("foto.png");
 		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(true);
 		expect(ctx.vault.files.has("Obdoist/notes/files/kid.png")).toBe(true);
+	});
+
+	it("trashes only the notes named in a bulk delete and keeps the rest", async () => {
+		await ctx.vault.createBinary("Obdoist/notes/files/foto.png", new Uint8Array([1]).buffer);
+		await ctx.vault.createBinary("Obdoist/notes/files/leche.png", new Uint8Array([2]).buffer);
+		await ctx.vault.createBinary("Obdoist/notes/files/shared.png", new Uint8Array([3]).buffer);
+		ctx.vault.set("Obdoist/notes/Llamar a Ana.md", "# Llamar a Ana\n\n![[Obdoist/notes/files/foto.png]]\n![[Obdoist/notes/files/shared.png]]\n");
+		ctx.vault.set("Obdoist/notes/Comprar leche.md", "# Comprar\n\n![[Obdoist/notes/files/leche.png]]\n![[Obdoist/notes/files/shared.png]]\n");
+		ctx.vault.set("tasks/active.md", "- [ ] [[Llamar a Ana]]\n- [ ] [[Comprar leche]]\n");
+		const tasks = ctx.findMany("[[Llamar a Ana]]", "[[Comprar leche]]");
+		const plan = ctx.ed.deletionNotes(tasks);
+		expect(plan.notes.map((n) => n.name)).toEqual(["Llamar a Ana", "Comprar leche"]);
+		await ctx.ed.bulk(tasks, (x) => ctx.ed.delete(x, [plan.notes[0].path]));
+		expect(ctx.vault.files.has("Obdoist/notes/Llamar a Ana.md")).toBe(false);
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(false);
+		expect(ctx.vault.files.get("Obdoist/notes/Comprar leche.md")).toContain("leche.png");
+		expect(ctx.vault.files.has("Obdoist/notes/files/leche.png")).toBe(true);
+		expect(ctx.vault.files.has("Obdoist/notes/files/shared.png")).toBe(true);
+		expect(ctx.vault.files.get("tasks/active.md")).not.toContain("[[");
+		await ctx.ed.undoLast();
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("[[Llamar a Ana]]");
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("[[Comprar leche]]");
+		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toContain("foto.png");
+		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(true);
+		expect(ctx.vault.files.get("Obdoist/notes/Comprar leche.md")).toContain("leche.png");
 	});
 });

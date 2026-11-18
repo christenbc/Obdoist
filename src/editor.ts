@@ -770,12 +770,18 @@ export class TaskEditor {
 		return out;
 	}
 
-	delete(task: Task, withNotes = false): Promise<void> {
+	/**
+	 * Remove the task and its child lines.
+	 * `true` also trashes every linked note. A list trashes only those paths.
+	 */
+	delete(task: Task, withNotes: boolean | readonly string[] = false): Promise<void> {
 		return this.deleteTask(task, withNotes);
 	}
 
-	private async deleteTask(task: Task, withNotes: boolean): Promise<void> {
-		if (withNotes) await this.removeOwnedNotes(this.subtree(task));
+	private async deleteTask(task: Task, withNotes: boolean | readonly string[]): Promise<void> {
+		if (withNotes === true || (Array.isArray(withNotes) && withNotes.length > 0)) {
+			await this.removeOwnedNotes(this.subtree(task), withNotes === true ? undefined : new Set(withNotes));
+		}
 		return this.mutate(task, (lines, i, end) => {
 			lines.splice(i, end - i + 1);
 		});
@@ -818,7 +824,7 @@ export class TaskEditor {
 	 * Notes a deletion would offer to trash, and how many other tasks still link them.
 	 * `tasks` is the selection; sub-tasks of each one are included.
 	 */
-	deletionNotes(tasks: Task[]): { notes: { path: string; name: string }[]; shared: number } {
+	deletionNotes(tasks: Task[]): { notes: { path: string; name: string; shared: number }[]; shared: number } {
 		const all: Task[] = [];
 		const keys = new Set<string>();
 		for (const t of tasks) {
@@ -830,20 +836,27 @@ export class TaskEditor {
 		}
 		const notes = this.noteFiles(all).map((f) => ({ path: f.path, name: f.basename }));
 		const paths = new Set(notes.map((n) => n.path));
+		const linkedBy = new Map<string, number>();
 		let shared = 0;
 		for (const t of this.index.all) {
 			if (keys.has(t.key)) continue;
 			const link = titleNoteLink(t.title) ?? titleNoteLink(t.titleRaw);
 			if (!link) continue;
 			const path = this.resolveLink(link);
-			if (path && paths.has(path)) shared++;
+			if (!path || !paths.has(path)) continue;
+			shared++;
+			linkedBy.set(path, (linkedBy.get(path) ?? 0) + 1);
 		}
-		return { notes, shared };
+		return { notes: notes.map((n) => ({ ...n, shared: linkedBy.get(n.path) ?? 0 })), shared };
 	}
 
-	/** Trash each linked note, and attachments under `files/` that no note outside this set uses. */
-	private async removeOwnedNotes(tasks: Task[]): Promise<void> {
-		const notes = this.noteFiles(tasks);
+	/**
+	 * Trash each linked note, and attachments under `files/` that no note outside this set uses.
+	 * `only` limits the trash to those paths; omitted, every linked note goes.
+	 */
+	private async removeOwnedNotes(tasks: Task[], only?: Set<string>): Promise<void> {
+		let notes = this.noteFiles(tasks);
+		if (only) notes = notes.filter((n) => only.has(n.path));
 		if (!notes.length) return;
 		const own = new Set(notes.map((n) => n.path));
 		const folder = this.notesFolderPath();

@@ -775,10 +775,10 @@ export class TaskDetailModal extends Modal {
 				.onClick(() => {
 					void (async () => {
 						const plan = this.ed.deletionNotes([task]);
-						const choice = await confirmTaskDelete(this.app, { count: 1, notes: plan.notes.map((n) => n.name), shared: plan.shared });
+						const choice = await confirmTaskDelete(this.app, { count: 1, notes: plan.notes, shared: plan.shared });
 						if (!choice) return;
 						void this.ed.run(async () => {
-							await this.ed.delete(task, choice === "notes");
+							await this.ed.delete(task, choice.notes);
 							this.discarding = true;
 							this.close();
 						});

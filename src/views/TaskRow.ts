@@ -348,8 +348,8 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 			.onClick(() => {
 				void (async () => {
 					const plan = ed.deletionNotes([task]);
-					const choice = await confirmTaskDelete(ctx.app, { count: 1, notes: plan.notes.map((n) => n.name), shared: plan.shared });
-					if (choice) void ed.run(() => ed.delete(task, choice === "notes"));
+					const choice = await confirmTaskDelete(ctx.app, { count: 1, notes: plan.notes, shared: plan.shared });
+					if (choice) void ed.run(() => ed.delete(task, choice.notes));
 				})();
 			}),
 	);
