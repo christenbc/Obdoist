@@ -5,5 +5,9 @@
   "minAppVersion": "1.7.2",
   "description": "Task views (Inbox, Today, Upcoming, projects, labels; list, board and calendar) over plain Markdown tasks in the Obsidian Tasks emoji format. Inspired by Todoist.",
   "author": "Christen",
-  "isDesktopOnly": false
+  "isDesktopOnly": false,
+  "fundingUrl": {
+    "GitHub Sponsors": "https://github.com/sponsors/christenbc",
+    "Buy Me a Coffee": "https://buymeacoffee.com/christen.bc"
+  }
 }
