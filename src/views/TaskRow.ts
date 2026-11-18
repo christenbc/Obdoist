@@ -39,13 +39,129 @@ function withCurrent(label: string, current: string): DocumentFragment {
  * but is missing from the typings. The flyout stays a DOM menu: native menus
  * cannot draw avatars or coloured flags.
  */
-export function submenu(menu: Menu, title: string | DocumentFragment, icon: string, fill: (sub: Menu) => void): void {
+export function submenu(menu: Menu, title: string | DocumentFragment, icon: string, fill: (sub: Menu) => void, checked = false): void {
 	menu.addItem((item) => {
 		item.setTitle(title).setIcon(icon);
+		if (checked) item.setChecked(true);
 		const sub = (item as unknown as { setSubmenu(): Menu }).setSubmenu();
 		sub.setUseNativeMenu(false);
 		fill(sub);
 	});
+}
+
+/**
+ * Obsidian's `openSubmenu` will not replace a flyout when this menu is itself
+ * a flyout. The guard looks the hovered row up in the parent menu, where it
+ * does not live, and then returns — so the previous project's sections stay
+ * open. Close that flyout first; the stock method then opens the one under
+ * the pointer (and a row with no sections leaves none open).
+ */
+function repairSiblingSubmenus(menu: Menu): void {
+	const m = menu as Menu & {
+		currentSubmenu?: unknown;
+		openSubmenu: (item: { submenu?: unknown }) => void;
+		openSubmenuSoon: ((item: { submenu?: unknown }) => void) & { cancel?: () => void };
+		closeSubmenu: () => void;
+	};
+	if (!m.openSubmenu || !m.closeSubmenu) return;
+	const origOpen = m.openSubmenu.bind(m);
+	m.openSubmenu = (item) => {
+		if (m.currentSubmenu && m.currentSubmenu !== item?.submenu) m.closeSubmenu();
+		origOpen(item);
+	};
+	// Hover opens on a delay, and that timer was bound to the stock method.
+	let timer = 0;
+	let deadline = 0;
+	let pending: { submenu?: unknown } | null = null;
+	const soon = (item: { submenu?: unknown }) => {
+		pending = item;
+		deadline = Date.now() + 250;
+		if (timer) return;
+		const tick = () => {
+			const left = deadline - Date.now();
+			if (left > 0) {
+				timer = window.setTimeout(tick, left);
+				return;
+			}
+			timer = 0;
+			const next = pending;
+			pending = null;
+			if (next) m.openSubmenu(next);
+		};
+		timer = window.setTimeout(tick, 250);
+	};
+	soon.cancel = () => {
+		window.clearTimeout(timer);
+		timer = 0;
+		pending = null;
+	};
+	m.openSubmenuSoon = soon;
+}
+
+/** Headings of a project note, in file order. Empty when the note has none (or does not exist yet). */
+function projectSections(plugin: ObdoistPlugin, name: string): Section[] {
+	return plugin.index.sectionsOf(plugin.editor.targetPath(name));
+}
+
+/**
+ * Inbox, then each project. A project with sections opens another flyout:
+ * the zone above the first heading, then each heading (nested ones indented).
+ */
+export function fillProjectMenu(
+	menu: Menu,
+	plugin: ObdoistPlugin,
+	task: { project?: string; section?: string; sectionLine?: number } | null,
+	move: (project?: string, section?: SectionRef | null) => void,
+): void {
+	repairSiblingSubmenus(menu);
+	menu.addItem((i) =>
+		i
+			.setTitle(t("nav.inbox"))
+			.setIcon("inbox")
+			.setChecked(!!task && !task.project)
+			.onClick(() => move(undefined)),
+	);
+	for (const name of plugin.index.projectNames()) {
+		const sections = projectSections(plugin, name);
+		const here = !!task && task.project === name;
+		if (!sections.length) {
+			menu.addItem((i) =>
+				i
+					.setTitle(name)
+					.setIcon("folder")
+					.setChecked(here)
+					.onClick(() => move(name)),
+			);
+			continue;
+		}
+		const named = task?.section ? sections.filter((s) => s.name === task.section) : [];
+		const current = here ? sections.find((s) => s.line === task?.sectionLine) ?? (named.length === 1 ? named[0] : undefined) : undefined;
+		submenu(
+			menu,
+			name,
+			"folder",
+			(sub) => {
+				sub.addItem((i) =>
+					i
+						.setTitle(t("section.none"))
+						.setIcon("minus")
+						.setChecked(here && !task?.section)
+						.onClick(() => move(name, null)),
+				);
+				for (const s of sections) {
+					sub.addItem((i) => {
+						i.setTitle(s.name)
+							.setIcon("heading")
+							.setChecked(current?.line === s.line)
+							.onClick(() => move(name, { name: s.name, line: s.line }));
+						const depth = s.level - 2;
+						if (depth > 0) (i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-depth-${Math.min(depth, 4)}`);
+					});
+				}
+			},
+			here,
+		);
+	}
 }
 
 export interface UICtx {
@@ -213,23 +329,9 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 				sub.addItem((i) => i.setTitle(t("assignee.none")).setIcon("user-x").onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
 		});
 	}
-	submenu(menu, withCurrent(t("task.project"), task.project ?? t("nav.inbox")), task.project ? "folder" : "inbox", (sub) => {
-		sub.addItem((i) =>
-			i
-				.setTitle(t("nav.inbox"))
-				.setIcon("inbox")
-				.setChecked(!task.project)
-				.onClick(() => void ed.run(() => ed.moveTask(task, undefined))),
-		);
-		for (const name of ctx.plugin.index.projectNames()) {
-			sub.addItem((i) =>
-				i
-					.setTitle(name)
-					.setIcon("folder")
-					.setChecked(name === task.project)
-					.onClick(() => void ed.run(() => ed.moveTask(task, name))),
-			);
-		}
+	const place = task.project ? (task.section ? `${task.project} · ${task.section}` : task.project) : t("nav.inbox");
+	submenu(menu, withCurrent(t("task.project"), place), task.project ? "folder" : "inbox", (sub) => {
+		fillProjectMenu(sub, ctx.plugin, task, (project, section) => void ed.run(() => ed.moveTask(task, project, section)));
 	});
 	menu.addSeparator();
 	menu.addItem((i) =>

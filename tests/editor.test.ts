@@ -434,6 +434,39 @@ describe("project sections", () => {
 		expect(note()).toBe(NOTE);
 	});
 
+	it("moves a task into another project's section, or up to its root", async () => {
+		ctx.vault.set("tasks/active.md", "- [ ] from inbox\n\t- > note\n");
+		await ctx.ed.moveTask(ctx.find("from inbox"), "s", { name: "Todo", line: 5 });
+		const lines = note().split("\n");
+		const i = lines.findIndex((l) => l.startsWith("- [ ] from inbox"));
+		expect(lines[i - 1]).toBe("\t- > desc");
+		expect(lines[i + 1]).toBe("\t- > note");
+		expect(lines[i + 2]).toBe("");
+		expect(lines[i + 3]).toBe("## Done");
+		expect(ctx.find("from inbox").section).toBe("Todo");
+		expect(ctx.vault.files.get("tasks/active.md")).not.toContain("from inbox");
+
+		await ctx.ed.moveTask(ctx.find("from inbox"), "s", null);
+		expect(ctx.find("from inbox").section).toBeUndefined();
+		expect(note()).toContain("- [ ] top one\n- [ ] from inbox\n\t- > note");
+
+		const stayed = note();
+		await ctx.ed.moveTask(ctx.find("from inbox"), "s");
+		expect(note()).toBe(stayed);
+
+		await ctx.ed.moveTask(ctx.find("t2"), "s", { name: "Done", line: 10 });
+		expect(ctx.find("t2").section).toBe("Done");
+		expect(ctx.find("t2").description).toEqual(["desc"]);
+		expect(ctx.find("t1").section).toBe("Todo");
+	});
+
+	it("leaves the source alone when the target section is gone", async () => {
+		ctx.vault.set("tasks/active.md", "- [ ] stay\n");
+		await expect(ctx.ed.moveTask(ctx.find("stay"), "s", { name: "Gone", line: 3 })).rejects.toThrow();
+		expect(ctx.vault.files.get("tasks/active.md")).toContain("- [ ] stay");
+		expect(note()).toBe(NOTE);
+	});
+
 	it("moves a task block between sections", async () => {
 		await ctx.ed.moveToSection(ctx.find("t2"), { name: "Done", line: 10 });
 		const t2 = ctx.find("t2");

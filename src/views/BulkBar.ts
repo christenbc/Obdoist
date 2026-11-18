@@ -5,12 +5,13 @@ import { markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { Priority, Task } from "../model";
+import type { SectionRef } from "../editor";
 import { datePatch } from "../taskdates";
 import { avatarCircle } from "./Avatar";
 import { openPopover } from "./Popover";
 import type { Selection } from "./selection";
 import { parseLabels } from "./TaskProps";
-import { submenu } from "./TaskRow";
+import { fillProjectMenu, submenu } from "./TaskRow";
 import { confirmTaskDelete } from "./DeleteTask";
 
 export interface BulkHost {
@@ -125,9 +126,9 @@ function projectItems(h: BulkHost): Fill {
 	return (m) => {
 		const ed = h.plugin.editor;
 		// a sub-task travels with its parent: only move the outermost selected tasks
-		const move = (name?: string) => void apply(h, (x) => ed.moveTask(x, name), withoutDescendants(selected(h)));
-		m.addItem((i) => i.setTitle(t("nav.inbox")).setIcon("inbox").onClick(() => move(undefined)));
-		for (const name of h.plugin.index.projectNames()) m.addItem((i) => i.setTitle(name).setIcon("folder").onClick(() => move(name)));
+		const move = (project?: string, section?: SectionRef | null) =>
+			void apply(h, (x) => ed.moveTask(x, project, section), withoutDescendants(selected(h)));
+		fillProjectMenu(m, h.plugin, null, move);
 	};
 }
 

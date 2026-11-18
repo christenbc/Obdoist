@@ -1022,15 +1022,15 @@ export class TaskEditor {
 		await this.delete({ ...task, raw: block[0] }); // remove from the source only after the copy succeeded
 	}
 
-	/** Append a task block to the inbox, or to a project note's zone above its first section. */
-	private async appendBlock(project: string | undefined, block: string[], stripIndent: string): Promise<void> {
+	/** Append a task block to the inbox, or into a project note (a section, or the zone above the first one). */
+	private async appendBlock(project: string | undefined, block: string[], stripIndent: string, section: SectionRef | null = null): Promise<void> {
 		const body = block.map((l) => (stripIndent && l.startsWith(stripIndent) ? l.slice(stripIndent.length) : l));
 		const file = await this.ensureFile(this.targetPath(project));
 		await this.proc(file, (data) => {
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
 			if (project) {
 				const lines = data.split(/\r?\n/);
-				insertBlock(lines, sectionInsertionIndex(lines, null), body);
+				insertBlock(lines, sectionInsertionIndex(lines, section), body);
 				const out = lines.join(eol);
 				return out.endsWith(eol) ? out : out + eol;
 			}
@@ -1260,14 +1260,22 @@ export class TaskEditor {
 		return path;
 	}
 
-	/** Move a task block into another project note (or the inbox when `project` is undefined). */
-	async moveTask(task: Task, project?: string): Promise<void> {
-		if (this.targetPath(project) === task.path) return;
+	/**
+	 * Move a task block into another project note (or the inbox when `project` is undefined).
+	 * `section` picks a heading in that note; null is the zone above the first section.
+	 * Omitted, a project move still lands in that zone. Inside the same note, nothing
+	 * moves unless `section` is given.
+	 */
+	async moveTask(task: Task, project?: string, section?: SectionRef | null): Promise<void> {
+		if (this.targetPath(project) === task.path) {
+			if (section !== undefined) await this.moveToSection(task, section);
+			return;
+		}
 		let block: string[] = [];
 		await this.mutate(task, (lines, i, end) => {
 			block = lines.slice(i, end + 1);
 		});
-		await this.appendBlock(project, block, task.indent);
+		await this.appendBlock(project, block, task.indent, project ? (section ?? null) : null);
 		await this.delete(task); // remove from the source only after the copy succeeded
 	}
 

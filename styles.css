@@ -939,6 +939,10 @@ button.tdt-prio-btn.is-all.is-selected { color: var(--text-normal); }
 	margin-left: auto; color: var(--text-muted); font-weight: var(--font-normal);
 	max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.tdt-menu-depth-1 .menu-item-title { padding-inline-start: 12px; }
+.tdt-menu-depth-2 .menu-item-title { padding-inline-start: 24px; }
+.tdt-menu-depth-3 .menu-item-title { padding-inline-start: 36px; }
+.tdt-menu-depth-4 .menu-item-title { padding-inline-start: 48px; }
 
 /* ------------------------------------------- task dialog (decluttered) */
 .tdt-detail .tdt-detail-head { align-items: flex-start; margin-top: 14px; }
