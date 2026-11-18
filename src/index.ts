@@ -39,6 +39,7 @@ export class TaskIndex extends Events {
 	/** habit logs by habit id */
 	habits = new Map<string, HabitLog>();
 	built = false;
+	private scannedCount = 0;
 	private building: Promise<void> | null = null;
 	private emitChanged = debounce(() => this.trigger("changed"), 60, true);
 
@@ -48,7 +49,17 @@ export class TaskIndex extends Events {
 
 	/** Register vault listeners (cheap; handlers are inert until the first build). */
 	attach(plugin: Plugin): void {
-		const { vault, metadataCache } = this.app;
+		const { vault, metadataCache, workspace } = this.app;
+		// At startup the reminder watch builds the index from `onload`, possibly before the vault has listed
+		// all its files. Nothing else refills an index built too early, so once Obsidian is ready, scan again
+		// if the vault turned out to hold a different number of notes.
+		workspace.onLayoutReady(() => {
+			void (async () => {
+				await this.building;
+				const now = vault.getMarkdownFiles().length;
+				if (this.built && now !== this.scannedCount) await this.rebuild();
+			})();
+		});
 		plugin.registerEvent(
 			metadataCache.on("changed", (file, data) => {
 				if (this.isMember(file.path)) this.refreshMembers();
@@ -231,6 +242,7 @@ export class TaskIndex extends Events {
 
 	private async scan(): Promise<void> {
 		const { vault, metadataCache } = this.app;
+		this.scannedCount = vault.getMarkdownFiles().length;
 		this.files.clear();
 		this.sections.clear();
 		this.statuses.clear();

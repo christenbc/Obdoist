@@ -52,6 +52,7 @@ describe("archived projects", () => {
 				},
 			},
 			metadataCache: { on: () => ({}) },
+			workspace: { onLayoutReady: () => {} },
 		};
 		const settings = { ...DEFAULT_SETTINGS, inboxFile: "tasks/active.md", projectsFolder: "projects" };
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -71,6 +72,37 @@ describe("archived projects", () => {
 		onDelete({ path: "projects/Empty.md" });
 		expect(idx.archived.has("Empty")).toBe(false);
 		expect(idx.projectNames(true)).not.toContain("Empty");
+	});
+});
+
+describe("startup", () => {
+	it("scans again once the layout is ready if the vault listed no notes when the index was built", async () => {
+		const notes: { path: string; basename: string; extension: string }[] = [];
+		const content: Record<string, string> = { "tasks/active.md": "- [ ] inbox task" };
+		const ready: (() => void)[] = [];
+		const app = {
+			vault: {
+				getMarkdownFiles: () => notes.slice(),
+				on: () => ({}),
+				cachedRead: async (f: { path: string }) => content[f.path] ?? "",
+			},
+			metadataCache: { on: () => ({}), getFileCache: () => null },
+			workspace: { onLayoutReady: (cb: () => void) => void ready.push(cb) },
+		};
+		const settings = { ...DEFAULT_SETTINGS, inboxFile: "tasks/active.md", projectsFolder: "projects", habitsFolder: "habits", membersFolder: "members", notesFolder: "notes" };
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const idx = new TaskIndex(app as any, () => settings);
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		idx.attach({ registerEvent: () => {} } as any);
+
+		await idx.ensureBuilt(); // what the reminder watch does from `onload`
+		expect(idx.built).toBe(true);
+		expect(idx.all).toHaveLength(0);
+
+		notes.push({ path: "tasks/active.md", basename: "active", extension: "md" });
+		ready.forEach((cb) => cb());
+		await new Promise((r) => setTimeout(r, 20));
+		expect(idx.all.map((t) => t.title)).toEqual(["inbox task"]);
 	});
 });
 
