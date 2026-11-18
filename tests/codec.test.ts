@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChild, cleanLabelColors, isArchivedStatus, labelColor, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, setLabelsInTitle } from "../src/codec";
+import { classifyChild, cleanLabelColors, isArchivedStatus, isLabelName, labelColor, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseLine, patchLine, renameLabelInText, setLabelsInTitle } from "../src/codec";
 import { parseNatural } from "../src/dates";
 import { nextOccurrence, parseRecurrence } from "../src/recurrence";
 
@@ -82,6 +82,18 @@ describe("labels anywhere on the line", () => {
 		expect(patchLine("- [ ] ship #old 🔺 📅 2026-11-13 #trabajo", { labels: ["new"] })).toBe("- [ ] ship #new 🔺 📅 2026-11-13");
 		expect(patchLine("- [ ] ship 📅 2026-11-13 #a", { labels: [] })).toBe("- [ ] ship 📅 2026-11-13");
 		expect(patchLine("- [ ] [[nota#sec]] 📅 2026-11-13", { labels: ["x"] })).toBe("- [ ] [[nota#sec]] #x 📅 2026-11-13");
+	});
+	it("renames a tag in place and leaves links, code and a tag the line already has", () => {
+		expect(isLabelName("compras")).toBe(true);
+		expect(isLabelName("a b")).toBe(false);
+		expect(isLabelName("a*b")).toBe(false);
+		expect(renameLabelInText("- [ ] buy #errands milk", "errands", "compras")).toBe("- [ ] buy #compras milk");
+		expect(renameLabelInText("- [ ] #errands 📅 2026-01-01", "errands", "compras")).toBe("- [ ] #compras 📅 2026-01-01");
+		expect(renameLabelInText("- [ ] see [[note#errands]] #errands", "errands", "compras")).toBe("- [ ] see [[note#errands]] #compras");
+		expect(renameLabelInText("- [ ] code `#errands` then #errands", "errands", "compras")).toBe("- [ ] code `#errands` then #compras");
+		expect(renameLabelInText("- [ ] both #errands #compras", "errands", "compras")).toBe("- [ ] both #compras");
+		expect(renameLabelInText("- [ ] twice #errands #errands", "errands", "compras")).toBe("- [ ] twice #compras");
+		expect(renameLabelInText("- [ ] #errands2", "errands", "compras")).toBe("- [ ] #errands2");
 	});
 });
 

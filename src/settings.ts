@@ -3,7 +3,7 @@ import type ObdoistPlugin from "./main";
 import type { CustomFilter, ViewState } from "./model";
 import { t } from "./i18n";
 import { memberKey } from "./members";
-import { rewriteProjectQuery } from "./query";
+import { rewriteLabelQuery, rewriteProjectQuery } from "./query";
 
 export interface Settings {
 	inboxFile: string;
@@ -97,6 +97,54 @@ export function followProjectRename(s: Settings, from: string, to: string): bool
 	}
 	for (const f of s.filters) {
 		const next = rewriteProjectQuery(f.query, from, to);
+		if (next !== f.query) {
+			f.query = next;
+			changed = true;
+		}
+	}
+	return changed;
+}
+
+/**
+ * Saved layout, the last open view, pins, colours and filter queries hold a label by name.
+ * Point them at `to` after a rename. Returns whether anything changed.
+ */
+export function followLabelRename(s: Settings, from: string, to: string): boolean {
+	if (!from || from === to) return false;
+	let changed = false;
+	const oldKey = `label:${from}`;
+	const newKey = `label:${to}`;
+	if (s.views[oldKey]) {
+		if (!s.views[newKey]) s.views[newKey] = s.views[oldKey];
+		delete s.views[oldKey];
+		changed = true;
+	}
+	for (const v of Object.values(s.views)) {
+		if (v.label === from) {
+			v.label = to;
+			changed = true;
+		}
+	}
+	if (s.pinnedLabels.includes(from)) {
+		const next: string[] = [];
+		for (const n of s.pinnedLabels) {
+			const name = n === from ? to : n;
+			if (!next.includes(name)) next.push(name);
+		}
+		s.pinnedLabels = next;
+		changed = true;
+	}
+	if (Object.prototype.hasOwnProperty.call(s.labelColors, from)) {
+		if (!Object.prototype.hasOwnProperty.call(s.labelColors, to)) s.labelColors[to] = s.labelColors[from];
+		delete s.labelColors[from];
+		changed = true;
+	}
+	if (s.lastNav === oldKey) {
+		s.lastNav = newKey;
+		changed = true;
+	}
+	for (const f of s.filters) {
+		const next = rewriteLabelQuery(f.query, from, to);
 		if (next !== f.query) {
 			f.query = next;
 			changed = true;

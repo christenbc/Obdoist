@@ -106,13 +106,52 @@ export function formatDuration(min: number): string {
 	return `${h ? `${h}h` : ""}${m ? `${m}m` : ""}` || "0m";
 }
 
+const LABEL_RE = /(?:^|\s)#([^\s#.,;:!?'"()[\]{}]+)/gu;
+
 export function extractLabels(text: string): string[] {
 	const clean = text.replace(/\[\[[^\]]*\]\]/g, " ").replace(/`[^`]*`/g, " ");
 	const out: string[] = [];
-	const re = /(?:^|\s)#([^\s#.,;:!?'"()[\]{}]+)/gu;
+	const re = new RegExp(LABEL_RE.source, "gu");
 	let m: RegExpExecArray | null;
 	while ((m = re.exec(clean))) if (!out.includes(m[1])) out.push(m[1]);
 	return out;
+}
+
+/** A name that can be stored as a `#label` and named exactly in a filter. */
+export function isLabelName(name: string): boolean {
+	return /^[^\s#.,;:!?'"()[\]{}&|!*]+$/u.test(name);
+}
+
+/**
+ * Replace `#from` with `#to` where it is a real label. A line that already has `#to`
+ * drops `#from` instead, and a repeated `#from` is written once. Tags inside a
+ * wikilink or inline code stay as they are.
+ */
+export function renameLabelInText(text: string, from: string, to: string): string {
+	if (!from || from === to || !isLabelName(to)) return text;
+	const masked = text.replace(/\[\[[^\]]*\]\]|`[^`]*`/g, (m) => " ".repeat(m.length));
+	const hits: { start: number; end: number }[] = [];
+	const re = new RegExp(LABEL_RE.source, "gu");
+	let m: RegExpExecArray | null;
+	while ((m = re.exec(masked))) {
+		if (m[1] === from) hits.push({ start: m.index, end: m.index + m[0].length });
+	}
+	if (!hits.length) return text;
+	const keep = extractLabels(text).includes(to) ? -1 : 0;
+	let out = text;
+	for (let i = hits.length - 1; i >= 0; i--) {
+		const hit = hits[i];
+		if (i === keep) out = out.slice(0, hit.end - from.length) + to + out.slice(hit.end);
+		else out = dropLabelToken(out, hit.start, hit.end);
+	}
+	return out;
+}
+
+/** Remove one `#label` match, including the space that separates it from the text before it. */
+function dropLabelToken(text: string, start: number, end: number): string {
+	if (start > 0 && /\s/.test(text[start])) return text.slice(0, start) + text.slice(end);
+	const after = text[end] === " " ? end + 1 : end;
+	return text.slice(0, start) + text.slice(after);
 }
 
 function stripLabels(text: string): string {

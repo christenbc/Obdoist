@@ -8,7 +8,7 @@ import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, ty
 import { compileFilter } from "../query";
 import { genId } from "../deps";
 import { TaskEditor } from "../editor";
-import { DEFAULT_VIEW, followProjectRename } from "../settings";
+import { DEFAULT_VIEW, followLabelRename, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
 import { renderDashboard } from "./DashboardView";
 import { FilterDialog } from "./FilterDialog";
@@ -656,6 +656,7 @@ export class TasksView extends ItemView {
 					labelColorClass(this.plugin.settings.labelColors, name),
 					(at) => {
 						const menu = new Menu();
+						menu.addItem((i) => i.setTitle(t("label.rename")).setIcon("pencil").onClick(() => void this.renameLabel(name)));
 						submenu(menu, t("label.color"), "palette", (sub) => this.fillLabelColors(sub, name));
 						this.addMoveItems(menu, "pinnedLabel", labelPinned, name);
 						menu.addItem((i) => i.setTitle(t("pin.remove")).setIcon("pin-off").onClick(() => void this.togglePin("pinnedLabels", name)));
@@ -794,6 +795,9 @@ export class TasksView extends ItemView {
 			this.registerDomEvent(edit, "click", () => new FilterDialog(this.plugin, f).open());
 		}
 		if (n.type === "label") {
+			const rename = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("label.rename"), type: "button" } });
+			setIcon(rename, "pencil");
+			this.registerDomEvent(rename, "click", () => void this.renameLabel(n.name));
 			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
 			const paint = row.createEl("button", { cls: `clickable-icon tdt-label-color${color ? ` ${color}` : ""}`, attr: { "aria-label": t("label.color"), type: "button" } });
 			setIcon(paint, "palette");
@@ -1158,6 +1162,39 @@ export class TasksView extends ItemView {
 		this.render();
 	}
 
+	/** True when some task, pin or colour already uses this label name. */
+	private labelTaken(name: string): boolean {
+		const s = this.plugin.settings;
+		return this.plugin.index.all.some((t) => t.labels.includes(name)) || s.pinnedLabels.includes(name) || Object.prototype.hasOwnProperty.call(s.labelColors, name);
+	}
+
+	/** Ask for a new name and rewrite the label on every task, plus pins, colours and filters. */
+	private async renameLabel(name: string): Promise<void> {
+		const r = await promptSection(this.app, t("label.rename"), { withDescription: false, name, placeholder: t("label.name") });
+		if (!r) return;
+		const clean = TaskEditor.labelName(r.name);
+		if (!clean) {
+			new Notice(t("label.invalid"));
+			return;
+		}
+		if (clean === name) return;
+		if (this.labelTaken(clean) && !window.confirm(t("label.merge", name, clean))) return;
+		const next = await this.plugin.editor.run(() => this.plugin.editor.renameLabel(name, clean));
+		if (!next || next === name) return;
+		if (followLabelRename(this.plugin.settings, name, next)) await this.plugin.saveSettings();
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+			(leaf.view as TasksView).retargetLabel(name, next);
+		}
+		this.plugin.refreshViews();
+	}
+
+	/** Point an open label page at the name it just received, without a history step. */
+	retargetLabel(from: string, to: string): void {
+		if (this.nav.type !== "label" || this.nav.name !== from) return;
+		this.nav = { type: "label", name: to };
+		void this.leaf.setViewState({ type: VIEW_TYPE, state: { nav: navKey(this.nav) } });
+	}
+
 	/** Ask for a new name, rename the project note, and keep the open view on it. */
 	private async renameProject(name: string): Promise<void> {
 		const r = await promptSection(this.app, t("project.rename"), { withDescription: false, name, placeholder: t("project.name") });
@@ -1462,8 +1499,8 @@ export class TasksView extends ItemView {
 			r.createSpan({ cls: "tdt-nav-count", text: String(count) });
 			if (pin) this.pinButton(r, pin.on, pin.toggle);
 			if (onMenu) {
-				const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": t("label.color"), type: "button" } });
-				setIcon(more, "palette");
+				const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": t("label.menu"), type: "button" } });
+				setIcon(more, "more-horizontal");
 				this.registerDomEvent(more, "click", (e) => {
 					e.stopPropagation();
 					onMenu(e);
@@ -1555,6 +1592,8 @@ export class TasksView extends ItemView {
 				toggle: () => void this.togglePin("pinnedLabels", name),
 			}, (e) => {
 				const menu = new Menu();
+				menu.addItem((i) => i.setTitle(t("label.rename")).setIcon("pencil").onClick(() => void this.renameLabel(name)));
+				menu.addSeparator();
 				this.fillLabelColors(menu, name);
 				menu.showAtMouseEvent(e);
 			});

@@ -7,7 +7,7 @@ import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
 import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleError, ProjectExistsError, TaskEditor, moveSectionLines } from "../src/editor";
 import { today, addDays } from "../src/dates";
-import { DEFAULT_SETTINGS as DEFAULTS, followProjectRename } from "../src/settings";
+import { DEFAULT_SETTINGS as DEFAULTS, followLabelRename, followProjectRename } from "../src/settings";
 import { labelsAfter, withoutDescendants } from "../src/bulk";
 import { parseHabitLog, periodOf } from "../src/habitlog";
 import { t as tr } from "../src/i18n";
@@ -972,6 +972,70 @@ describe("renaming projects", () => {
 		expect(s.lastNav).toBe("project:Mi casa");
 		expect(s.filters[0].query).toBe('/"Mi casa" & /Casa* & /"Web launch"');
 		expect(followProjectRename(s, "Mi casa", "Mi casa")).toBe(false);
+	});
+});
+
+describe("renaming labels", () => {
+	it("rewrites the tag on every task line and undoes the whole rename at once", async () => {
+		const ctx = setup({
+			"a.md": [
+				"- [ ] buy milk #errands",
+				"- [ ] see [[note#errands]] #errands 📅 2026-01-01",
+				"\t- > still #errands here",
+				"- [ ] both #errands #compras",
+				"- [ ] other #home",
+				"- [ ] code `#errands` then #errands",
+				"- [ ] twice #errands #errands",
+			].join("\n"),
+			"tasks/active.md": "- [ ] inbox #errands\n- [ ] plain",
+		});
+		const before = ctx.vault.files.get("a.md");
+		expect(await ctx.ed.renameLabel("errands", "#compras")).toBe("compras");
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toBe("- [ ] buy milk #compras");
+		expect(lines[1]).toBe("- [ ] see [[note#errands]] #compras 📅 2026-01-01");
+		expect(lines[2]).toBe("\t- > still #errands here");
+		expect(lines[3]).toBe("- [ ] both #compras");
+		expect(lines[4]).toBe("- [ ] other #home");
+		expect(lines[5]).toBe("- [ ] code `#errands` then #compras");
+		expect(lines[6]).toBe("- [ ] twice #compras");
+		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] inbox #compras\n- [ ] plain");
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+		expect(ctx.vault.files.get("tasks/active.md")).toBe("- [ ] inbox #errands\n- [ ] plain");
+	});
+
+	it("rejects an unusable name and skips a rename to the same name", async () => {
+		const ctx = setup({ "a.md": "- [ ] buy #errands" });
+		expect(await ctx.ed.renameLabel("errands", "errands")).toBe("errands");
+		expect(await ctx.ed.renameLabel("errands", "a b")).toBeUndefined();
+		expect(await ctx.ed.renameLabel("errands", "#")).toBeUndefined();
+		expect(ctx.vault.files.get("a.md")).toBe("- [ ] buy #errands");
+		expect(ctx.ed.undo.size).toBe(0);
+	});
+
+	it("follows the name in saved views, pins, colours and filters", () => {
+		const view = { mode: "list", label: "errands" } as (typeof DEFAULT_SETTINGS)["views"][string];
+		const other = { mode: "board", label: "errands" } as (typeof DEFAULT_SETTINGS)["views"][string];
+		const s = {
+			...DEFAULT_SETTINGS,
+			views: { "label:errands": view, "project:Casa": other },
+			pinnedLabels: ["home", "errands", "compras"],
+			labelColors: { errands: "p1", compras: "gray" },
+			lastNav: "label:errands",
+			filters: [{ id: "f", name: "F", query: "#errands & #errands* & #home", sidebar: false }],
+		};
+		expect(followLabelRename(s, "errands", "compras")).toBe(true);
+		expect(s.views["label:compras"]).toBe(view);
+		expect(s.views["label:errands"]).toBeUndefined();
+		expect(view.label).toBe("compras");
+		expect(other.label).toBe("compras");
+		expect(s.pinnedLabels).toEqual(["home", "compras"]);
+		expect(s.labelColors).toEqual({ compras: "gray" });
+		expect(s.lastNav).toBe("label:compras");
+		expect(s.filters[0].query).toBe("#compras & #errands* & #home");
+		expect(followLabelRename(s, "compras", "compras")).toBe(false);
 	});
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { compileFilter, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
+import { compileFilter, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -211,6 +211,20 @@ describe("rewriting a project name inside a query", () => {
 		expect(rewriteProjectQuery("/Casa* & /inbox & /Otro", "Casa", "Hogar")).toBe("/Casa* & /inbox & /Otro");
 		expect(rewriteProjectQuery("p1 & today", "Casa", "Hogar")).toBe("p1 & today");
 		expect(rewriteProjectQuery('/"unclosed', "Casa", "Hogar")).toBe('/"unclosed');
+	});
+});
+
+describe("rewriting a label inside a query", () => {
+	it("replaces an exact label, including one written in quotes", () => {
+		expect(rewriteLabelQuery("#work & today", "work", "casa")).toBe("#casa & today");
+		expect(rewriteLabelQuery('#"work" | #other', "work", "casa")).toBe("#casa | #other");
+		expect(rewriteLabelQuery("#Trabajo", "trabajo", "casa")).toBe("#casa");
+	});
+	it("leaves wildcards, other labels and a rename that only changes case", () => {
+		expect(rewriteLabelQuery("#work* & #workspace", "work", "casa")).toBe("#work* & #workspace");
+		expect(rewriteLabelQuery("#trabajo", "trabajo", "Trabajo")).toBe("#trabajo");
+		expect(rewriteLabelQuery('p1 & " #work "', "work", "casa")).toBe('p1 & " #work "');
+		expect(rewriteLabelQuery('#"unclosed', "work", "casa")).toBe('#"unclosed');
 	});
 });
 

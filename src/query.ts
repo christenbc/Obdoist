@@ -369,6 +369,34 @@ export function rewriteProjectQuery(query: string, from: string, to: string): st
 	return out;
 }
 
+/** How a label is written in a query: quoted when a bare token would break. */
+function labelQueryToken(name: string): string {
+	return /[\s()&|!]/.test(name) ? `#"${name.replace(/"/g, "")}"` : `#${name}`;
+}
+
+/**
+ * Point `#label` tokens that name `from` at `to`. Wildcards and a query that does
+ * not parse are left as they are. Matching ignores case and accents, as filters do.
+ * A rename that only changes case is left alone: the old token already matches.
+ */
+export function rewriteLabelQuery(query: string, from: string, to: string): string {
+	if (!from || norm(from) === norm(to)) return query;
+	let toks: Tok[];
+	try {
+		toks = lex(query);
+	} catch {
+		return query;
+	}
+	const fromN = norm(from);
+	let out = query;
+	for (const tok of [...toks].reverse()) {
+		if (tok.type !== "tag" || tok.text.includes("*")) continue;
+		if (norm(tok.text) !== fromN) continue;
+		out = out.slice(0, tok.pos) + labelQueryToken(to) + out.slice(tok.end);
+	}
+	return out;
+}
+
 // ------------------------------------------------------- legacy (Spanish) queries
 
 /** Spanish phrase (normalized words) -> English term. Longest first. */

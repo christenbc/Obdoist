@@ -1,5 +1,5 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseFrontmatterParent, parseLine, patchLine, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
+import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, isLabelName, parseFrontmatterParent, parseLine, patchLine, renameLabelInText, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
@@ -215,6 +215,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	createProject: "undo.projectCreated",
 	deleteProject: "undo.projectDeleted",
 	renameProject: "undo.projectRenamed",
+	renameLabel: "undo.labelRenamed",
 	setProjectParent: "undo.projectUpdated",
 	setProjectColor: "undo.projectUpdated",
 	setProjectArchived: "undo.projectUpdated",
@@ -1377,6 +1378,40 @@ export class TaskEditor {
 			void this.index.reindexPath(task.path);
 			throw new StaleError();
 		}
+	}
+
+	// ------------------------------------------------------------------ labels
+
+	/** A label name: drop a leading `#` and refuse spaces or marks a task tag cannot hold. */
+	static labelName(raw: string): string {
+		const name = raw.trim().replace(/^#+/, "");
+		return isLabelName(name) ? name : "";
+	}
+
+	/**
+	 * Rename a label on every task line that has it. A line that already has the new
+	 * name drops the old one. Descriptions, comments, wikilinks and inline code are
+	 * left alone. Returns the name it now has, the current name when nothing changed,
+	 * or undefined when the name is unusable.
+	 */
+	async renameLabel(from: string, raw: string): Promise<string | undefined> {
+		const next = TaskEditor.labelName(raw);
+		if (!next) return undefined;
+		if (next === from) return from;
+		const paths = [...new Set(this.index.all.filter((t) => t.labels.includes(from)).map((t) => t.path))];
+		for (const path of paths) {
+			await this.proc(this.file(path), (data) => {
+				const eol = data.includes("\r\n") ? "\r\n" : "\n";
+				const lines = data.split(/\r?\n/);
+				for (let i = 0; i < lines.length; i++) {
+					if (!parseLine(lines[i])?.labels.includes(from)) continue;
+					lines[i] = renameLabelInText(lines[i], from, next);
+				}
+				return lines.join(eol);
+			});
+			await this.index.reindexPath(path);
+		}
+		return next;
 	}
 
 	// ---------------------------------------------------------------- projects
