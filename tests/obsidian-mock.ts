@@ -19,6 +19,7 @@ export class SettingGroup {}
 export class Plugin {}
 export class Modal {}
 export const setIcon = () => {};
+export const Platform = { isMobile: false };
 export class AbstractInputSuggest<T = unknown> {
 	limit = 0;
 	constructor(_app?: unknown, _el?: unknown) {}

@@ -309,10 +309,10 @@ function openLabelsPicker(host: PropHost, anchor: HTMLElement): void {
 				ctx.close();
 			}
 		});
-		setTimeout(() => {
-			input.focus();
-			input.setSelectionRange(input.value.length, input.value.length);
-		}, 0);
+		// Synchronous: a deferred focus is outside the tap gesture, so iOS never opens the keyboard.
+		input.focus({ preventScroll: true });
+		const end = input.value.length;
+		input.setSelectionRange(end, end);
 	});
 }
 

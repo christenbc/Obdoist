@@ -16,6 +16,39 @@ export function closeActivePopover(): void {
 }
 
 /**
+ * Pixels of the layout viewport covered by the on-screen keyboard.
+ * iOS leaves `innerHeight` alone and shrinks `visualViewport` instead.
+ */
+export function keyboardCover(layoutHeight: number, viewportHeight: number, viewportOffsetTop: number): number {
+	return Math.max(0, Math.round(layoutHeight - viewportOffsetTop - viewportHeight));
+}
+
+/**
+ * Where a popover has to live so a text field inside it can keep the caret.
+ * A modal's scope moves focus back into `.modal-container` on the next tick,
+ * so an input on `document.body` never keeps the caret, on desktop or mobile.
+ */
+export function popoverHost(anchor: HTMLElement): HTMLElement {
+	return anchor.closest<HTMLElement>(".modal-container") ?? anchor.ownerDocument.body;
+}
+
+/** Keep a bottom sheet sitting on top of the keyboard. */
+function trackSheetKeyboard(pop: HTMLElement, win: Window): () => void {
+	const vv = win.visualViewport;
+	if (!vv) return () => {};
+	const update = () => {
+		pop.style.bottom = `${keyboardCover(win.innerHeight, vv.height, vv.offsetTop)}px`;
+	};
+	update();
+	vv.addEventListener("resize", update);
+	vv.addEventListener("scroll", update);
+	return () => {
+		vv.removeEventListener("resize", update);
+		vv.removeEventListener("scroll", update);
+	};
+}
+
+/**
  * Small popover anchored to `anchor` (a bottom sheet on phones). It sits above
  * Obsidian modals, so dialogs can use it for their pickers.
  */
@@ -24,10 +57,14 @@ export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => voi
 	const doc = anchor.ownerDocument;
 	const compact = isCompactScreen();
 	const rect = anchor.getBoundingClientRect();
-	const backdrop = doc.body.createDiv({ cls: "tdt-pop-backdrop is-over-modal" });
-	const pop = doc.body.createDiv({ cls: `tdt-pop tdt-detail-pop is-over-modal${compact ? " is-sheet" : ""}` });
+	const host = popoverHost(anchor);
+	const backdrop = host.createDiv({ cls: "tdt-pop-backdrop is-over-modal" });
+	const pop = host.createDiv({ cls: `tdt-pop tdt-detail-pop is-over-modal${compact ? " is-sheet" : ""}` });
+	const view = doc.defaultView;
+	const unbindKeyboard = compact && view ? trackSheetKeyboard(pop, view) : () => {};
 
 	const close = () => {
+		unbindKeyboard();
 		pop.remove();
 		backdrop.remove();
 		doc.removeEventListener("keydown", onKey, true);
