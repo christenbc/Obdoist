@@ -1,31 +1,53 @@
 # Obdoist
 
-Task views for Obsidian, inspired by Todoist (Inbox, Today, Upcoming, projects, labels; list, board and calendar layouts), built on plain Markdown tasks. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its folder: the shared parent of the inbox file and the projects, members, habits and notes folders (`Obdoist` by default). It also understands the extra conventions used by Abyss Tasks: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines.
+Task views for Obsidian, inspired by Todoist, built on plain Markdown tasks: Inbox, Today, Upcoming, projects and labels, in list, board, calendar and Gantt. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its own folder, described below. It also reads the extra conventions of [Abyss Tasks](https://github.com/flowing-abyss/obsidian-abyss-tasks), another plugin: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines.
 
 Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone, swiping right over the content opens that drawer instead of Obsidian's side panel (swiping left closes it; turn it off in **Settings → Swipe to open the menu**).
 
-> "If Obdoist has had a real impact on your life — how you start the day, what actually gets done, what you no longer have to keep in your head — please consider buying me a coffee. It is what keeps the plugin maintained." — Christen BC
-
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
+
+## Requirements
+
+Obsidian 1.7.2 or later, on desktop and on mobile. **Settings → Language** follows the system language, or you can choose one.
+
+Commands: **Open tasks**, **Quick add task**, **Undo the last change**. AI access, described below, is part of the desktop app.
+
+## Where tasks live
+
+Obdoist reads one folder: the shared parent of the inbox file and the projects, members, habits and notes folders. With the defaults that folder is `Obdoist`.
+
+```text
+Obdoist/
+  inbox.md
+  projects/
+  members/
+  habits/
+  notes/
+    files/
+```
+
+`inbox.md` is where new tasks go (**Settings → Inbox file**). Each note in `projects` is a project, each note in `members` is a person, each note in `habits` is the log of one recurring task, and `notes` is where a task's own note is created. Attached files go in `notes/files`.
+
+The inbox file is read even when it sits outside that folder. If the configured paths do not share a parent, only the inbox file and those folders are read. **Settings → Excluded folders** is a comma-separated list of paths to skip.
+
+## Sidebar
+
+**Search**, **Inbox**, **Today**, **Upcoming**, **Overview**, **Habits**, **Filters & Labels**, **Members** and **Completed**, then **My Projects**. Pin a filter or a label and it appears under **Pinned**, with a count of open tasks.
+
+**Search** matches a task's title, labels, description and project. Each task view has the same field. **Overview** shows today and what is overdue, the next 7 days, project health, the week's load, and a 30-day rhythm. **Completed** lists finished tasks. Archived projects stay under **Filters & Labels**.
 
 ## Layouts
 
-List, Board, Calendar (month, week, 3 days, day) and **Gantt**, from the **Layout** menu.
+List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date, project, priority, label or assignee, and **sort** by priority, date, name or **Manual**.
 
 **Reordering (list):** drag a task onto the middle of another to make it a sub-task, or onto its top/bottom edge to place it before/after (same note; it takes that row's level). On touch, long-press a row to pick it up. Reordering switches **Layout → Sort** to **Manual**, which shows the tasks in the order of the lines in the notes.
 
+**Board.** Columns follow the grouping. In a project that has sections and no grouping of its own, the columns are the sections. With the mouse, drag a card onto a column to give it that date, priority, project, assignee or section. A label column adds that label.
+
+**Calendar.** Month, week, 3 days or day. In the week, 3-day and day views, a task with `⏰` sits at that time, and one without is all day.
+
 **Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left or right edge to set `🛫` or `📅`, click it to open the task. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
-
-## Build
-
-```bash
-npm install
-npm run build   # type-check + bundle to main.js
-npm test        # vitest
-npm run dev     # watch mode (pair with the Hot Reload plugin)
-```
-
-Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obdoist/`.
 
 ## Task syntax
 
@@ -34,7 +56,7 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `⏳`                                                 | **date**: when you plan to do the task (what Today, Upcoming and the calendar use) | Tasks (scheduled)                                                    |
 | `📅`                                                 | **deadline**: the date it must be done by, shown as a separate chip                | Tasks (due)                                                          |
 | `🛫` `✅` `❌` `➕`                                  | start, done, cancelled, created date                                               | Tasks                                                                |
-| `🔺` `⏫` `🔼` `🔽` `⏬`                             | priority (P1, P2, P3, none, none)                                                  | Tasks                                                                |
+| `🔺` `⏫` `🔼` `🔽` `⏬`                             | priority (P1, P2, P3, P4, P4)                                                      | Tasks                                                                |
 | `🔁`                                                 | recurrence (`every day`, `every 2 weeks`, `every monday`…)                         | Tasks                                                                |
 | `🆔` `⛔`                                            | task id, blocked by                                                                | Tasks                                                                |
 | `🏁`                                                 | on completion                                                                      | Tasks (preserved, not interpreted)                                   |
@@ -48,6 +70,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Abyss Tasks                                                          |
 | `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
 
+`🔽` and `⏬` are both P4, which is also the priority of a task with no priority mark. Filters call it `p4`.
+
 A task that has been started is written `- [/] …` (the "In progress" status of Tasks). Mark it from a task's **⋯** menu (**Start** / **Stop**, also in the bulk bar) and its circle shows half filled; completing it works as usual. A parent is shown the same way as soon as any sub-task under it is completed (and so is every task above that one); the line stays `- [ ]` until you start or complete it. To see only started tasks, turn on **In progress only** in a view's **Layout** menu, or use `in progress` in a custom filter (for example `in progress & p1`).
 
 **Cancel task** (the same menu, and the bulk bar) writes `- [-] … ❌` with today's date. The task leaves the open list, and **Show cancelled (n)** under it brings those tasks back, the same way **Show completed** does for finished ones. In **Today** that link shows the ones cancelled today. **Restore**, or the circle, brings one back to `- [ ]`. Cancelling does not move a recurring task to its next date (use **Skip this time** for that), and its sub-tasks stay as they are.
@@ -58,7 +82,22 @@ Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `�
 
 **Settings → Reminders on new tasks** writes the chosen offsets on every task Obdoist creates. Quick add shows them on the chip, so that one task can drop them. Empty adds nothing. With no time on the task, a reminder uses **Reminder time** (09:00 unless you change it). While Obsidian is open, a due reminder shows a notice and a system notification, including ones missed in the last 12 hours.
 
-The add-task field reads a date out of the name (`mañana`, `el martes 11:30`, `tomorrow 5pm`, `cada lunes`) and those words leave the name. **Keep in the name**, under the field, puts that phrase back; the date and the time stay. Editing a task keeps every word. Rewriting the name reads it again, and the date, time and repeat chips follow what it says. A chip you change by hand holds until the next rewrite.
+## Adding a task
+
+Quick add reads these tokens out of what you type:
+
+| Typed                                | Sets                                                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `p1` … `p4`                          | priority. `p4` is the lowest, the same as no priority mark                                                     |
+| `#work`                              | a label. It stays in the title                                                                                  |
+| `@project`                           | the project                                                                                                     |
+| `+ana`                               | the assignee. A name that is not a member stays in the title                                                    |
+| `/parent`                            | a sub-task of that task. The last `/` wins. With `@project` on the line, only a task in that project matches    |
+| `tomorrow 5pm`, `next tuesday 11:30`, `every monday` | the date, the time and the recurrence. Those words leave the name                                      |
+
+A project, a member and a parent match by prefix (`@web` finds Web launch, `+ana` finds Ana López). Quote a name that contains spaces: `@"Web launch"`, `/"Design the API"`. `+` is a single word. `@5pm` and `@17:00` stay times unless a project is called exactly that.
+
+**Keep in the name**, under the field, puts the date phrase back; the date and the time stay. Editing a task keeps every word. Rewriting the name reads it again, and the date, time and repeat chips follow what it says. A chip you change by hand holds until the next rewrite.
 
 ## When a task outgrows the line
 
@@ -72,15 +111,17 @@ The wikilink is an ordinary Obsidian link. Click it to open the note, hover it t
 
 From the task dialog or quick add, **Attach** queues files, and **Create note** makes a note even when there are none. On save, Obdoist creates the note in the notes folder (`Obdoist/notes` by default; **Settings → Notes folder**) when the title is not already a wikilink, turns the title into that link, and appends the files at the end. The files live in `files` inside that folder (`![[Obdoist/notes/files/photo.png]]`). If the title already links a note, the files are added to that note wherever it is. Cancelling the dialog writes nothing. Deleting a task asks whether to trash its note too. When the deletion covers several different notes, each one can be kept or trashed on its own. A file is removed only when no other note links it.
 
-One long task does not have to turn every other task into its own file. The line stays the task. The note is the document.
-
 ## Members and assignees
 
-A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`, `avatar`). Assign a task to one with `👤 [[Member]]`, from the task dialog, the row menu, quick add (`+carlos`), or by dragging a card between assignee columns on the board. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
+A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`, `avatar`). Assign a task with `👤 [[Member]]`, from the task dialog, the row menu, or quick add. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
 
 `avatar` is a wikilink or vault path to an image (`[[avatars/ana.jpg]]`), or an `https://` URL. Without one, the avatar is the member's initials on their colour. A missing image falls back to the initials.
 
-The **Members** page in the sidebar manages them without opening the notes. **+** creates a member; click one to edit its **name**, **colour** and **avatar** (a vault image picker, or paste an `https://` URL), with a live preview. Changing the name **renames the note** too, so with Obsidian's "Automatically update internal links" on, every `👤 [[Name]]` follows; if that option is off, Obdoist warns you first. Other frontmatter (`email`, `role`...) and the note's text are never touched. The ⋯ menu also sets or clears **Me**, opens the note, and deletes the member: the note goes to the trash, and the confirmation says how many tasks and comments mention them, which keep the name without a link. "Me" and any saved Layout assignee filter follow a rename.
+The **Members** page in the sidebar manages them without opening the notes. **+** creates a member; click one to edit its **name**, **colour** and **avatar** (a vault image picker, or paste an `https://` URL), with a live preview.
+
+Changing the name **renames the note** too, so with Obsidian's "Automatically update internal links" on, every `👤 [[Name]]` follows. If that option is off, Obdoist warns you first. Other frontmatter (`email`, `role`...) and the note's text are never touched. "Me" and any saved Layout assignee filter follow a rename.
+
+The **⋯** menu sets or clears **Me**, opens the note, and deletes the member. The note goes to the trash, and the confirmation says how many tasks and comments mention them. Those keep the name, without a link.
 
 In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`.
 
@@ -122,7 +163,7 @@ A project is a note in the projects folder (create one with the **+** next to **
 
 ## Reordering the sidebar
 
-Projects and the filters pinned to the sidebar start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered; anything you have not moved yet follows alphabetically.
+Projects, and the filters and labels pinned to the sidebar, start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered; anything you have not moved yet follows alphabetically.
 
 ## Project colours
 
@@ -146,6 +187,18 @@ You can also write that property by hand. Nesting is only organisational: sub-pr
 - **Deleting** a project moves its sub-projects up to its parent (or to the top level); only its own note and tasks go to the trash.
 - A project cannot be placed under itself or under one of its own sub-projects. If a note points to a parent that does not exist, the project is shown at the top level.
 
+## Sections
+
+Sections are headings from level 2 down (`##`, `###`, …). A level-1 heading does not group tasks; a new project note starts with `# Tasks`. Tasks under a heading belong to that section until the next heading. From the section header you can add one, rename it, and edit its description, which is the plain paragraph under the heading. Move it up or down among sections of the same level (on the board, left or right), or drag the header. Deleting a section removes the heading. The tasks stay in the project.
+
+With no other grouping, the board uses those sections as its columns.
+
+## Labels
+
+A label is a `#name` on the task line. **Filters & Labels** lists them. Pin one to the sidebar for a count of open tasks, and tint it from the same palette as a project (accent, red, orange, blue, gray).
+
+**Rename** rewrites the label on every task. If the new name already exists, the tasks join that label. The pin, saved filters and the colour follow the new name. A colour the destination already has is kept.
+
 ## Custom filters
 
 Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
@@ -157,23 +210,32 @@ Create your own filters from **Filters & Labels → My filters → +**, with a T
 | Priority          | `p1` … `p4`                                                                                                                    |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox`                                                     |
 | People            | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me`                        |
-| State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`, `cancelled`                                |
+| State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`, `cancelled`                 |
 | Text              | `"a phrase"`, `search: word`                                                                                                   |
 | Operators         | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses                                                                             |
 
 Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `deadline & overdue deadline` · `7 days & p1 | p2` (AND binds tighter than OR).
 
-Filters only return open tasks unless the query contains `completed` or `cancelled`. They are stored in the plugin's `data.json`. Filters saved with the earlier Spanish keywords are upgraded automatically.
+Filters only return open tasks unless the query contains `completed` or `cancelled`. They are stored in the plugin's `data.json`.
 
 ## AI clients
 
 Obdoist can answer an AI client (Cursor, Claude, and anything else that speaks MCP) with the same task operations as the app: today, overdue, complete, skip a habit, add a comment. It does not hand the model the note to rewrite.
 
-It is off until you turn on **Settings → AI access**. Obdoist then listens only on this computer, with a token. **Copy configuration** puts the address and the token on the clipboard; paste that once into the AI client's MCP settings. The app has to be open. Quit Obsidian and the client has no one to call.
+It stays off until **Settings → AI access** is on. That setting is on the desktop app. Obdoist then listens only on this computer, with a token. **Copy configuration** puts the address and the token on the clipboard; paste that once into the AI client's MCP settings. The app has to be open. Quit Obsidian and the client has no one to call.
 
 The server name includes the vault name, and each vault keeps its own port. Open two vaults and add one MCP entry per vault, using the block copied from that vault. They do not edit each other's notes. If both entries are enabled in the same chat, pick the server whose name matches the vault you mean.
 
-Obsidian Headless (`ob`) syncs a vault and does not load plugins, so this switch does nothing there. A separate connector for that case may come later. If it is running while the app is open, it will hand the call to the plugin, so only one of them writes.
+## Development
+
+```bash
+npm install
+npm run build   # type-check + bundle to main.js
+npm test        # vitest
+npm run dev     # watch mode (pair with the Hot Reload plugin)
+```
+
+Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obdoist/`.
 
 ## Disclaimer
 
