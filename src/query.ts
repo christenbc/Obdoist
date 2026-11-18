@@ -341,6 +341,34 @@ export function compileFilter(query: string, todayS: string, opts: { me?: string
 	}
 }
 
+/** How a project name is written in a query: quoted when a bare token would break. */
+function projectQueryToken(name: string): string {
+	return /[\s()&|!]/.test(name) ? `/"${name}"` : `/${name}`;
+}
+
+/**
+ * Point `/project` tokens that name `from` at `to`. Wildcards, `/inbox` and a query
+ * that does not parse are left as they are. Matching ignores case and accents, as filters do.
+ */
+export function rewriteProjectQuery(query: string, from: string, to: string): string {
+	if (!from || from === to) return query;
+	let toks: Tok[];
+	try {
+		toks = lex(query);
+	} catch {
+		return query;
+	}
+	const fromN = norm(from);
+	let out = query;
+	for (const tok of [...toks].reverse()) {
+		if (tok.type !== "proj" || tok.text.includes("*")) continue;
+		const n = norm(tok.text);
+		if (n === "inbox" || n === "bandeja" || n !== fromN) continue;
+		out = out.slice(0, tok.pos) + projectQueryToken(to) + out.slice(tok.end);
+	}
+	return out;
+}
+
 // ------------------------------------------------------- legacy (Spanish) queries
 
 /** Spanish phrase (normalized words) -> English term. Longest first. */

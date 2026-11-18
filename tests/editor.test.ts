@@ -5,9 +5,9 @@ import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmat
 import { memberFromFile } from "../src/members";
 import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
-import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleError, TaskEditor, moveSectionLines } from "../src/editor";
+import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleError, ProjectExistsError, TaskEditor, moveSectionLines } from "../src/editor";
 import { today, addDays } from "../src/dates";
-import { DEFAULT_SETTINGS as DEFAULTS } from "../src/settings";
+import { DEFAULT_SETTINGS as DEFAULTS, followProjectRename } from "../src/settings";
 import { labelsAfter, withoutDescendants } from "../src/bulk";
 import { parseHabitLog, periodOf } from "../src/habitlog";
 import { t as tr } from "../src/i18n";
@@ -906,6 +906,74 @@ describe("sub-projects", () => {
 	});
 });
 
+
+describe("renaming projects", () => {
+	const note = (parent?: string, extra = "") => `${parent ? `---\nparent: "[[${parent}]]"\n---\n` : ""}# Tasks\n- [ ] t\n${extra}`;
+	const habit = (project: string) =>
+		`---\nobdoist: habit\nhabit: hb-3f9a2c\ntitle: "Meditar"\nproject: "${project}"\nschedule:\n  - "2026-11-10 every day"\n---\n- 2026-11-14 ✅\n`;
+
+	it("renames the note, keeps its tasks, and points sub-projects and habit logs at the new name", async () => {
+		const ctx = setup({
+			"projects/Casa.md": '---\ncolor: p1\n---\n# Tasks\n- [ ] keep\n',
+			"projects/Cocina.md": note("Casa"),
+			"projects/Horno.md": note("Cocina"),
+			"projects/Otro.md": note(),
+			"habits/hb-3f9a2c.md": habit("Casa"),
+			"habits/hb-other1.md": habit("Otro").replace("hb-3f9a2c", "hb-other1"),
+		});
+		expect(await ctx.ed.renameProject("Casa", "Hogar: nuevo?")).toBe("Hogar nuevo");
+		expect(ctx.vault.files.has("projects/Casa.md")).toBe(false);
+		expect(ctx.vault.files.get("projects/Hogar nuevo.md")).toContain("- [ ] keep");
+		expect(ctx.vault.files.get("projects/Hogar nuevo.md")).toContain("color: p1");
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Cocina.md")!)).toBe("Hogar nuevo");
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Horno.md")!)).toBe("Cocina");
+		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Otro.md")!)).toBeUndefined();
+		expect(parseHabitLog(ctx.vault.files.get("habits/hb-3f9a2c.md")!)!.project).toBe("Hogar nuevo");
+		expect(parseHabitLog(ctx.vault.files.get("habits/hb-3f9a2c.md")!)!.entries.get("2026-11-14")).toBe("done");
+		expect(parseHabitLog(ctx.vault.files.get("habits/hb-other1.md")!)!.project).toBe("Otro");
+	});
+
+	it("leaves the note when the name does not change, and rejects an empty or taken name", async () => {
+		const ctx = setup({ "projects/Casa.md": note(), "projects/Otro.md": note() });
+		expect(await ctx.ed.renameProject("Casa", "Casa?")).toBe("Casa");
+		expect(ctx.ed.undo.size).toBe(0);
+		expect(await ctx.ed.renameProject("Casa", "  ///  ")).toBeUndefined();
+		await expect(ctx.ed.renameProject("Casa", "otro")).rejects.toThrow(ProjectExistsError);
+		expect(ctx.vault.files.has("projects/Casa.md")).toBe(true);
+		expect(ctx.vault.files.get("projects/Otro.md")).toBe(note());
+	});
+
+	it("reports a missing project", async () => {
+		const ctx = setup({ "projects/Casa.md": note() });
+		await expect(ctx.ed.renameProject("Nadie", "Algo")).rejects.toThrow();
+	});
+
+	it("undo puts the note, the sub-project and the habit log back", async () => {
+		const ctx = setup({ "projects/Casa.md": note(), "projects/Cocina.md": note("Casa"), "habits/hb-3f9a2c.md": habit("Casa") });
+		const before = [...ctx.vault.files.entries()].sort(([a], [b]) => a.localeCompare(b));
+		await ctx.ed.renameProject("Casa", "Hogar");
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect([...ctx.vault.files.entries()].sort(([a], [b]) => a.localeCompare(b))).toEqual(before);
+	});
+
+	it("follows the name in saved views, sidebar order and filters", () => {
+		const view = { mode: "board" } as (typeof DEFAULT_SETTINGS)["views"][string];
+		const s = {
+			...DEFAULT_SETTINGS,
+			views: { "project:Casa": view },
+			projectOrder: ["Otro", "Casa"],
+			lastNav: "project:Casa",
+			filters: [{ id: "f", name: "F", query: '/Casa & /Casa* & /"Web launch"', sidebar: false }],
+		};
+		expect(followProjectRename(s, "Casa", "Mi casa")).toBe(true);
+		expect(s.views["project:Mi casa"]).toBe(view);
+		expect(s.views["project:Casa"]).toBeUndefined();
+		expect(s.projectOrder).toEqual(["Otro", "Mi casa"]);
+		expect(s.lastNav).toBe("project:Mi casa");
+		expect(s.filters[0].query).toBe('/"Mi casa" & /Casa* & /"Web launch"');
+		expect(followProjectRename(s, "Mi casa", "Mi casa")).toBe(false);
+	});
+});
 
 describe("project colours", () => {
 	it("sets, changes and clears the colour of a project, keeping its parent and tasks", async () => {

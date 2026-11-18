@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { compileFilter, translateLegacyQuery } from "../src/query";
+import { compileFilter, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -198,6 +198,19 @@ describe("legacy Spanish queries are upgraded", () => {
 		for (const q of ["p1 y (hoy o vencidas)", "sin fecha", "con límite & !bloqueadas", "próximos 7 días"]) {
 			expect(compileFilter(translateLegacyQuery(q), TODAY).ok, q).toBe(true);
 		}
+	});
+});
+
+describe("rewriting a project name inside a query", () => {
+	it("replaces an exact project and quotes a name that needs it", () => {
+		expect(rewriteProjectQuery('/Casa & p1', "Casa", "Hogar")).toBe("/Hogar & p1");
+		expect(rewriteProjectQuery('/"Web launch" | /Other', "Web launch", "Site")).toBe("/Site | /Other");
+		expect(rewriteProjectQuery("/casa", "Casa", "Mi casa")).toBe('/"Mi casa"');
+	});
+	it("leaves wildcards, the inbox and other projects", () => {
+		expect(rewriteProjectQuery("/Casa* & /inbox & /Otro", "Casa", "Hogar")).toBe("/Casa* & /inbox & /Otro");
+		expect(rewriteProjectQuery("p1 & today", "Casa", "Hogar")).toBe("p1 & today");
+		expect(rewriteProjectQuery('/"unclosed', "Casa", "Hogar")).toBe('/"unclosed');
 	});
 });
 

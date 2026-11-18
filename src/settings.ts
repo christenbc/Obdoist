@@ -3,6 +3,7 @@ import type ObdoistPlugin from "./main";
 import type { CustomFilter, ViewState } from "./model";
 import { t } from "./i18n";
 import { memberKey } from "./members";
+import { rewriteProjectQuery } from "./query";
 
 export interface Settings {
 	inboxFile: string;
@@ -70,6 +71,38 @@ export function countSetting(value: unknown, fallback: number, max = 99): number
 	if (typeof value === "string" && value.trim() === "") return fallback;
 	const n = typeof value === "number" ? value : Number(value);
 	return Number.isInteger(n) && n >= 0 && n <= max ? n : fallback;
+}
+
+/**
+ * Saved layout, sidebar order, the last open view and filter queries hold a project by name.
+ * Point them at `to` after a rename. Returns whether anything changed.
+ */
+export function followProjectRename(s: Settings, from: string, to: string): boolean {
+	if (!from || from === to) return false;
+	let changed = false;
+	const oldKey = `project:${from}`;
+	const newKey = `project:${to}`;
+	if (s.views[oldKey]) {
+		if (!s.views[newKey]) s.views[newKey] = s.views[oldKey];
+		delete s.views[oldKey];
+		changed = true;
+	}
+	if (s.projectOrder.includes(from)) {
+		s.projectOrder = s.projectOrder.map((n) => (n === from ? to : n));
+		changed = true;
+	}
+	if (s.lastNav === oldKey) {
+		s.lastNav = newKey;
+		changed = true;
+	}
+	for (const f of s.filters) {
+		const next = rewriteProjectQuery(f.query, from, to);
+		if (next !== f.query) {
+			f.query = next;
+			changed = true;
+		}
+	}
+	return changed;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -1,5 +1,5 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseLine, patchLine, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
+import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, parseFrontmatterParent, parseLine, patchLine, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
@@ -122,6 +122,8 @@ export class NestError extends Error {}
 export class MemberExistsError extends Error {}
 /** A project cannot become a sub-project of itself or of one of its own sub-projects. */
 export class ProjectCycleError extends Error {}
+/** Another project note already uses that name. */
+export class ProjectExistsError extends Error {}
 
 /** Everything the task detail dialog can change; applied together by `saveDetails`. */
 export interface DetailEdits {
@@ -212,6 +214,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	unnestTask: "undo.taskMoved",
 	createProject: "undo.projectCreated",
 	deleteProject: "undo.projectDeleted",
+	renameProject: "undo.projectRenamed",
 	setProjectParent: "undo.projectUpdated",
 	setProjectColor: "undo.projectUpdated",
 	setProjectArchived: "undo.projectUpdated",
@@ -400,6 +403,7 @@ export class TaskEditor {
 			else if (e instanceof BlockedError) new Notice(t("task.completeBlocked"));
 			else if (e instanceof NestError) new Notice(t("task.nest.invalid"));
 			else if (e instanceof ProjectCycleError) new Notice(t("project.cycle"));
+			else if (e instanceof ProjectExistsError) new Notice(t("project.exists"));
 			else if (e instanceof MemberExistsError) new Notice(t("member.exists"));
 			else {
 				console.error("[obdoist]", e);
@@ -1395,6 +1399,54 @@ export class TaskEditor {
 		const head = parent && parent !== name ? `---\nparent: "[[${parent}]]"\n---\n` : "";
 		await this.proc(file, (data) => data || `${head}# Tasks\n`);
 		return name;
+	}
+
+	/**
+	 * Rename a project note. Sub-projects whose `parent:` still names it, and habit logs
+	 * that record it, follow. Returns the name it now has, the current name when nothing
+	 * changed, or undefined when the name is unusable. Refuses a name another project has.
+	 */
+	async renameProject(name: string, raw: string): Promise<string | undefined> {
+		const next = TaskEditor.projectName(raw);
+		if (!next) return undefined;
+		if (next === name) return name;
+		const file = this.app.vault.getAbstractFileByPath(this.targetPath(name));
+		if (!(file instanceof TFile)) throw new StaleError();
+		if (this.projectTaken(file, next)) throw new ProjectExistsError();
+		const children = [...this.index.childrenOf(name)];
+		const logs = [...this.index.habits.values()].filter((h) => h.project === name && h.path);
+		await this.rename(file, this.targetPath(next));
+		for (const child of children) {
+			const childFile = this.app.vault.getAbstractFileByPath(this.targetPath(child));
+			if (!(childFile instanceof TFile)) continue;
+			if (parseFrontmatterParent(await this.app.vault.read(childFile)) !== name) continue;
+			await this.setProjectParent(child, next);
+		}
+		for (const h of logs) {
+			const logFile = this.app.vault.getAbstractFileByPath(h.path!);
+			if (!(logFile instanceof TFile)) continue;
+			await this.proc(logFile, (data) => {
+				const log = parseHabitLog(data);
+				if (log?.project !== name) return data;
+				return updateMeta(data, { title: log.title, project: next });
+			});
+		}
+		return next;
+	}
+
+	/** True when another project note already has `name` (case-insensitive, like a file name). */
+	private projectTaken(file: TFile, name: string): boolean {
+		const target = this.targetPath(name);
+		const other = this.app.vault.getAbstractFileByPath(target);
+		if (other && other !== file) return true;
+		const folder = normalizePath(this.settings().projectsFolder);
+		const key = name.toLowerCase();
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			if (f === file) continue;
+			if (f.path !== normalizePath(`${folder}/${f.basename}.md`)) continue;
+			if (f.basename.toLowerCase() === key) return true;
+		}
+		return false;
 	}
 
 	/** Put a project under `parent` (null = top level) by writing its `parent:` property. */

@@ -125,6 +125,8 @@ Projects and the filters pinned to the sidebar start in alphabetical order. Drag
 
 Open a project's **⋯** menu in the sidebar and choose **Color** to tint its `#` with the accent, red, orange, blue or gray, the same palette as saved filters. The colour is stored in the project's note (`color: p1`, using `accent`, `p1`, `p2`, `p3` or `gray`), so it travels with your vault. Choose **Default** to remove it.
 
+**Rename**, in the same menu, renames the note. That name is the project. Sub-projects stay under it (`parent:` follows), habit logs keep the project, and the saved layout, the sidebar order and filter queries that name it follow too. The tasks are lines in the note, so they move with it. A name another project already has is refused. `\ / : * ? " < > | # ^ [ ]` cannot be part of a name.
+
 ## Sub-projects
 
 A project can sit inside another one. Open a project's **⋯** menu in the sidebar and choose **New sub-project…**, or **Move to…** to put an existing project under another one (or back to **Top level**). The hierarchy lives in the project's note, as a link in its frontmatter:

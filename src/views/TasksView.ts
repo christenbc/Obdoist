@@ -1,4 +1,4 @@
-import { ItemView, Menu, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
@@ -7,7 +7,8 @@ import type ObdoistPlugin from "../main";
 import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
 import { compileFilter } from "../query";
 import { genId } from "../deps";
-import { DEFAULT_VIEW } from "../settings";
+import { TaskEditor } from "../editor";
+import { DEFAULT_VIEW, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
 import { renderDashboard } from "./DashboardView";
 import { FilterDialog } from "./FilterDialog";
@@ -1041,9 +1042,15 @@ export class TasksView extends ItemView {
 		return f instanceof TFile ? f : null;
 	}
 
-	/** Actions of a project in the sidebar: add a sub-project, move it, archive or delete it. */
+	/** Actions of a project in the sidebar: rename it, add a sub-project, move it, archive or delete it. */
 	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }, siblings: string[]): void {
 		const menu = new Menu();
+		menu.addItem((i) =>
+			i
+				.setTitle(t("project.rename"))
+				.setIcon("pencil")
+				.onClick(() => void this.renameProject(name)),
+		);
 		menu.addItem((i) =>
 			i
 				.setTitle(t("project.addSub"))
@@ -1149,6 +1156,26 @@ export class TasksView extends ItemView {
 		s[field] = next;
 		await this.plugin.saveSettings();
 		this.render();
+	}
+
+	/** Ask for a new name, rename the project note, and keep the open view on it. */
+	private async renameProject(name: string): Promise<void> {
+		const r = await promptSection(this.app, t("project.rename"), { withDescription: false, name, placeholder: t("project.name") });
+		if (!r) return;
+		const clean = TaskEditor.projectName(r.name);
+		if (!clean) {
+			new Notice(t("project.empty"));
+			return;
+		}
+		if (clean === name) return;
+		const next = await this.plugin.editor.run(() => this.plugin.editor.renameProject(name, clean));
+		if (!next || next === name) return;
+		if (this.openProjects.delete(name)) this.openProjects.add(next);
+		if (followProjectRename(this.plugin.settings, name, next)) await this.plugin.saveSettings();
+		await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${next}.md`);
+		await this.plugin.index.refreshHabits();
+		if (this.nav.type === "project" && this.nav.name === name) this.go({ type: "project", name: next });
+		else this.render();
 	}
 
 	/** Ask for a name and create a project under `parent`, then open it. */
