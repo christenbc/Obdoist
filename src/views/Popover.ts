@@ -24,6 +24,16 @@ export function keyboardCover(layoutHeight: number, viewportHeight: number, view
 }
 
 /**
+ * `bottom` for a phone sheet. Obsidian's shell overlays the keyboard and sets
+ * `--keyboard-height` without shrinking the visual viewport, so a cover of 0
+ * must not become `bottom: 0` or the field stays under the keyboard.
+ * The larger of the two wins, and the variable stays live in the value.
+ */
+export function sheetBottom(coverPx: number): string {
+	return `max(${coverPx}px, var(--keyboard-height, 0px))`;
+}
+
+/**
  * Where a popover has to live so a text field inside it can keep the caret.
  * A modal's scope moves focus back into `.modal-container` on the next tick,
  * so an input on `document.body` never keeps the caret, on desktop or mobile.
@@ -35,16 +45,21 @@ export function popoverHost(anchor: HTMLElement): HTMLElement {
 /** Keep a bottom sheet sitting on top of the keyboard. */
 function trackSheetKeyboard(pop: HTMLElement, win: Window): () => void {
 	const vv = win.visualViewport;
-	if (!vv) return () => {};
 	const update = () => {
-		pop.style.bottom = `${keyboardCover(win.innerHeight, vv.height, vv.offsetTop)}px`;
+		const cover = vv ? keyboardCover(win.innerHeight, vv.height, vv.offsetTop) : 0;
+		pop.style.bottom = sheetBottom(cover);
 	};
 	update();
-	vv.addEventListener("resize", update);
-	vv.addEventListener("scroll", update);
+	vv?.addEventListener("resize", update);
+	vv?.addEventListener("scroll", update);
+	win.addEventListener("keyboardWillShow", update);
+	win.addEventListener("keyboardWillHide", update);
 	return () => {
-		vv.removeEventListener("resize", update);
-		vv.removeEventListener("scroll", update);
+		vv?.removeEventListener("resize", update);
+		vv?.removeEventListener("scroll", update);
+		win.removeEventListener("keyboardWillShow", update);
+		win.removeEventListener("keyboardWillHide", update);
+		pop.style.removeProperty("bottom");
 	};
 }
 

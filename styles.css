@@ -470,8 +470,11 @@ button.tdt-btn { padding: 4px 10px; height: auto; }
 	border-radius: 12px; box-shadow: var(--shadow-l); padding: 12px; max-height: 80vh; overflow-y: auto;
 }
 .tdt-pop.is-sheet {
-	left: 0; right: 0; bottom: 0; top: auto; width: auto !important;
-	border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom));
+	left: 0; right: 0; top: auto; width: auto !important;
+	/* Obsidian mobile overlays the keyboard and reports it as --keyboard-height */
+	bottom: var(--keyboard-height, 0px);
+	border-radius: 16px 16px 0 0;
+	padding-bottom: calc(16px + max(0px, env(safe-area-inset-bottom) - var(--keyboard-height, 0px)));
 }
 .tdt-pop-title { font-weight: 600; margin-bottom: 8px; }
 .tdt-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--background-secondary); padding: 4px; border-radius: 10px; }
@@ -1131,7 +1134,7 @@ button.tdt-pop-back {
 	color: var(--text-muted); font-weight: 600; font-size: var(--font-ui-small); cursor: pointer;
 }
 button.tdt-pop-back .tdt-ico svg { width: 16px; height: 16px; }
-.tdt-pop.is-sheet.tdt-detail-pop { padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); }
+.tdt-pop.is-sheet.tdt-detail-pop { padding: 8px 8px calc(12px + max(0px, env(safe-area-inset-bottom) - var(--keyboard-height, 0px))); }
 @media (pointer: coarse) {
 	button.tdt-pop-item { min-height: 44px; }
 	button.tdt-prop { height: 36px; }

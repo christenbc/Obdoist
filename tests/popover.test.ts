@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyboardCover } from "../src/views/Popover";
+import { keyboardCover, sheetBottom } from "../src/views/Popover";
 
 describe("keyboardCover", () => {
 	it("is zero when the visual viewport fills the screen", () => {
@@ -17,5 +17,15 @@ describe("keyboardCover", () => {
 	it("never goes negative", () => {
 		expect(keyboardCover(800, 900, 0)).toBe(0);
 		expect(keyboardCover(800, 500.6, 10.2)).toBe(289);
+	});
+});
+
+describe("sheetBottom", () => {
+	it("keeps Obsidian's keyboard variable when the visual viewport did not shrink", () => {
+		expect(sheetBottom(0)).toBe("max(0px, var(--keyboard-height, 0px))");
+	});
+
+	it("uses whichever cover is larger", () => {
+		expect(sheetBottom(320)).toBe("max(320px, var(--keyboard-height, 0px))");
 	});
 });
