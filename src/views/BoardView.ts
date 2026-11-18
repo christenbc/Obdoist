@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import type { Priority, Task } from "../model";
 import { datePatch } from "../taskdates";
 import { structuralDrag } from "./dragset";
+import { armPlaceLink, clearPlaceLink } from "./relocate";
 import { applyToDragged, droppedTasks, renderRow, type UICtx } from "./TaskRow";
 
 /** The section column being dragged by its header (dataTransfer data is unreadable during dragover). */
@@ -135,9 +136,19 @@ export function renderBoard(
 				case "priority":
 					run(tasks, (t) => ed.update(t, { priority: Number(g.id.slice(1)) as Priority }));
 					break;
-				case "project":
-					run(structuralDrag(tasks), (t) => ed.moveTask(t, g.id === "·inbox" ? undefined : g.id));
+				case "project": {
+					const project = g.id === "·inbox" ? undefined : g.id;
+					const list = structuralDrag(tasks);
+					armPlaceLink(ctx.plugin, ctx.nav, project);
+					void (async () => {
+						try {
+							await applyToDragged(ed, list, (t) => ed.moveTask(t, project));
+						} finally {
+							clearPlaceLink();
+						}
+					})();
 					break;
+				}
 				case "assignee": {
 					// the column id is the member key; the member's note name is what gets written
 					const note = ctx.plugin.index.members.find((m) => m.key === g.id)?.note ?? g.label;

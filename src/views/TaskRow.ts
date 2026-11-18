@@ -16,6 +16,7 @@ import { parseRecurrence } from "../recurrence";
 import { TaskEditor, type SectionRef } from "../editor";
 import { anchorOrder, structuralDrag, tasksForDrag } from "./dragset";
 import { confirmTaskDelete } from "./DeleteTask";
+import { relocateTask } from "./relocate";
 import type ObdoistPlugin from "../main";
 
 /** Menu title with the member's avatar next to the name. */
@@ -27,10 +28,15 @@ function personTitle(plugin: ObdoistPlugin, name: string): DocumentFragment {
 	return frag;
 }
 
-/** Category label plus the value already set on the task, dimmed at the right. */
+/**
+ * Category label plus the value already set on the task, dimmed at the right.
+ * The space sits in the text: on a phone Obsidian copies `textContent` into the
+ * submenu header, and the flex gap between the two spans does not survive that
+ * ("ProjectInbox").
+ */
 function withCurrent(label: string, current: string): DocumentFragment {
 	const frag = document.createDocumentFragment();
-	frag.createSpan({ text: label });
+	frag.createSpan({ text: `${label} ` });
 	frag.createSpan({ cls: "tdt-menu-current", text: current });
 	return frag;
 }
@@ -332,7 +338,11 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	}
 	const place = task.project ? (task.section ? `${task.project} · ${task.section}` : task.project) : t("nav.inbox");
 	submenu(menu, withCurrent(t("task.project"), place), task.project ? "folder" : "inbox", (sub) => {
-		fillProjectMenu(sub, ctx.plugin, task, (project, section) => void ed.run(() => ed.moveTask(task, project, section)));
+		fillProjectMenu(sub, ctx.plugin, task, (project, section) => {
+			// the row lives in a nested menu; on a phone only the root sheet is on screen
+			menu.hide();
+			void relocateTask(ctx.plugin, ctx.nav, task, project, section);
+		});
 	});
 	menu.addSeparator();
 	menu.addItem((i) =>

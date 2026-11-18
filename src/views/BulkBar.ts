@@ -4,19 +4,22 @@ import { cancelTargets, completionPlan, labelState, labelsAfter, progressTargets
 import { markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from "../filters";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
-import type { Priority, Task } from "../model";
+import type { NavTarget, Priority, Task } from "../model";
 import type { SectionRef } from "../editor";
 import { datePatch } from "../taskdates";
 import { avatarCircle } from "./Avatar";
 import { openPopover } from "./Popover";
 import type { Selection } from "./selection";
 import { parseLabels } from "./TaskProps";
+import { armPlaceLink, clearPlaceLink } from "./relocate";
 import { fillProjectMenu, submenu } from "./TaskRow";
 import { confirmTaskDelete } from "./DeleteTask";
 
 export interface BulkHost {
 	plugin: ObdoistPlugin;
 	owner: Component;
+	/** the screen the selection is on, so a move can offer to open the destination */
+	nav: NavTarget;
 	selection: Selection;
 	/** ids of the rows on screen, top to bottom */
 	visibleIds(): string[];
@@ -122,12 +125,21 @@ function assigneeItems(h: BulkHost): Fill {
 	};
 }
 
-function projectItems(h: BulkHost): Fill {
+function projectItems(h: BulkHost, close: () => void): Fill {
 	return (m) => {
 		const ed = h.plugin.editor;
 		// a sub-task travels with its parent: only move the outermost selected tasks
-		const move = (project?: string, section?: SectionRef | null) =>
-			void apply(h, (x) => ed.moveTask(x, project, section), withoutDescendants(selected(h)));
+		const move = (project?: string, section?: SectionRef | null) => {
+			close();
+			armPlaceLink(h.plugin, h.nav, project);
+			void (async () => {
+				try {
+					await apply(h, (x) => ed.moveTask(x, project, section), withoutDescendants(selected(h)));
+				} finally {
+					clearPlaceLink();
+				}
+			})();
+		};
 		fillProjectMenu(m, h.plugin, null, move);
 	};
 }
@@ -214,7 +226,7 @@ export function openBulkMenu(h: BulkHost, at: MouseEvent | { x: number; y: numbe
 	submenu(menu, t("task.date"), "calendar", dateItems(h));
 	submenu(menu, t("task.priority"), "flag", priorityItems(h));
 	submenu(menu, t("layout.assignee"), "user", assigneeItems(h));
-	submenu(menu, t("task.project"), "folder", projectItems(h));
+	submenu(menu, t("task.project"), "folder", projectItems(h, () => menu.hide()));
 	menu.addItem((i) =>
 		i
 			.setTitle(t("task.labels"))
@@ -292,6 +304,6 @@ export function renderBulkBar(host: HTMLElement, h: BulkHost): void {
 	const labels = btn("tag", t("task.labels"), "tdt-bulk-labels");
 	on(labels, () => openLabelsPopover(h, labels));
 	if (h.plugin.index.members.length) dropdown("user", t("layout.assignee"), assigneeItems(h));
-	dropdown("folder", t("task.project"), projectItems(h));
+	dropdown("folder", t("task.project"), (menu) => projectItems(h, () => menu.hide())(menu));
 	on(btn("trash-2", t("bulk.delete"), "is-danger"), () => void remove(h));
 }

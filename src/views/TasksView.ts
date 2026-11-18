@@ -284,6 +284,7 @@ export class TasksView extends ItemView {
 		return {
 			plugin: this.plugin,
 			owner: this,
+			nav: this.nav,
 			selection: this.selection,
 			visibleIds: () => Array.from(this.contentEl2.querySelectorAll<HTMLElement>(".tdt-row[data-id]")).map((r) => r.dataset.id!),
 			changed: () => this.syncSelection(),

@@ -3,7 +3,7 @@ import { TaskEditor } from "./editor";
 import { setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
 import { cleanLabelColors } from "./codec";
-import { isBuiltinFilterId } from "./model";
+import { isBuiltinFilterId, navKey, type NavTarget } from "./model";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
@@ -152,6 +152,18 @@ export default class ObdoistPlugin extends Plugin {
 			await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { nav } });
 		}
 		void workspace.revealLeaf(leaf);
+	}
+
+	/** Open the tasks view on a project, the inbox, or any other screen. */
+	openTasks(nav: NavTarget): void {
+		const { workspace } = this.app;
+		const leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+		if (!leaf || !(leaf.view instanceof TasksView)) {
+			void this.activateView(navKey(nav));
+			return;
+		}
+		void workspace.revealLeaf(leaf);
+		leaf.view.go(nav);
 	}
 
 	/** Undo the last change made through the plugin, and say how it went. */
