@@ -40,6 +40,7 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 | `🏁`                                                 | on completion                                                                      | Tasks (preserved, not interpreted)                                   |
 | `⏰ 19:20`                                           | time of day                                                                        | Abyss Tasks (not in Tasks)                                           |
 | `⏱️ 1h30m`                                           | planned duration                                                                   | Abyss Tasks (not in Tasks)                                           |
+| `🔔 1d,30m`                                          | reminders: how long before the task's date and time to notify (`0m` is at that time) | Obdoist (not in Tasks)                                            |
 | `👤 [[Ana López]]`                                   | assignee: a member note                                                            | Obdoist (not in Tasks)                                               |
 | `🎯 3`                                               | times per week or month, with `🔁 every week` / `🔁 every month` (a flexible habit) | Obdoist (not in Tasks)                                               |
 | `^hb-3f9a2c`                                         | block id that ties a recurring task to its habit log                               | Obdoist (an ordinary Obsidian block id)                              |
@@ -53,7 +54,9 @@ A task that has been started is written `- [/] …` (the "In progress" status of
 
 Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
 
-`⏰`, `⏱️` and `👤` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed.
+`⏰`, `⏱️`, `👤` and `🔔` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m 🔔 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed. A piece inside `🔔` that is not a relative offset (a future absolute time) is kept when the reminders are edited.
+
+**Settings → Reminders on new tasks** writes the chosen offsets on every task Obdoist creates. Quick add shows them on the chip, so that one task can drop them. Empty adds nothing. With no time on the task, a reminder uses **Reminder time** (09:00 unless you change it). While Obsidian is open, a due reminder shows a notice and a system notification, including ones missed in the last 12 hours.
 
 The add-task field reads a date out of the name (`mañana`, `el martes 11:30`, `tomorrow 5pm`, `cada lunes`) and those words leave the name. **Keep in the name**, under the field, puts that phrase back; the date and the time stay. Editing a task keeps every word. Rewriting the name reads it again, and the date, time and repeat chips follow what it says. A chip you change by hand holds until the next rewrite.
 

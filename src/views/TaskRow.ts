@@ -6,6 +6,7 @@ import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
+import { remindersText } from "../reminders";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
 import { avatarCircle, renderAvatar } from "./Avatar";
 import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
@@ -628,6 +629,12 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		const chip = meta.createSpan({ cls: "tdt-chip" });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "clock");
 		chip.createSpan({ text: task.time });
+	}
+	if (task.reminders?.length) {
+		const text = remindersText(task.reminders);
+		const chip = meta.createSpan({ cls: "tdt-chip", attr: { "aria-label": `${t("task.reminders")}: ${text}` } });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "bell");
+		chip.createSpan({ text });
 	}
 	const deadline = taskDeadline(task);
 	if (deadline) {

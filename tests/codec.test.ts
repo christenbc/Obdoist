@@ -328,6 +328,37 @@ describe("label colors", () => {
 	});
 });
 
+describe("reminders", () => {
+	it("reads relative offsets, longest first, and leaves the title alone", () => {
+		const p = parseLine("- [ ] Call 🔔 30m,1d ⏳ 2026-11-20")!;
+		expect(p.title).toBe("Call");
+		expect(p.reminders).toEqual([
+			{ n: 1, unit: "d" },
+			{ n: 30, unit: "m" },
+		]);
+		expect(parseLine("- [ ] x 🔔 0m")!.reminders).toEqual([{ n: 0, unit: "m" }]);
+		expect(parseLine("- [ ] x")!.reminders).toEqual([]);
+	});
+
+	it("writes 🔔 with the other Obdoist tokens, ahead of the Tasks fields", () => {
+		expect(patchLine("- [ ] x 📅 2026-01-02", { reminders: [{ n: 30, unit: "m" }, { n: 1, unit: "d" }] })).toBe("- [ ] x 🔔 1d,30m 📅 2026-01-02");
+		expect(patchLine("- [ ] x ⏰ 10:00 👤 [[Ana]] ⏫ 📅 2026-01-02", { reminders: [{ n: 15, unit: "m" }] })).toBe(
+			"- [ ] x ⏰ 10:00 👤 [[Ana]] 🔔 15m ⏫ 📅 2026-01-02",
+		);
+		expect(patchLine("- [ ] x 🔔 30m 📅 2026-01-02", { time: "10:00" })).toBe("- [ ] x ⏰ 10:00 🔔 30m 📅 2026-01-02");
+		expect(patchLine("- [ ] x ⏰ 10:00 🔔 30m 📅 2026-01-02", { duration: 60 })).toBe("- [ ] x ⏰ 10:00 ⏱️ 1h 🔔 30m 📅 2026-01-02");
+		expect(patchLine("- [ ] x 🔔 30m", { reminders: null })).toBe("- [ ] x");
+	});
+
+	it("keeps a piece of 🔔 it does not understand", () => {
+		const line = "- [ ] x 🔔 1d,30m,2026-11-20T18:00 📅 2026-01-02";
+		expect(patchLine(line, {})).toBe(line);
+		expect(patchLine("- [ ] x 🔔 30m,2026-11-20T18:00", { reminders: [{ n: 1, unit: "d" }] })).toBe("- [ ] x 🔔 1d,2026-11-20T18:00");
+		expect(patchLine("- [ ] x 🔔 30m,2026-11-20T18:00 📅 2026-01-02", { reminders: [] })).toBe("- [ ] x 🔔 2026-11-20T18:00 📅 2026-01-02");
+		expect(patchLine("- [ ] x 🔔 30m,2026-11-20 18:00 📅 2026-01-02", { reminders: [{ n: 1, unit: "h" }] })).toBe("- [ ] x 🔔 1h,2026-11-20 18:00 📅 2026-01-02");
+	});
+});
+
 describe("in progress", () => {
 	it("reads `[/]` as started and still open", () => {
 		const [a, b, c] = parseFileTasks("n.md", "- [/] going\n- [ ] todo\n- [x] done");

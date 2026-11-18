@@ -1,8 +1,11 @@
 import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
-import type { CustomFilter, ViewState } from "./model";
+import type { CustomFilter, ReminderOffset, ViewState } from "./model";
 import { t } from "./i18n";
+import { clockSetting } from "./reminders";
+import { renderReminderEditor } from "./views/ReminderEditor";
 import { memberKey } from "./members";
+import { attachPathSuggest } from "./pathsuggest";
 import { rewriteLabelQuery, rewriteProjectQuery } from "./query";
 
 export interface Settings {
@@ -50,6 +53,14 @@ export interface Settings {
 	labelColors: Record<string, string>;
 	/** desktop: let an AI client call the loopback MCP server. Off until the user turns it on. */
 	aiAccess: boolean;
+	/** Notice and system notification when a reminder is due. */
+	remindersOn: boolean;
+	/** clock used when a task with a reminder has no ⏰. `HH:mm`. */
+	reminderTime: string;
+	/** written on every task Obdoist creates, unless that create passes its own list (including an empty one). */
+	defaultReminders: ReminderOffset[];
+	/** `${identity}|${fireMs}` of reminders already announced. Not shown in settings. */
+	reminded: string[];
 	/** port the server last bound. 0 picks one from the vault path. Not a secret. */
 	aiPort: number;
 }
@@ -182,6 +193,10 @@ export const DEFAULT_SETTINGS: Settings = {
 	labelColors: {},
 	aiAccess: false,
 	aiPort: 0,
+	remindersOn: true,
+	reminderTime: "09:00",
+	defaultReminders: [],
+	reminded: [],
 };
 
 /** A saved listen port. Anything else means "pick one". */
@@ -271,26 +286,31 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			if (reindex) this.plugin.index.rebuild();
 		};
 
-		new Setting(el)
-			.setName(t("set.inboxFile"))
-			.setDesc(t("set.inboxFile.desc"))
-			.addText((x) => x.setValue(s.inboxFile).onChange(async (v) => { s.inboxFile = v.trim(); await save(true); }));
-		new Setting(el)
-			.setName(t("set.projects"))
-			.setDesc(t("set.projects.desc"))
-			.addText((x) => x.setValue(s.projectsFolder).onChange(async (v) => { s.projectsFolder = v.trim().replace(/\/$/, ""); await save(true); }));
-		new Setting(el)
-			.setName(t("set.members"))
-			.setDesc(t("set.members.desc"))
-			.addText((x) => x.setValue(s.membersFolder).onChange(async (v) => { s.membersFolder = v.trim().replace(/\/$/, ""); await save(true); }));
-		new Setting(el)
-			.setName(t("set.habits"))
-			.setDesc(t("set.habits.desc"))
-			.addText((x) => x.setValue(s.habitsFolder).onChange(async (v) => { s.habitsFolder = v.trim().replace(/\/$/, ""); await save(true); }));
-		new Setting(el)
-			.setName(t("set.notes"))
-			.setDesc(t("set.notes.desc"))
-			.addText((x) => x.setValue(s.notesFolder).onChange(async (v) => { s.notesFolder = v.trim().replace(/\/$/, ""); await save(true); }));
+		const folders = new SettingGroup(el).addClass("tdt-setting-group");
+		const pathSetting = (
+			name: string,
+			desc: string,
+			value: string,
+			kind: "file" | "folder" | "folders",
+			write: (v: string) => void,
+		) => {
+			folders.addSetting((setting) =>
+				setting.setName(name).setDesc(desc).addText((x) => {
+					x.setValue(value).onChange(async (v) => {
+						write(v);
+						await save(true);
+					});
+					attachPathSuggest(this.app, x.inputEl, kind);
+				}),
+			);
+		};
+		const folder = (v: string) => v.trim().replace(/\/+$/, "");
+		pathSetting(t("set.inboxFile"), t("set.inboxFile.desc"), s.inboxFile, "file", (v) => { s.inboxFile = v.trim(); });
+		pathSetting(t("set.projects"), t("set.projects.desc"), s.projectsFolder, "folder", (v) => { s.projectsFolder = folder(v); });
+		pathSetting(t("set.members"), t("set.members.desc"), s.membersFolder, "folder", (v) => { s.membersFolder = folder(v); });
+		pathSetting(t("set.habits"), t("set.habits.desc"), s.habitsFolder, "folder", (v) => { s.habitsFolder = folder(v); });
+		pathSetting(t("set.notes"), t("set.notes.desc"), s.notesFolder, "folder", (v) => { s.notesFolder = folder(v); });
+		pathSetting(t("set.exclude"), t("set.exclude.desc"), s.excludeFolders, "folders", (v) => { s.excludeFolders = v; });
 
 		// "Me": the default member (author of your comments). Typing a new name creates the member note.
 		this.plugin.index.refreshMembers();
@@ -319,10 +339,6 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				this.plugin.refreshViews();
 			});
 		});
-		new Setting(el)
-			.setName(t("set.exclude"))
-			.setDesc(t("set.exclude.desc"))
-			.addText((x) => x.setValue(s.excludeFolders).onChange(async (v) => { s.excludeFolders = v; await save(true); }));
 		new Setting(el)
 			.setName(t("set.weekStart"))
 			.addDropdown((d) =>
@@ -399,31 +415,70 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					.setValue(s.language)
 					.onChange(async (v) => { s.language = v as Settings["language"]; await save(); this.plugin.refreshViews(); }),
 			);
-		new Setting(el)
-			.setName(t("set.sidebarColor"))
-			.setDesc(t("set.sidebarColor.desc"))
-			.addDropdown((d) =>
-				d
-					.addOption("accent", t("set.sidebarColor.accent"))
-					.addOption("content", t("set.sidebarColor.content"))
-					.addOption("obsidian", t("set.sidebarColor.obsidian"))
-					.setValue(s.sidebarColor)
-					.onChange(async (v) => { s.sidebarColor = v as Settings["sidebarColor"]; await save(); this.plugin.refreshViews(); }),
+		new SettingGroup(el)
+			.addClass("tdt-setting-group")
+			.addSetting((setting) =>
+				setting
+					.setName(t("set.sidebarColor"))
+					.setDesc(t("set.sidebarColor.desc"))
+					.addDropdown((d) =>
+						d
+							.addOption("accent", t("set.sidebarColor.accent"))
+							.addOption("content", t("set.sidebarColor.content"))
+							.addOption("obsidian", t("set.sidebarColor.obsidian"))
+							.setValue(s.sidebarColor)
+							.onChange(async (v) => { s.sidebarColor = v as Settings["sidebarColor"]; await save(); this.plugin.refreshViews(); }),
+					),
+			)
+			.addSetting((setting) =>
+				setting
+					.setName(t("set.checkboxShape"))
+					.setDesc(t("set.checkboxShape.desc"))
+					.addDropdown((d) =>
+						d
+							.addOption("circle", t("set.checkboxShape.circle"))
+							.addOption("rounded", t("set.checkboxShape.rounded"))
+							.setValue(s.checkboxShape)
+							.onChange(async (v) => { s.checkboxShape = v as Settings["checkboxShape"]; await save(); }),
+					),
 			);
 		new Setting(el)
 			.setName(t("set.swipeDrawer"))
 			.setDesc(t("set.swipeDrawer.desc"))
 			.addToggle((tg) => tg.setValue(s.swipeDrawer).onChange(async (v) => { s.swipeDrawer = v; await save(); }));
-		new Setting(el)
-			.setName(t("set.checkboxShape"))
-			.setDesc(t("set.checkboxShape.desc"))
-			.addDropdown((d) =>
-				d
-					.addOption("circle", t("set.checkboxShape.circle"))
-					.addOption("rounded", t("set.checkboxShape.rounded"))
-					.setValue(s.checkboxShape)
-					.onChange(async (v) => { s.checkboxShape = v as Settings["checkboxShape"]; await save(); }),
-			);
+		const reminders = new SettingGroup(el).addClass("tdt-setting-group");
+		reminders.addSetting((setting) =>
+			setting
+				.setName(t("set.remindersOn"))
+				.setDesc(t("set.remindersOn.desc"))
+				.addToggle((tg) => tg.setValue(s.remindersOn).onChange(async (v) => { s.remindersOn = v; await save(); })),
+		);
+		reminders.addSetting((setting) =>
+			setting
+				.setName(t("set.reminderTime"))
+				.setDesc(t("set.reminderTime.desc"))
+				.addText((x) => {
+					x.inputEl.type = "time";
+					x.setValue(s.reminderTime).onChange(async (v) => {
+						const next = clockSetting(v, DEFAULT_SETTINGS.reminderTime);
+						if (next !== v) x.setValue(next);
+						s.reminderTime = next;
+						await save();
+					});
+				}),
+		);
+		reminders.addSetting((setting) => {
+			setting.setName(t("set.defaultReminders")).setDesc(t("set.defaultReminders.desc"));
+			const holder = setting.settingEl.createDiv({ cls: "tdt-rem-editor" });
+			const paintDefaults = () => {
+				holder.empty();
+				renderReminderEditor(holder, s.defaultReminders, (next) => {
+					s.defaultReminders = next;
+					void save().then(paintDefaults);
+				});
+			};
+			paintDefaults();
+		});
 
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));

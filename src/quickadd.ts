@@ -6,7 +6,8 @@ import type ObdoistPlugin from "./main";
 import type { PendingFile } from "./tasknotes";
 import type { SectionRef } from "./editor";
 import { findMember, type Member } from "./members";
-import type { Priority, Task } from "./model";
+import type { Priority, ReminderOffset, Task } from "./model";
+import { remindersEqual } from "./reminders";
 import { matchParent, matchProject, plainTitle, type ParentCandidate } from "./parentmatch";
 import { norm } from "./query";
 import { setParentInTitle } from "./projecttoken";
@@ -50,6 +51,8 @@ interface Parsed {
 	deadline?: string;
 	/** member note name (from `+name` or the dialog field) */
 	assignee?: string;
+	/** set from the chip. Absent until the chip is edited; the dialog starts from the setting. */
+	reminders?: ReminderOffset[];
 }
 
 /** `@5pm` and `@17:00` are times, not project names, unless a project is called exactly that. */
@@ -195,6 +198,7 @@ export class QuickAddModal extends Modal {
 			parentProject: p.parentProject,
 			assignee: m.assignee !== undefined ? m.assignee || undefined : p.assignee,
 			labels: p.labels,
+			reminders: m.reminders !== undefined ? m.reminders : this.plugin.settings.defaultReminders.map((r) => ({ ...r })),
 		};
 	}
 
@@ -293,6 +297,7 @@ export class QuickAddModal extends Modal {
 			recurrence: e.recurrence ?? "",
 			labels: e.labels.map((l) => `#${l}`).join(" "),
 			parent: e.parentTitle ? plainTitle(e.parentTitle) : "",
+			reminders: (e.reminders ?? []).map((r) => ({ ...r })),
 		};
 	}
 
@@ -306,6 +311,7 @@ export class QuickAddModal extends Modal {
 		if (draft.recurrence !== (before.recurrence ?? "")) this.manual.recurrence = draft.recurrence;
 		if (!before.parentKey && draft.project !== (before.project ?? "")) this.manual.project = draft.project;
 		if (draft.assignee !== (before.assignee ?? "")) this.manual.assignee = draft.assignee;
+		if (!remindersEqual(draft.reminders, before.reminders ?? [])) this.manual.reminders = draft.reminders.map((r) => ({ ...r }));
 		const next = parseLabels(draft.labels);
 		if (next.join("\0") !== before.labels.join("\0")) {
 			this.input.value = setLabelsInTitle(this.input.value, next);
@@ -440,6 +446,7 @@ export class QuickAddModal extends Modal {
 				assignee: e.assignee,
 				time: e.time,
 				priority: e.priority,
+				reminders: e.reminders ?? [],
 				recurrence: e.recurrence,
 				description: this.descEl?.value.trim() || undefined,
 				project: parent ? parent.project : e.project,

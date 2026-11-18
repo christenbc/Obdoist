@@ -1014,6 +1014,21 @@ button.tdt-prop.tdt-prop-flag.p3:not(.is-empty) { color: var(--tdt-p3); }
 button.tdt-prop.tdt-prop-flag:not(.is-empty) .tdt-ico svg { fill: currentColor; }
 .tdt-prop .tdt-avatar { cursor: inherit; }
 
+.setting-item:has(.tdt-rem-editor) { flex-wrap: wrap; }
+.tdt-rem-editor { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.tdt-rem-pop { display: flex; flex-direction: column; gap: 8px; }
+.tdt-rem-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+button.tdt-rem-preset, button.tdt-rem-add-btn {
+	display: inline-flex; align-items: center; width: auto; flex: none; height: 28px; padding: 0 10px;
+	background: transparent; border: 1px solid var(--background-modifier-border); border-radius: 8px; box-shadow: none;
+	color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 500; cursor: pointer;
+}
+button.tdt-rem-preset.is-on { color: var(--text-normal); border-color: var(--interactive-accent); }
+button.tdt-rem-preset:hover, button.tdt-rem-add-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.tdt-rem-add { display: flex; align-items: center; gap: 6px; }
+.tdt-rem-add input[type="number"] { width: 4.5em; flex: none; }
+.tdt-rem-add select { width: auto; flex: none; }
+
 /* collapsible sections */
 .tdt-fold { margin-top: 6px; border-top: 1px solid var(--background-modifier-border); padding-top: 2px; }
 button.tdt-fold-head {

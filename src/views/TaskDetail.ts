@@ -10,7 +10,8 @@ import { renderInline, titleNoteLink } from "../inline";
 import { plainTitle } from "../parentmatch";
 import type ObdoistPlugin from "../main";
 import { memberKey } from "../members";
-import { showsAsInProgress, type ChildLine, type Priority, type Task } from "../model";
+import { showsAsInProgress, type ChildLine, type Priority, type ReminderOffset, type Task } from "../model";
+import { remindersEqual } from "../reminders";
 import { detailDatePatch, scheduleFromTitle, taskDate, taskDeadline, UNLINKED_SCHEDULE, type ScheduleLink } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
@@ -59,6 +60,7 @@ interface Draft {
 	recurrence: string;
 	labels: string;
 	description: string;
+	reminders: ReminderOffset[];
 }
 
 const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "deadline", "time", "priority", "assignee", "project", "recurrence", "labels", "description"];
@@ -75,6 +77,7 @@ function snapshot(task: Task): Draft {
 		recurrence: joinRule(task.recurrence, task.target),
 		labels: task.labels.map((l) => `#${l}`).join(" "),
 		description: task.description.join("\n"),
+		reminders: task.reminders.map((r) => ({ ...r })),
 	};
 }
 
@@ -173,7 +176,7 @@ export class TaskDetailModal extends Modal {
 	private resetDraft(task: Task): void {
 		this.task = task;
 		this.base = snapshot(task);
-		this.draft = { ...this.base };
+		this.draft = { ...this.base, reminders: this.base.reminders.map((r) => ({ ...r })) };
 		this.scheduleLink = { ...UNLINKED_SCHEDULE };
 		this.pendingComments = [];
 		this.commentEdits.clear();
@@ -223,6 +226,7 @@ export class TaskDetailModal extends Modal {
 			// fold in outside changes to what the user has not touched
 			const fresh = snapshot(next);
 			for (const k of DRAFT_KEYS) if (this.draft[k] === this.base[k]) (this.draft[k] as Draft[typeof k]) = fresh[k];
+			if (remindersEqual(this.draft.reminders, this.base.reminders)) this.draft.reminders = fresh.reminders.map((r) => ({ ...r }));
 			this.base = fresh;
 			if (!this.depDirty()) {
 				this.blockers = [...next.blockers];
@@ -276,6 +280,7 @@ export class TaskDetailModal extends Modal {
 	private isDirty(): boolean {
 		return (
 			DRAFT_KEYS.some((k) => this.draft[k] !== this.base[k]) ||
+			!remindersEqual(this.draft.reminders, this.base.reminders) ||
 			this.doneToggled ||
 			this.pendingComments.length > 0 ||
 			this.commentEdits.size > 0 ||
@@ -395,6 +400,7 @@ export class TaskDetailModal extends Modal {
 		if (labelsChanged || d.title !== b.title) patch.labels = parseLabels(d.labels);
 		Object.assign(patch, detailDatePatch(this.task, d, b));
 		if (d.time !== b.time) patch.time = d.time || null;
+		if (!remindersEqual(d.reminders, b.reminders)) patch.reminders = d.reminders;
 		if (d.priority !== b.priority) patch.priority = d.priority;
 		if (d.assignee !== b.assignee) patch.assignee = d.assignee || null;
 		if (d.recurrence.trim() !== b.recurrence) {

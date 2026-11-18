@@ -9,6 +9,8 @@ import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
 import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
+import { startReminderWatch } from "./reminderwatch";
+import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, portSetting, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 import { hideUndoToast, showUndoToast } from "./views/UndoToast";
@@ -58,6 +60,13 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.allDayOpen = this.settings.allDayOpen === true;
 		this.settings.aiAccess = this.settings.aiAccess === true;
 		this.settings.aiPort = portSetting(this.settings.aiPort);
+		this.settings.remindersOn = this.settings.remindersOn !== false;
+		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
+		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
+		this.settings.reminded = pruneReminded(
+			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
+			new Date(),
+		);
 		if (upgraded || droppedInboxScope) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
@@ -87,6 +96,7 @@ export default class ObdoistPlugin extends Plugin {
 		}
 		this.addSettingTab(new ObdoistSettingTab(this.app, this));
 		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
+		startReminderWatch(this);
 	}
 
 	onunload(): void {

@@ -1797,3 +1797,40 @@ describe("flexible habits (🎯 N per week)", () => {
 		expect(ctx.vault.files.get("Obdoist/notes/Comprar leche.md")).toContain("leche.png");
 	});
 });
+
+describe("default reminders", () => {
+	const prev = () => DEFAULT_SETTINGS.defaultReminders;
+
+	it("writes the setting on a new task and a new sub-task, and an explicit empty list writes none", async () => {
+		const saved = prev();
+		DEFAULT_SETTINGS.defaultReminders = [{ n: 30, unit: "m" }];
+		try {
+			const ctx = setup({ "tasks/active.md": "- [ ] inbox one", "a.md": "- [ ] parent" });
+			await ctx.ed.addTask({ title: "call" });
+			expect(ctx.vault.files.get("tasks/active.md")).toContain("- [ ] call 🔔 30m ➕ ");
+			await ctx.ed.addTask({ title: "quiet", reminders: [] });
+			const quiet = ctx.vault.files.get("tasks/active.md")!.split("\n").find((l) => l.includes("quiet"))!;
+			expect(quiet).not.toContain("🔔");
+			await ctx.ed.saveDetails(ctx.find("parent"), { newSubtasks: ["child"] });
+			expect(ctx.vault.files.get("a.md")).toContain("\t- [ ] child 🔔 30m ➕ ");
+		} finally {
+			DEFAULT_SETTINGS.defaultReminders = saved;
+		}
+	});
+
+	it("does not add a second reminder when a repeating task moves to its next date", async () => {
+		const saved = prev();
+		DEFAULT_SETTINGS.defaultReminders = [{ n: 1, unit: "d" }];
+		try {
+			const ctx = setup({ "a.md": `- [ ] weekly 🔔 30m 🔁 every week ⏳ ${addDays(today(), -7)}` });
+			await ctx.ed.toggle(ctx.find("weekly"));
+			const lines = ctx.vault.files.get("a.md")!.split("\n");
+			expect(lines[0].split("🔔")).toHaveLength(2);
+			expect(lines[1].split("🔔")).toHaveLength(2);
+			expect(lines[1]).toContain("🔔 30m");
+			expect(lines[1]).not.toContain("1d");
+		} finally {
+			DEFAULT_SETTINGS.defaultReminders = saved;
+		}
+	});
+});

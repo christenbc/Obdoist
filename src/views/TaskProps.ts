@@ -2,7 +2,9 @@ import { setIcon, type App } from "obsidian";
 import { addDays, nextWeekday, parseYmd, today } from "../dates";
 import { locale, t } from "../i18n";
 import type ObdoistPlugin from "../main";
-import type { Priority } from "../model";
+import type { Priority, ReminderOffset } from "../model";
+import { remindersText } from "../reminders";
+import { renderReminderEditor } from "./ReminderEditor";
 import { parseFlexible, flexibleRule, clampFlexCount } from "../habitlog";
 import { repeatSuggestions } from "../recurrence";
 import { avatarCircle } from "./Avatar";
@@ -23,6 +25,8 @@ export interface PropDraft {
 	recurrence: string;
 	/** space-separated `#tag` tokens, as edited in the labels picker */
 	labels: string;
+	/** relative reminders. Replaced as a whole when the picker changes. */
+	reminders: ReminderOffset[];
 	/** plain title of the parent task. `""` is the empty chip; omit it to hide the chip. */
 	parent?: string;
 }
@@ -254,6 +258,29 @@ function openDeadlinePicker(host: PropHost, anchor: HTMLElement): void {
 	});
 }
 
+function openReminderPicker(host: PropHost, anchor: HTMLElement): void {
+	const d = host.draft;
+	openPopover(
+		anchor,
+		(ctx) => {
+			const render = () => {
+				ctx.pop.empty();
+				const body = ctx.pop.createDiv({ cls: "tdt-rem-pop" });
+				renderReminderEditor(body, d.reminders, (next) => {
+					d.reminders = next;
+					host.onChange();
+					render();
+				});
+				const hint = !d.date ? t("reminder.noDate") : !d.time ? t("reminder.noTime", host.plugin.settings.reminderTime) : "";
+				if (hint) ctx.pop.createDiv({ cls: "tdt-pop-hint", text: hint });
+				ctx.place();
+			};
+			render();
+		},
+		{ width: 320 },
+	);
+}
+
 function openPriorityPicker(host: PropHost, anchor: HTMLElement): void {
 	const d = host.draft;
 	openPopover(
@@ -441,6 +468,13 @@ export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 		empty: !d.deadline,
 		cls: d.deadline ? `tdt-date ${dateClass(d.deadline, todayS)}` : "",
 		open: (a) => openDeadlinePicker(host, a),
+	});
+	const reminderText = d.reminders.length ? remindersText(d.reminders) : t("task.reminders");
+	chip({
+		icon: "bell",
+		text: reminderText,
+		empty: !d.reminders.length,
+		open: (a) => openReminderPicker(host, a),
 	});
 	chip({
 		icon: "flag",

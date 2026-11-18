@@ -9,7 +9,7 @@ import { inObdoistFolder, type Settings } from "./settings";
 
 /**
  * Lazy, incremental task index.
- *  - Nothing is scanned until `ensureBuilt()` (first time the view opens).
+ *  - Nothing is scanned until `ensureBuilt()` (the view, or the reminder watch at startup).
  *  - Only files inside the Obdoist folder are read, and only those the metadata
  *    cache already knows contain list tasks.
  *  - Afterwards each changed file is re-parsed from the `changed` event data.

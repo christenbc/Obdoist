@@ -5,13 +5,14 @@
  * model: it patches the raw string so unknown tokens (⏱️ time tracking, ➕, …)
  * survive untouched.
  */
-import type { ChildKind, ChildLine, Priority, Section, Task } from "./model";
+import type { ChildKind, ChildLine, Priority, ReminderOffset, Section, Task } from "./model";
+import { mergeReminderValue, parseReminderValue } from "./reminders";
 
 const VS = "\\uFE0F?";
-const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🎯|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
+const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🎯|🔔|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
 const MARKER_RE = new RegExp(`(?:${MARKERS})`, "u");
-/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration, 👤 assignee and 🎯 target). */
-const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "").replace("|🎯", "")})`, "u");
+/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration, 👤 assignee, 🎯 target and 🔔 reminders). */
+const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "").replace("|🎯", "").replace("|🔔", "")})`, "u");
 const PRIORITY_RE = new RegExp(`\\s*(?:🔺|⏫|🔼|🔽|⏬)${VS}`, "gu");
 const BLOCK_ID_RE = /\s\^[A-Za-z0-9-]+$/;
 /** The block id Obdoist gives a recurring task so its habit log can find it again. */
@@ -34,6 +35,7 @@ const RE = {
 	id: tok("🆔", "([A-Za-z0-9_-]+)"),
 	target: tok("🎯", "(\\d{1,2})"),
 	assignee: new RegExp(`👤${VS}\\s*(?:\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|[^\\]]*)?\\]\\]|([^\\s]+))`, "u"),
+	reminders: new RegExp(`🔔${VS}\\s*((?:(?!${MARKERS}).)+?)(?=\\s*(?:${MARKERS}|$))`, "u"),
 	blockedBy: tok("⛔", "([A-Za-z0-9_,-]+)"),
 	recurrence: new RegExp(`🔁${VS}\\s*((?:(?!${MARKERS}).)+)`, "u"),
 };
@@ -81,6 +83,7 @@ export interface ParsedLine {
 	created?: string;
 	time?: string;
 	duration?: number;
+	reminders: ReminderOffset[];
 	priority: Priority;
 	recurrence?: string;
 	/** 🎯 N: times per period for a flexible habit (`🔁 every week` + `🎯 3`) */
@@ -196,6 +199,7 @@ export function parseLine(line: string): ParsedLine | null {
 		created: g(RE.created),
 		time: g(RE.time),
 		duration: parseDuration(g(RE.duration)),
+		reminders: parseReminderValue(g(RE.reminders)).known,
 		priority: prio as Priority,
 		recurrence: g(RE.recurrence)?.trim(),
 		target: parseTarget(g(RE.target)),
@@ -225,6 +229,8 @@ export interface LinePatch {
 	time?: string | null;
 	/** minutes; null removes */
 	duration?: number | null;
+	/** known offsets; null or [] clears them and keeps unrecognized pieces of the token */
+	reminders?: ReminderOffset[] | null;
 	priority?: Priority;
 	recurrence?: string | null;
 	/** times per period (🎯); null removes */
@@ -264,6 +270,17 @@ function insertAfterTitle(body: string, text: string): string {
 	if (idx === -1) return `${body} ${text}`.replace(/^\s+/, "");
 	const head = body.slice(0, idx).trimEnd();
 	return `${head ? head + " " : ""}${text} ${body.slice(idx)}`;
+}
+
+/** After the last of ⏰ ⏱️ 🎯 👤, so 🔔 stays with the other Obdoist tokens and ahead of Tasks fields. */
+function afterObdoist(body: string, text: string): string {
+	let end = -1;
+	for (const re of [RE.time, RE.duration, RE.target, RE.assignee]) {
+		const m = new RegExp(re.source, "u").exec(body);
+		if (m && m.index + m[0].length > end) end = m.index + m[0].length;
+	}
+	if (end < 0) return insertAfterTitle(body, text);
+	return `${body.slice(0, end)} ${text}${body.slice(end)}`;
 }
 
 export function patchLine(line: string, patch: LinePatch): string {
@@ -316,6 +333,10 @@ export function patchLine(line: string, patch: LinePatch): string {
 					: insertAfterTitle(b, text);
 		const name = patch.assignee ? linkName(patch.assignee) : "";
 		body = setToken(body, "👤", RE.assignee, name ? `[[${name}]]` : null, afterTimes);
+	}
+	if (patch.reminders !== undefined) {
+		const value = mergeReminderValue(body.match(RE.reminders)?.[1], patch.reminders);
+		body = setToken(body, "🔔", RE.reminders, value, afterObdoist);
 	}
 	if (patch.id !== undefined) body = setToken(body, "🆔", RE.id, patch.id);
 	if (patch.blockedBy !== undefined) {
@@ -613,6 +634,7 @@ export function parseFileTasks(path: string, content: string, opts: ParseOptions
 			created: p.created,
 			time: p.time,
 			duration: p.duration,
+			reminders: p.reminders,
 			priority: p.priority,
 			recurrence: p.recurrence,
 			target: p.target,

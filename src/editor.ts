@@ -5,7 +5,7 @@ import { genId, wouldCycle } from "./deps";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
-import type { ChildLine, Priority, Task } from "./model";
+import type { ChildLine, Priority, ReminderOffset, Task } from "./model";
 import { nextOccurrence, parseRecurrence } from "./recurrence";
 import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
@@ -157,6 +157,8 @@ export interface NewTask {
 	/** deadline, written as 📅 (the task's date `due` is written as ⏳) */
 	deadline?: string;
 	time?: string;
+	/** known reminders. Omitted uses the default from settings; `[]` writes none. */
+	reminders?: ReminderOffset[];
 	/** member note name, written as 👤 [[…]] */
 	assignee?: string;
 	priority?: Priority;
@@ -1007,7 +1009,7 @@ export class TaskEditor {
 				const clean = title.trim();
 				if (!clean) continue;
 				const ci = this.childIndent(lines, i, end);
-				lines.splice(end + 1, 0, patchLine(`${ci}- [ ] ${clean}`, { created: today() }));
+				lines.splice(end + 1, 0, this.buildLine({ title: clean }, ci));
 				refresh();
 			}
 
@@ -1226,6 +1228,7 @@ export class TaskEditor {
 
 	private buildLine(n: NewTask, indent: string): string {
 		let line = `${indent}- [ ] ${n.title.trim()}`;
+		const reminders = n.reminders === undefined ? this.settings().defaultReminders : n.reminders;
 		line = patchLine(line, {
 			time: n.time ?? undefined,
 			scheduled: n.due ?? undefined, // NewTask.due is the task's date: written as ⏳
@@ -1234,6 +1237,7 @@ export class TaskEditor {
 			...this.recurrencePatch(n.recurrence),
 			priority: n.priority && n.priority < 4 ? n.priority : undefined,
 			created: today(),
+			reminders: reminders.length ? reminders : undefined,
 		});
 		return line;
 	}

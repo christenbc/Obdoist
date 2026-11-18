@@ -1,5 +1,13 @@
 export type Priority = 1 | 2 | 3 | 4;
 
+/** How long before the task's date and time a reminder fires. `0m` is at that time. */
+export type ReminderUnit = "m" | "h" | "d" | "w";
+
+export interface ReminderOffset {
+	n: number;
+	unit: ReminderUnit;
+}
+
 /** A project section = a markdown heading (level 2+) inside the project note. */
 export interface Section {
 	name: string;
@@ -54,6 +62,8 @@ export interface Task {
 	time?: string;
 	/** planned duration in minutes (⏱️ 1h30m) */
 	duration?: number;
+	/** `🔔 1d,30m`: how long before the date and time to notify. Unrecognized pieces stay on the line. */
+	reminders: ReminderOffset[];
 	priority: Priority;
 	recurrence?: string;
 	/** `🎯 N`: times per period for a flexible habit */
