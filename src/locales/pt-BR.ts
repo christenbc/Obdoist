@@ -626,6 +626,8 @@ export const ptBR: Dict = {
 	"goals.h.year": "Ano",
 	"goals.h.half": "Semestre",
 	"goals.h.quarter": "Trimestre",
+	"goals.open1": "1 tarefa aberta",
+	"goals.open": "{0} tarefas abertas",
 	"goals.h.month": "Mês",
 	"goals.h.none": "Sem horizonte",
 	"goals.noMatch": "Nenhum objetivo corresponde ao filtro.",

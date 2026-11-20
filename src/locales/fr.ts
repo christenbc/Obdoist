@@ -626,6 +626,8 @@ export const fr: Dict = {
 	"goals.h.year": "Année",
 	"goals.h.half": "Semestre",
 	"goals.h.quarter": "Trimestre",
+	"goals.open1": "1 tâche ouverte",
+	"goals.open": "{0} tâches ouvertes",
 	"goals.h.month": "Mois",
 	"goals.h.none": "Sans horizon",
 	"goals.noMatch": "Aucun objectif ne correspond au filtre.",
