@@ -341,7 +341,7 @@ function openGoalPicker(host: PropHost, anchor: HTMLElement): void {
 			host.onChange();
 			ctx.close();
 		};
-		const rank: Record<string, number> = { activo: 0, pausado: 1, completado: 2, abandonado: 3 };
+		const rank: Record<string, number> = { active: 0, paused: 1, completed: 2, abandoned: 3 };
 		const goals = [...host.plugin.index.goals].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.note.localeCompare(b.note));
 		popItem(list, { icon: "compass", label: t("goal.none"), checked: !d.goal, onClick: () => choose("") });
 		if (d.goal && !goals.some((g) => g.note === d.goal)) {

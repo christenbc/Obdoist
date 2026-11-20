@@ -1,9 +1,10 @@
 import { FuzzySuggestModal, Modal, TFile, normalizePath, type App } from "obsidian";
 import { today } from "../dates";
-import { GOAL_STATUSES, goalKey, type Goal, type GoalFields, type GoalStatus } from "../goals";
+import { COVER_CENTER, FOCUS_MAX, GOAL_STATUSES, HORIZONS, endFromHorizon, formatCoverPosition, goalKey, type CoverPosition, type Goal, type GoalFields, type GoalStatus } from "../goals";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { parseAvatar } from "../members";
+import { attachAreaSuggest } from "./AreaSuggest";
 import { fitModalToViewport } from "./viewport";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
@@ -48,15 +49,21 @@ export class GoalDialog extends Modal {
 	private areaEl!: HTMLInputElement;
 	private whyEl!: HTMLTextAreaElement;
 	private coverEl!: HTMLInputElement;
-	private horizonEl!: HTMLInputElement;
+	private horizonEl!: HTMLSelectElement;
 	private startEl!: HTMLInputElement;
 	private endEl!: HTMLInputElement;
-	private parentEl!: HTMLInputElement;
-	private progressEl!: HTMLInputElement;
+	private focusEl!: HTMLInputElement;
 	private previewEl!: HTMLElement;
 	private statusMsg!: HTMLElement;
 	private saveBtn!: HTMLButtonElement;
 	private unfit?: () => void;
+	private areaSuggest?: { busy(): boolean };
+	/** which part of the cover shows; dragging the preview changes it */
+	private coverPos: CoverPosition = COVER_CENTER;
+	/** the cover the position belongs to: another image starts centred again */
+	private coverKey = "";
+	/** `end` was filled in from the horizon, so a different horizon may fill it again */
+	private endAuto = false;
 
 	constructor(
 		private plugin: ObdoistPlugin,
@@ -71,7 +78,8 @@ export class GoalDialog extends Modal {
 		this.unfit = fitModalToViewport(this);
 		const el = this.contentEl;
 		const g = this.existing;
-		const year = today().slice(0, 4);
+		this.coverPos = g?.coverPos ?? COVER_CENTER;
+		this.coverKey = g?.cover ?? "";
 		el.createEl("h3", { text: g ? t("goals.edit") : t("goals.new") });
 		this.previewEl = el.createDiv({ cls: "tdt-goal-cover-preview" });
 
@@ -82,9 +90,11 @@ export class GoalDialog extends Modal {
 		status.createEl("label", { text: t("goals.status") });
 		this.statusEl = status.createEl("select");
 		for (const s of GOAL_STATUSES) this.statusEl.createEl("option", { value: s, text: t(`goals.status.${s}`) });
-		this.statusEl.value = g?.status ?? "activo";
+		this.statusEl.value = g?.status ?? "active";
 
 		this.areaEl = this.field(el, t("goals.area"), "text", g?.area ?? "");
+		this.areaEl.autocomplete = "off";
+		this.areaSuggest = attachAreaSuggest(this.plugin, this.areaEl);
 		const why = el.createDiv({ cls: "tdt-field" });
 		why.createEl("label", { text: t("goals.why") });
 		this.whyEl = why.createEl("textarea", { attr: { rows: "3", placeholder: t("goals.why.ph") } });
@@ -107,14 +117,36 @@ export class GoalDialog extends Modal {
 			this.refresh();
 		});
 
-		this.horizonEl = this.field(el, t("goals.horizon"), "text", g?.horizon ?? (g ? "" : "año"));
+		const horizon = el.createDiv({ cls: "tdt-field" });
+		horizon.createEl("label", { text: t("goals.horizon") });
+		this.horizonEl = horizon.createEl("select");
+		this.horizonEl.createEl("option", { value: "", text: t("goals.h.none") });
+		for (const h of HORIZONS) this.horizonEl.createEl("option", { value: h, text: t(`goals.h.${h}`) });
+		const written = g?.horizon ?? "";
+		// a horizon the note wrote some other way stays as it is instead of being lost
+		if (written && !(HORIZONS as readonly string[]).includes(written)) this.horizonEl.createEl("option", { value: written, text: written });
+		this.horizonEl.value = g ? written : "year";
 		const dates = el.createDiv({ cls: "tdt-goal-dates" });
 		this.startEl = this.field(dates, t("goals.start"), "date", g?.start ?? (g ? "" : today()));
-		this.endEl = this.field(dates, t("goals.end"), "date", g?.end ?? (g ? "" : `${year}-12-31`));
-		this.parentEl = this.field(el, t("goals.parent"), "text", g?.parent ?? "");
-		this.progressEl = this.field(el, t("goals.progress"), "number", String(g?.progress ?? 0));
-		this.progressEl.min = "0";
-		this.progressEl.max = "100";
+		this.endEl = this.field(dates, t("goals.end"), "date", g?.end ?? (g ? "" : (endFromHorizon(today(), "year") ?? "")));
+		this.endAuto = !g;
+		this.endEl.addEventListener("input", () => (this.endAuto = false));
+		// moving the start moves an end the horizon filled in
+		this.startEl.addEventListener("input", () => {
+			if (this.endAuto) this.fillEnd();
+		});
+		this.horizonEl.addEventListener("change", () => this.fillEnd());
+
+		const focus = el.createDiv({ cls: "tdt-field tdt-goal-focus" });
+		const focusLabel = focus.createEl("label");
+		this.focusEl = focusLabel.createEl("input", { type: "checkbox" });
+		this.focusEl.checked = !!g?.focus;
+		focusLabel.createSpan({ text: t("goals.focus") });
+		const others = this.plugin.index.goals.filter((x) => x.focus && x.status === "active" && x.path !== g?.path).length;
+		if (others >= FOCUS_MAX && !g?.focus) {
+			this.focusEl.disabled = true;
+			focus.createDiv({ cls: "tdt-dash-note", text: t("goals.focus.full", FOCUS_MAX) });
+		}
 
 		el.createDiv({ cls: "tdt-dash-note", text: t("goals.bodyHint") });
 
@@ -130,11 +162,12 @@ export class GoalDialog extends Modal {
 		this.saveBtn = right.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
 		this.saveBtn.addEventListener("click", () => void this.save());
 
-		for (const input of [this.nameEl, this.areaEl, this.coverEl, this.horizonEl, this.parentEl]) {
+		for (const input of [this.nameEl, this.areaEl, this.coverEl]) {
 			input.addEventListener("input", () => this.refresh());
 			input.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" && !e.isComposing) {
 					e.preventDefault();
+					if (input === this.areaEl && this.areaSuggest?.busy()) return;
 					void this.save();
 				}
 			});
@@ -164,18 +197,17 @@ export class GoalDialog extends Modal {
 
 	private fields(): GoalFields {
 		const status = this.statusEl.value as GoalStatus;
-		const n = Number(this.progressEl.value);
 		return {
 			name: this.nameEl.value,
-			status: (GOAL_STATUSES as readonly string[]).includes(status) ? status : "activo",
-			progress: Number.isFinite(n) ? n : 0,
+			status: (GOAL_STATUSES as readonly string[]).includes(status) ? status : "active",
+			focus: this.focusEl.checked,
 			area: this.areaEl.value,
 			why: this.whyEl.value,
 			horizon: this.horizonEl.value,
 			start: this.startEl.value,
 			end: this.endEl.value,
-			parent: this.parentEl.value,
 			cover: this.coverEl.value.trim(),
+			coverPos: this.coverPos,
 		};
 	}
 
@@ -196,14 +228,75 @@ export class GoalDialog extends Modal {
 		const nameOk = !!name && !this.taken(name);
 		const coverOk = !cover || !!parseAvatar(cover);
 		this.previewEl.empty();
+		if (cover !== this.coverKey) {
+			this.coverKey = cover;
+			this.coverPos = COVER_CENTER;
+		}
 		const src = goalCoverSrc(this.app, this.notePath(), cover);
-		if (src) this.previewEl.createEl("img", { attr: { src, alt: "" } });
+		if (src) {
+			const img = this.previewEl.createEl("img", { attr: { src, alt: "", draggable: "false" } });
+			img.style.objectPosition = formatCoverPosition(this.coverPos);
+			this.dragToReposition(img);
+			this.previewEl.createDiv({ cls: "tdt-goal-cover-hint", text: t("goals.cover.drag") });
+		}
 		this.statusMsg.empty();
 		this.statusMsg.toggleClass("is-error", !nameOk || !coverOk);
 		if (name && this.taken(name)) this.statusMsg.setText(t("goals.exists"));
 		else if (!coverOk) this.statusMsg.setText(t("goals.cover.invalid"));
 		this.saveBtn.disabled = !nameOk || !coverOk;
 		return nameOk && coverOk;
+	}
+
+	/**
+	 * Picking a horizon sets the end from the start: a month, a quarter or a year later. It only fills
+	 * an empty end, or one it filled itself, so a date written by hand stays. With no start it begins today.
+	 */
+	private fillEnd(): void {
+		if (this.endEl.value && !this.endAuto) return;
+		const start = this.startEl.value || today();
+		const end = endFromHorizon(start, this.horizonEl.value);
+		if (!end) return;
+		if (!this.startEl.value) this.startEl.value = start;
+		this.endEl.value = end;
+		this.endAuto = true;
+	}
+
+	/** Drag the preview to choose which part of the image shows: the image follows the pointer. */
+	private dragToReposition(img: HTMLImageElement): void {
+		img.addClass("is-draggable");
+		img.addEventListener("pointerdown", (e) => {
+			if (e.pointerType === "mouse" && e.button !== 0) return;
+			const nw = img.naturalWidth;
+			const nh = img.naturalHeight;
+			if (!nw || !nh) return;
+			e.preventDefault();
+			// how far the image overflows its frame on each side is how far it can move
+			const scale = Math.max(img.clientWidth / nw, img.clientHeight / nh);
+			const roomX = nw * scale - img.clientWidth;
+			const roomY = nh * scale - img.clientHeight;
+			const x0 = e.clientX;
+			const y0 = e.clientY;
+			const start = this.coverPos;
+			const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+			img.setPointerCapture(e.pointerId);
+			img.addClass("is-dragging");
+			const onMove = (m: PointerEvent) => {
+				this.coverPos = {
+					x: roomX > 1 ? clamp(start.x - ((m.clientX - x0) / roomX) * 100) : start.x,
+					y: roomY > 1 ? clamp(start.y - ((m.clientY - y0) / roomY) * 100) : start.y,
+				};
+				img.style.objectPosition = formatCoverPosition(this.coverPos);
+			};
+			const onUp = () => {
+				img.removeEventListener("pointermove", onMove);
+				img.removeEventListener("pointerup", onUp);
+				img.removeEventListener("pointercancel", onUp);
+				img.removeClass("is-dragging");
+			};
+			img.addEventListener("pointermove", onMove);
+			img.addEventListener("pointerup", onUp);
+			img.addEventListener("pointercancel", onUp);
+		});
 	}
 
 	private async save(): Promise<void> {

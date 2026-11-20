@@ -18,16 +18,18 @@ interface Opts {
 
 let openPopover: { el: HTMLElement; close: () => void } | null = null;
 
-/** Todoist-like "Layout" popover (bottom sheet when compact). */
-export function openLayoutMenu(opts: Opts): void {
+/**
+ * The popover every layout menu sits in: a card under the button, a bottom sheet when compact.
+ * Clicking the button again, the backdrop or Escape closes it. `draw` fills it and is called again by `redraw`.
+ */
+export function openPopoverShell(anchor: HTMLElement, compact: boolean, draw: (pop: HTMLElement, redraw: () => void) => void): void {
 	if (openPopover) {
 		openPopover.close();
 		return;
 	}
-	let state = { ...opts.state };
-	const doc = opts.anchor.ownerDocument;
+	const doc = anchor.ownerDocument;
 	const pop = doc.body.createDiv({ cls: "tdt-pop" });
-	if (opts.compact) pop.addClass("is-sheet");
+	if (compact) pop.addClass("is-sheet");
 	const backdrop = doc.body.createDiv({ cls: "tdt-pop-backdrop" });
 
 	const close = () => {
@@ -46,14 +48,45 @@ export function openLayoutMenu(opts: Opts): void {
 	backdrop.addEventListener("click", close);
 	openPopover = { el: pop, close };
 
-	const commit = (patch: Partial<ViewState>) => {
-		state = { ...state, ...patch };
-		opts.onChange(state);
-		render();
-	};
-
-	const render = () => {
+	const redraw = () => {
 		pop.empty();
+		draw(pop, redraw);
+	};
+	redraw();
+
+	if (!compact) {
+		const r = anchor.getBoundingClientRect();
+		const width = 320;
+		pop.style.width = `${width}px`;
+		pop.style.top = `${Math.round(r.bottom + 6)}px`;
+		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(r.right - width)))}px`;
+	}
+}
+
+/** A label on the left and a control on the right; `changed` marks a value that differs from its default. */
+export function popRow(pop: HTMLElement, label: string, build: (cell: HTMLElement) => void, changed = false): void {
+	const r = pop.createDiv({ cls: "tdt-pop-row" });
+	const l = r.createSpan({ text: label });
+	if (changed) l.addClass("is-changed");
+	build(r.createDiv({ cls: "tdt-pop-cell" }));
+}
+
+export function popSelect(cell: HTMLElement, options: [string, string][], value: string, onChange: (v: string) => void): void {
+	const s = cell.createEl("select", { cls: "dropdown" });
+	for (const [v, label] of options) s.createEl("option", { value: v, text: label });
+	s.value = value;
+	s.addEventListener("change", () => onChange(s.value));
+}
+
+/** Todoist-like "Layout" popover (bottom sheet when compact). */
+export function openLayoutMenu(opts: Opts): void {
+	let state = { ...opts.state };
+	openPopoverShell(opts.anchor, opts.compact, (pop, redraw) => {
+		const commit = (patch: Partial<ViewState>) => {
+			state = { ...state, ...patch };
+			opts.onChange(state);
+			redraw();
+		};
 		pop.createDiv({ cls: "tdt-pop-title", text: t("layout") });
 
 		const modes = pop.createDiv({ cls: "tdt-seg" });
@@ -71,18 +104,8 @@ export function openLayoutMenu(opts: Opts): void {
 			b.addEventListener("click", () => commit({ mode }));
 		}
 
-		const row = (label: string, build: (cell: HTMLElement) => void, changed = false) => {
-			const r = pop.createDiv({ cls: "tdt-pop-row" });
-			const l = r.createSpan({ text: label });
-			if (changed) l.addClass("is-changed");
-			build(r.createDiv({ cls: "tdt-pop-cell" }));
-		};
-		const select = (cell: HTMLElement, options: [string, string][], value: string, onChange: (v: string) => void) => {
-			const s = cell.createEl("select", { cls: "dropdown" });
-			for (const [v, label] of options) s.createEl("option", { value: v, text: label });
-			s.value = value;
-			s.addEventListener("change", () => onChange(s.value));
-		};
+		const row = (label: string, build: (cell: HTMLElement) => void, changed = false) => popRow(pop, label, build, changed);
+		const select = popSelect;
 
 		pop.createDiv({ cls: "tdt-pop-section", text: t("layout.sort") });
 		row(
@@ -171,14 +194,5 @@ export function openLayoutMenu(opts: Opts): void {
 
 		const reset = pop.createEl("button", { cls: "tdt-reset", text: t("layout.reset"), type: "button" });
 		reset.addEventListener("click", () => commit({ ...DEFAULT_VIEW, mode: state.mode }));
-	};
-	render();
-
-	if (!opts.compact) {
-		const r = opts.anchor.getBoundingClientRect();
-		const width = 320;
-		pop.style.width = `${width}px`;
-		pop.style.top = `${Math.round(r.bottom + 6)}px`;
-		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(r.right - width)))}px`;
-	}
+	});
 }

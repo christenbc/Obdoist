@@ -11,7 +11,7 @@ import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
 import { startReminderWatch } from "./reminderwatch";
 import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
-import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, ObdoistSettingTab, portSetting, type Settings } from "./settings";
+import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, inboxFileOf, ObdoistSettingTab, portSetting, type Settings } from "./settings";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
@@ -29,6 +29,8 @@ export default class ObdoistPlugin extends Plugin {
 		// lazily the first time a view is opened.
 		const saved = (await this.loadData()) as Partial<Settings> | null;
 		this.settings = { ...DEFAULT_SETTINGS, ...(saved ?? {}), views: { ...(saved?.views ?? {}) } };
+		// an inbox path saved without ".md" would send new tasks to a file that is not a note
+		this.settings.inboxFile = inboxFileOf(this.settings.inboxFile);
 		const legacy = this.settings as unknown as Record<string, unknown>;
 		delete legacy.archiveFile; // removed setting
 		const droppedInboxScope = saved != null && "inboxScope" in saved;
@@ -36,6 +38,7 @@ export default class ObdoistPlugin extends Plugin {
 		const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 		this.settings.projectOrder = strings(saved?.projectOrder);
 		this.settings.filterOrder = strings(saved?.filterOrder);
+		this.settings.goalOrder = strings(saved?.goalOrder);
 		const unique = (list: string[], keep: (s: string) => boolean = () => true) => list.filter((s, i) => keep(s) && list.indexOf(s) === i);
 		this.settings.pinnedFilters = unique(strings(saved?.pinnedFilters), isBuiltinFilterId);
 		this.settings.pinnedLabels = unique(strings(saved?.pinnedLabels), (s) => s.length > 0);

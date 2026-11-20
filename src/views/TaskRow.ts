@@ -433,7 +433,7 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	if (goals.length || task.goal) {
 		const current = task.goal ? (ctx.plugin.index.goalByName(task.goal)?.note ?? task.goal) : "";
 		submenu(menu, withCurrent(t("task.goal"), current || t("goal.none")), "compass", (sub) => {
-			const rank: Record<string, number> = { activo: 0, pausado: 1, completado: 2, abandonado: 3 };
+			const rank: Record<string, number> = { active: 0, paused: 1, completed: 2, abandoned: 3 };
 			const list = [...goals].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.note.localeCompare(b.note));
 			for (const g of list) {
 				sub.addItem((i) =>

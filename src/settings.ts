@@ -3,6 +3,7 @@ import type ObdoistPlugin from "./main";
 import type { CustomFilter, ReminderOffset, ViewState } from "./model";
 import { t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
+import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
@@ -17,7 +18,7 @@ export interface Settings {
 	habitsFolder: string;
 	/** folder where a task dialog creates the note that holds attachments */
 	notesFolder: string;
-	/** folder of goal notes (`tipo: objetivo`). `Obdoist/goals` by default. Empty turns the page off. */
+	/** folder of goal notes (`type: goal`). `Obdoist/goals` by default. Empty turns the page off. */
 	goalsFolder: string;
 	/** key of the member that means "me" (default author of comments) */
 	me: string;
@@ -43,6 +44,10 @@ export interface Settings {
 	/** complete-button shape: circle or rounded square */
 	checkboxShape: CheckboxShape;
 	views: Record<string, ViewState>;
+	/** how the Goals page groups, sorts and lays out its cards */
+	goalsLayout: GoalsLayout;
+	/** manual order of the goals (their keys); the rest follow alphabetically */
+	goalOrder: string[];
 	filters: CustomFilter[];
 	/** manual order of the sidebar's projects (names) and saved filters (ids); the rest follow alphabetically */
 	projectOrder: string[];
@@ -119,6 +124,33 @@ export function followProjectRename(s: Settings, from: string, to: string): bool
 }
 
 /**
+ * A goal's own layout, its place in the manual order and the last open view hold it by name.
+ * Point them at `to` after a rename. Returns whether anything changed.
+ */
+export function followGoalRename(s: Settings, from: string, to: string): boolean {
+	if (!from || from === to) return false;
+	let changed = false;
+	const oldKey = `goal:${from}`;
+	const newKey = `goal:${to}`;
+	if (s.views[oldKey]) {
+		if (!s.views[newKey]) s.views[newKey] = s.views[oldKey];
+		delete s.views[oldKey];
+		changed = true;
+	}
+	const fromKey = goalKey(from);
+	const toKey = goalKey(to);
+	if (s.goalOrder.includes(fromKey)) {
+		s.goalOrder = s.goalOrder.map((k) => (k === fromKey ? toKey : k));
+		changed = true;
+	}
+	if (s.lastNav === oldKey) {
+		s.lastNav = newKey;
+		changed = true;
+	}
+	return changed;
+}
+
+/**
  * Saved layout, the last open view, pins, colours and filter queries hold a label by name.
  * Point them at `to` after a rename. Returns whether anything changed.
  */
@@ -188,6 +220,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	sidebarColor: "accent",
 	checkboxShape: "circle",
 	views: {},
+	goalsLayout: { ...DEFAULT_GOALS_LAYOUT },
+	goalOrder: [],
 	filters: [],
 	projectOrder: [],
 	filterOrder: [],
@@ -210,6 +244,16 @@ export function portSetting(value: unknown): number {
 
 function cleanPath(path: string): string {
 	return path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+/**
+ * The inbox file as a markdown note: `Obdoist/inbox` is `Obdoist/inbox.md`. Without the extension
+ * Obsidian does not treat the file as a note, so tasks written there were never read back.
+ * An empty setting stays empty (the editor then falls back to its own default).
+ */
+export function inboxFileOf(raw: string): string {
+	const p = cleanPath(raw);
+	return p && !/\.md$/i.test(p) ? `${p}.md` : p;
 }
 
 /** Directory of a file path. Empty when the file sits at the vault root. */
@@ -252,7 +296,7 @@ function under(path: string, dir: string): boolean {
  */
 export function inObdoistFolder(path: string, s: Settings): boolean {
 	const p = cleanPath(path);
-	const inbox = cleanPath(s.inboxFile);
+	const inbox = inboxFileOf(s.inboxFile);
 	if (inbox && p === inbox) return true;
 	const root = obdoistFolder(s);
 	if (root) return under(p, root);
@@ -308,7 +352,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			);
 		};
 		const folder = (v: string) => v.trim().replace(/\/+$/, "");
-		pathSetting(t("set.inboxFile"), t("set.inboxFile.desc"), s.inboxFile, "file", (v) => { s.inboxFile = v.trim(); });
+		pathSetting(t("set.inboxFile"), t("set.inboxFile.desc"), s.inboxFile, "file", (v) => { s.inboxFile = inboxFileOf(v); });
 		pathSetting(t("set.projects"), t("set.projects.desc"), s.projectsFolder, "folder", (v) => { s.projectsFolder = folder(v); });
 		pathSetting(t("set.members"), t("set.members.desc"), s.membersFolder, "folder", (v) => { s.membersFolder = folder(v); });
 		pathSetting(t("set.habits"), t("set.habits.desc"), s.habitsFolder, "folder", (v) => { s.habitsFolder = folder(v); });

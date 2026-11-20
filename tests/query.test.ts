@@ -195,7 +195,7 @@ describe("legacy Spanish queries are upgraded", () => {
 	});
 
 	it("goal and no goal, including the old Spanish words", () => {
-		const extra = parseFileTasks("inbox.md", ["- [ ] kettle 🎯 [[OBJ-03 - Rutina de salud]] ⏳ 2026-11-11", "- [ ] laundry ⏳ 2026-11-11"].join("\n"));
+		const extra = parseFileTasks("inbox.md", ["- [ ] kettle 🧭 [[OBJ-03 - Rutina de salud]] ⏳ 2026-11-11", "- [ ] laundry ⏳ 2026-11-11"].join("\n"));
 		const titles = (q: string) => {
 			const c = compileFilter(q, TODAY);
 			if (!c.ok) throw new Error(c.error.message);

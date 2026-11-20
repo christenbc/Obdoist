@@ -9,10 +9,13 @@ import type { ChildKind, ChildLine, Priority, ReminderOffset, Section, Task } fr
 import { mergeReminderValue, parseReminderValue } from "./reminders";
 
 const VS = "\\uFE0F?";
-const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🎯|🔔|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
+const MARKERS = "📅|⏳|🛫|✅|❌|➕|⏰|⏱|👤|🧭|🎯|🔔|🔁|🆔|⛔|🏁|🔺|⏫|🔼|🔽|⏬";
 const MARKER_RE = new RegExp(`(?:${MARKERS})`, "u");
-/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration, 👤 assignee, 🎯 target and 🔔 reminders). */
-const STANDARD_MARKER_RE = new RegExp(`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "").replace("|🎯", "").replace("|🔔", "")})`, "u");
+/** Markers the Tasks plugin knows (everything but the Obdoist/Abyss extensions ⏰ time, ⏱ duration, 👤 assignee, 🧭 goal, 🎯 target and 🔔 reminders). */
+const STANDARD_MARKER_RE = new RegExp(
+	`(?:${MARKERS.replace("|⏰", "").replace("|⏱", "").replace("|👤", "").replace("|🧭", "").replace("|🎯", "").replace("|🔔", "")})`,
+	"u",
+);
 const PRIORITY_RE = new RegExp(`\\s*(?:🔺|⏫|🔼|🔽|⏬)${VS}`, "gu");
 const BLOCK_ID_RE = /\s\^[A-Za-z0-9-]+$/;
 /** The block id Obdoist gives a recurring task so its habit log can find it again. */
@@ -34,8 +37,8 @@ const RE = {
 	duration: tok("⏱", "(\\d+h\\d+m|\\d+h|\\d+m)"),
 	id: tok("🆔", "([A-Za-z0-9_-]+)"),
 	target: tok("🎯", "(\\d{1,2})"),
-	/** `🎯 [[Note]]`: the goal this task is aligned to. A number after 🎯 stays the flexible-habit target. */
-	goal: new RegExp(`🎯${VS}\\s*\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|[^\\]]*)?\\]\\]`, "u"),
+	/** `🧭 [[Note]]`: the goal this task is aligned to. `🎯` is only the flexible-habit target (`🎯 3`). */
+	goal: new RegExp(`🧭${VS}\\s*\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|[^\\]]*)?\\]\\]`, "u"),
 	assignee: new RegExp(`👤${VS}\\s*(?:\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|[^\\]]*)?\\]\\]|([^\\s]+))`, "u"),
 	reminders: new RegExp(`🔔${VS}\\s*((?:(?!${MARKERS}).)+?)(?=\\s*(?:${MARKERS}|$))`, "u"),
 	blockedBy: tok("⛔", "([A-Za-z0-9_,-]+)"),
@@ -90,7 +93,7 @@ export interface ParsedLine {
 	recurrence?: string;
 	/** 🎯 N: times per period for a flexible habit (`🔁 every week` + `🎯 3`) */
 	target?: number;
-	/** `🎯 [[Note]]`: note name of the goal this task is aligned to */
+	/** `🧭 [[Note]]`: note name of the goal this task is aligned to */
 	goal?: string;
 	/** `^hb-xxxxxx` block id: the habit this recurring task is logged under */
 	habitId?: string;
@@ -180,7 +183,7 @@ function parseTarget(s: string | undefined): number | undefined {
 	return n >= 1 && n <= 99 ? n : undefined;
 }
 
-/** `🎯 [[Note]]` → the note name. A numeric `🎯 3` is the habit target, not a goal. */
+/** `🧭 [[Note]]` → the note name. A numeric `🎯 3` is the habit target, not a goal. */
 function parseGoal(body: string): string | undefined {
 	const m = RE.goal.exec(body);
 	if (!m?.[1]) return undefined;
@@ -248,7 +251,7 @@ export interface LinePatch {
 	recurrence?: string | null;
 	/** times per period (🎯); null removes */
 	target?: number | null;
-	/** goal note name (`🎯 [[Note]]`); null removes it and leaves a numeric `🎯 N` alone */
+	/** goal note name (`🧭 [[Note]]`); null removes it and leaves a numeric `🎯 N` alone */
 	goal?: string | null;
 	/** habit id for the trailing `^hb-…` block id; null removes it. A line that already has some other block id keeps it. */
 	habitId?: string | null;
@@ -287,7 +290,7 @@ function insertAfterTitle(body: string, text: string): string {
 	return `${head ? head + " " : ""}${text} ${body.slice(idx)}`;
 }
 
-/** After the last of ⏰ ⏱️ 🎯[[goal]] 🎯N 👤, so 🔔 stays with the other Obdoist tokens and ahead of Tasks fields. */
+/** After the last of ⏰ ⏱️ 🧭[[goal]] 🎯N 👤, so 🔔 stays with the other Obdoist tokens and ahead of Tasks fields. */
 function afterObdoist(body: string, text: string): string {
 	let end = -1;
 	for (const re of [RE.time, RE.duration, RE.goal, RE.target, RE.assignee]) {
@@ -298,7 +301,7 @@ function afterObdoist(body: string, text: string): string {
 	return `${body.slice(0, end)} ${text}${body.slice(end)}`;
 }
 
-/** A new `🎯 N` goes after `🎯 [[goal]]` when the line already has one, else right after the title. */
+/** A new `🎯 N` goes after `🧭 [[goal]]` when the line already has one, else right after the title. */
 function afterGoalOrTitle(body: string, text: string): string {
 	const m = new RegExp(RE.goal.source, "u").exec(body);
 	if (!m) return insertAfterTitle(body, text);
@@ -307,8 +310,8 @@ function afterGoalOrTitle(body: string, text: string): string {
 }
 
 /**
- * `🎯 [[goal]]` sits with the other Obdoist tokens, and before a numeric `🎯 N`
- * so the two can share a line: `🎯 [[Note]] 🎯 3`.
+ * `🧭 [[goal]]` sits with the other Obdoist tokens, and before a numeric `🎯 N`
+ * so the two can share a line: `🧭 [[Note]] 🎯 3`.
  */
 function placeGoal(body: string, text: string): string {
 	const target = new RegExp(RE.target.source, "u").exec(body);
@@ -362,7 +365,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 	if (patch.target !== undefined) body = setToken(body, "🎯", RE.target, patch.target === null ? null : String(patch.target), afterGoalOrTitle);
 	if (patch.goal !== undefined) {
 		const name = patch.goal ? linkName(patch.goal) : "";
-		body = setToken(body, "🎯", RE.goal, name ? `[[${name}]]` : null, placeGoal);
+		body = setToken(body, "🧭", RE.goal, name ? `[[${name}]]` : null, placeGoal);
 	}
 	if (patch.habitId !== undefined && (!blockId || HABIT_ID_RE.test(blockId))) blockId = patch.habitId ? ` ^${patch.habitId}` : "";
 	if (patch.assignee !== undefined) {

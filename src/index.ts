@@ -1,4 +1,4 @@
-import { parseGoalNote, goalKey, type Goal } from "./goals";
+import { parseAreaNote, parseGoalNote, goalKey, type Area, type Goal } from "./goals";
 import { parseHabitLog, type HabitLog } from "./habitlog";
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
 import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, type ProjectColor } from "./codec";
@@ -41,7 +41,10 @@ export class TaskIndex extends Events {
 	habits = new Map<string, HabitLog>();
 	/** goal notes, sorted by note name */
 	goals: Goal[] = [];
+	/** notes of `type: area` in the goals folder */
+	areas: Area[] = [];
 	private goalByPath = new Map<string, Goal>();
+	private areaByPath = new Map<string, Area>();
 	built = false;
 	private scannedCount = 0;
 	private building: Promise<void> | null = null;
@@ -80,7 +83,8 @@ export class TaskIndex extends Events {
 			vault.on("delete", (f: TAbstractFile) => {
 				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
-				if (this.goalByPath.delete(f.path)) this.publishGoals();
+				const droppedGoal = this.goalByPath.delete(f.path);
+				if (this.areaByPath.delete(f.path) || droppedGoal) this.publishGoals();
 				if (this.isHabitLog(f.path)) {
 					this.dropHabit(f.path);
 					return;
@@ -99,7 +103,7 @@ export class TaskIndex extends Events {
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
 				if (this.isMember(f.path) || this.isMember(oldPath)) this.refreshMembers();
 				if (!this.built) return;
-				const wasGoal = this.goalByPath.delete(oldPath);
+				const wasGoal = this.goalByPath.delete(oldPath) || this.areaByPath.delete(oldPath);
 				if (f instanceof TFile && this.isGoalFile(f.path)) this.applyGoal(f.path, await vault.cachedRead(f));
 				else if (wasGoal) this.publishGoals();
 				if (this.isHabitLog(oldPath)) this.dropHabit(oldPath);
@@ -160,15 +164,19 @@ export class TaskIndex extends Events {
 		const goal = parseGoalNote(path, note, content);
 		if (goal) this.goalByPath.set(path, goal);
 		else this.goalByPath.delete(path);
+		const area = goal ? null : parseAreaNote(path, note, content);
+		if (area) this.areaByPath.set(path, area);
+		else this.areaByPath.delete(path);
 		this.publishGoals();
 	}
 
 	private publishGoals(): void {
 		this.goals = [...this.goalByPath.values()].sort((a, b) => a.note.localeCompare(b.note) || a.path.localeCompare(b.path));
+		this.areas = [...this.areaByPath.values()].sort((a, b) => a.name.localeCompare(b.name));
 		this.emitChanged();
 	}
 
-	/** The goal a task's `🎯 [[Note]]` refers to, matched on the note name. */
+	/** The goal a task's `🧭 [[Note]]` refers to, matched on the note name. */
 	goalByName(name: string | undefined): Goal | undefined {
 		if (!name) return undefined;
 		const k = goalKey(name);
@@ -178,15 +186,22 @@ export class TaskIndex extends Events {
 	/** Read every goal note again. Notes in the folder that are not goals are skipped. */
 	async refreshGoals(): Promise<void> {
 		const next = new Map<string, Goal>();
+		const nextAreas = new Map<string, Area>();
 		const folder = this.getSettings().goalsFolder.replace(/\/+$/, "");
 		if (folder) {
 			for (const f of this.app.vault.getMarkdownFiles()) {
 				if (!f.path.startsWith(folder + "/")) continue;
-				const goal = parseGoalNote(f.path, f.basename, await this.app.vault.cachedRead(f));
+				const content = await this.app.vault.cachedRead(f);
+				const goal = parseGoalNote(f.path, f.basename, content);
 				if (goal) next.set(f.path, goal);
+				else {
+					const area = parseAreaNote(f.path, f.basename, content);
+					if (area) nextAreas.set(f.path, area);
+				}
 			}
 		}
 		this.goalByPath = next;
+		this.areaByPath = nextAreas;
 		this.publishGoals();
 	}
 

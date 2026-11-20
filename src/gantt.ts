@@ -78,16 +78,16 @@ export interface Axis {
 	dayPx: number;
 }
 
-/** Visible range: all bars plus a week before and a month after today, clamped to ~540 days. */
-export function buildAxis(spans: Span[], today: string, zoom: GanttZoom): Axis {
+/** Visible range: all bars plus a week before and a month after today, clamped to ~540 days (`limits` widens that). */
+export function buildAxis(spans: Span[], today: string, zoom: GanttZoom, limits = { back: 180, ahead: 360 }): Axis {
 	let first = addDays(today, -7);
 	let last = addDays(today, 30);
 	for (const s of spans) {
 		if (s.start < first) first = s.start;
 		if (s.end > last) last = s.end;
 	}
-	const lo = addDays(today, -180);
-	const hi = addDays(today, 360);
+	const lo = addDays(today, -limits.back);
+	const hi = addDays(today, limits.ahead);
 	if (first < lo) first = lo;
 	if (last > hi) last = hi;
 	first = addDays(first, -2);

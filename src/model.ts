@@ -68,7 +68,7 @@ export interface Task {
 	recurrence?: string;
 	/** `🎯 N`: times per period for a flexible habit */
 	target?: number;
-	/** `🎯 [[Note]]`: the goal this task is aligned to (the note name) */
+	/** `🧭 [[Note]]`: the goal this task is aligned to (the note name) */
 	goal?: string;
 	/** `^hb-xxxxxx`: the habit log this recurring task writes to */
 	habitId?: string;
@@ -167,7 +167,7 @@ export type NavTarget =
 	/** one habit in detail (its id is the `hb-…` of the log) */
 	| { type: "habit"; id: string }
 	| { type: "goals" }
-	/** one goal: the note name, as written in `🎯 [[Note]]` */
+	/** one goal: the note name, as written in `🧭 [[Note]]` */
 	| { type: "goal"; name: string }
 	| { type: "filters" }
 	| { type: "members" }

@@ -8,12 +8,12 @@ import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, ty
 import { compileFilter } from "../query";
 import { genId } from "../deps";
 import { TaskEditor } from "../editor";
-import { DEFAULT_VIEW, followLabelRename, followProjectRename } from "../settings";
+import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
 import { renderDashboard } from "./DashboardView";
-import { renderGoalBanner, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
+import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
-import { goalKey, type Goal } from "../goals";
+import { DEFAULT_GOALS_LAYOUT, goalKey, type Goal, type GoalsLayout } from "../goals";
 import { habitStats } from "../habits";
 import { FilterDialog } from "./FilterDialog";
 import { memberKey, memberReferences } from "../members";
@@ -24,6 +24,8 @@ import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
 import { renderHabits } from "./HabitsView";
 import { plainTitle } from "../parentmatch";
+import { renderGoalsGantt } from "./GoalsGanttView";
+import { openGoalsLayoutMenu } from "./GoalsLayoutMenu";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
@@ -248,6 +250,17 @@ export class TasksView extends ItemView {
 	private isSearchOpen(): boolean {
 		const key = navKey(this.nav);
 		return this.searchOpen.has(key) || this.viewQuery().length > 0;
+	}
+
+	private goalsLayout(): GoalsLayout {
+		return { ...DEFAULT_GOALS_LAYOUT, ...this.plugin.settings.goalsLayout };
+	}
+
+	private setGoalsLayout(next: GoalsLayout): void {
+		this.plugin.settings.goalsLayout = next;
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+		this.render();
 	}
 
 	private setViewState(next: ViewState): void {
@@ -594,7 +607,7 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "calendar-check", t("nav.today"), { type: "today" }, todayCount, "is-today");
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
 		this.navItem(nav, "pie-chart", t("nav.dashboard"), { type: "dashboard" });
-		const goalCount = idx.built ? idx.goals.filter((g) => g.status === "activo").length : 0;
+		const goalCount = idx.built ? idx.goals.filter((g) => g.status === "active").length : 0;
 		this.navItem(nav, "compass", t("nav.goals"), { type: "goals" }, goalCount || undefined);
 		this.navItem(nav, "repeat", t("nav.habits"), { type: "habits" });
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
@@ -818,9 +831,20 @@ export class TasksView extends ItemView {
 		if (n.type === "goal") {
 			const goal = this.plugin.index.goalByName(n.name);
 			if (goal) {
+				const note = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("goals.openNote"), type: "button" } });
+				setIcon(note, "file-text");
+				this.registerDomEvent(note, "click", () => void this.app.workspace.openLinkText(goal.path, "", false));
 				const edit = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("goals.edit"), type: "button" } });
 				setIcon(edit, "pencil");
 				this.registerDomEvent(edit, "click", () => this.openGoalDialog(goal));
+			}
+		}
+		if (n.type === "habit") {
+			const path = this.plugin.index.habits.get(n.id)?.path;
+			if (path) {
+				const note = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("habits.openNote"), type: "button" } });
+				setIcon(note, "file-text");
+				this.registerDomEvent(note, "click", () => void this.app.workspace.openLinkText(path, "", false));
 			}
 		}
 		if (n.type === "label") {
@@ -839,14 +863,6 @@ export class TasksView extends ItemView {
 		if (this.showsViewSearch(n)) {
 			const key = navKey(n);
 			const wrap = row.createDiv({ cls: "tdt-view-search" });
-		if (n.type === "habit") {
-			const path = this.plugin.index.habits.get(n.id)?.path;
-			if (path) {
-				const note = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("habits.openNote"), type: "button" } });
-				setIcon(note, "file-text");
-				this.registerDomEvent(note, "click", () => void this.app.workspace.openLinkText(path, "", false));
-			}
-		}
 			if (this.isSearchOpen()) {
 				wrap.addClass("is-open");
 				this.searchOpen.add(key);
@@ -886,6 +902,19 @@ export class TasksView extends ItemView {
 			});
 			this.registerDomEvent(clear, "mousedown", (e) => e.preventDefault());
 			this.registerDomEvent(clear, "click", () => closeSearch());
+		}
+		if (n.type === "goals" && this.plugin.settings.goalsFolder && this.plugin.index.goals.length) {
+			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("layout") } });
+			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
+			this.registerDomEvent(btn, "click", () =>
+				openGoalsLayoutMenu({
+					anchor: btn,
+					layout: this.goalsLayout(),
+					areas: [...new Set(this.plugin.index.goals.map((g) => g.area).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+					compact: this.compact,
+					onChange: (next) => this.setGoalsLayout(next),
+				}),
+			);
 		}
 		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			// bulk edit: pick several tasks (Gantt labels are not task rows)
@@ -1573,12 +1602,40 @@ export class TasksView extends ItemView {
 
 	private renderGoalsPage(el: HTMLElement): void {
 		const ed = this.plugin.editor;
+		const layout = this.goalsLayout();
+		if (layout.mode === "gantt" && this.plugin.settings.goalsFolder && this.plugin.index.goals.length) {
+			renderGoalsGantt(el, {
+				goals: this.plugin.index.goals,
+				layout,
+				todayS: today(),
+				weekStart: this.plugin.settings.weekStart,
+				owner: this,
+				open: (goal) => this.go({ type: "goal", name: goal.note }),
+				setDates: (goal, patch) => void ed.run(() => ed.setGoalDates(goal, patch)),
+				setZoom: (zoom) => this.setGoalsLayout({ ...layout, zoom }),
+				setLayout: (next) => this.setGoalsLayout(next),
+				order: this.plugin.settings.goalOrder,
+			});
+			return;
+		}
 		renderGoals(el, {
 			goals: this.plugin.index.goals,
+			areas: this.plugin.index.areas,
+			layout,
 			tasks: this.plugin.index.activeTasks,
+			todayS: today(),
 			folder: this.plugin.settings.goalsFolder,
 			open: (goal) => this.go({ type: "goal", name: goal.note }),
-			setProgress: (goal, n) => void ed.run(() => ed.setGoalProgress(goal.path, n)),
+			setStatus: (goal, status) => void ed.run(() => ed.setGoalStatus(goal.path, status)),
+			rhythm: (goal) => this.goalRhythm(goal),
+			setLayout: (next) => this.setGoalsLayout(next),
+			order: this.plugin.settings.goalOrder,
+			setOrder: (next) => {
+				this.plugin.settings.goalOrder = next;
+				window.clearTimeout(this.saveTimer);
+				this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+				this.render();
+			},
 			edit: (goal) => this.openGoalDialog(goal),
 			create: () => this.openGoalDialog(),
 			coverSrc: (goal) => goalCoverSrc(this.app, goal.path, goal.cover),
@@ -1596,15 +1653,18 @@ export class TasksView extends ItemView {
 		renderGoalBanner(el, {
 			goal,
 			tasks: this.plugin.index.activeTasks,
-			habits: this.habitsOf(goal),
-			setProgress: (n) => void ed.run(() => ed.setGoalProgress(goal.path, n)),
-			openNote: () => void this.app.workspace.openLinkText(goal.path, "", false),
-			edit: () => this.openGoalDialog(goal),
-			addTask: () => this.plugin.openQuickAdd({ goal: goal.note }),
+			todayS: today(),
+			rhythm: this.goalRhythm(goal),
+			setStatus: (status) => void ed.run(() => ed.setGoalStatus(goal.path, status)),
+			toggleKeyResult: (kr) => void ed.run(() => ed.toggleKeyResult(goal, kr)),
+			addKeyResult: (text) => void ed.run(() => ed.addKeyResult(goal, text)),
+			editKeyResult: (kr, text) => void ed.run(() => ed.editKeyResult(goal, kr, text)),
+			removeKeyResult: (kr) => void ed.run(() => ed.removeKeyResult(goal, kr)),
+			moveKeyResult: (kr, to) => void ed.run(() => ed.moveKeyResult(goal, kr, to)),
 			coverSrc: goalCoverSrc(this.app, goal.path, goal.cover),
-			openHabit: (id) => this.go({ type: "habit", id }),
 		});
 		this.renderTasks(el, this.nav);
+		renderGoalHabits(el, { habits: this.habitsOf(goal), openHabit: (id) => this.go({ type: "habit", id }) });
 	}
 
 	/** Create a goal, or edit one. A rename follows the open goal; deleting it returns to the list. */
@@ -1615,9 +1675,17 @@ export class TasksView extends ItemView {
 				if (this.nav.type === "goal" && this.nav.name === opened) this.go({ type: "goals" });
 				return;
 			}
+			// its own layout, its place in the manual order and the last open view follow a rename
+			if (opened && name !== opened && followGoalRename(this.plugin.settings, opened, name)) void this.plugin.saveSettings();
 			if (!goal) this.go({ type: "goal", name });
 			else if (this.nav.type === "goal" && this.nav.name === opened && name !== opened) this.go({ type: "goal", name });
 		}).open();
+	}
+
+	/** Average 30-day completion of the goal's habits (0–1), or null when none has a log yet. */
+	private goalRhythm(goal: Goal): number | null {
+		const rates = this.habitsOf(goal).map((h) => h.rate30).filter((r): r is number => r !== null);
+		return rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : null;
 	}
 
 	/** Open recurring tasks aligned to the goal, one row per habit. */

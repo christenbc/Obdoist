@@ -35,7 +35,7 @@ export interface HabitLog {
 	id: string;
 	title: string;
 	project?: string;
-	/** goal note name, copied from the task's `🎯 [[Note]]` */
+	/** goal note name, copied from the task's `🧭 [[Note]]` */
 	goal?: string;
 	schedule: ScheduleSeg[];
 	/** day (YYYY-MM-DD) → state */

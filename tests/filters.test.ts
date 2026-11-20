@@ -270,8 +270,8 @@ describe("listedSubtasks", () => {
 
 
 describe("goal views and grouping", () => {
-	const t = parseFileTasks("p.md", ["- [ ] gym 🎯 [[OBJ-03 - Rutina]]", "- [ ] laundry"].join("\n"));
-	const goals = [{ key: "obj-03 - rutina", note: "OBJ-03 - Rutina", path: "g.md", status: "activo" as const, progress: 30, area: "Salud", why: "" }];
+	const t = parseFileTasks("p.md", ["- [ ] gym 🧭 [[OBJ-03 - Rutina]]", "- [ ] laundry"].join("\n"));
+	const goals = [{ key: "obj-03 - rutina", note: "OBJ-03 - Rutina", path: "g.md", status: "active" as const, progress: 30, area: "Salud", why: "" }];
 
 	it("opens the tasks that point at that goal", () => {
 		expect(selectTasks({ type: "goal", name: "OBJ-03 - Rutina" }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title)).toEqual(["gym"]);

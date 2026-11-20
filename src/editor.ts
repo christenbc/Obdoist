@@ -2,7 +2,23 @@ import { App, Notice, TFile, normalizePath } from "obsidian";
 import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, isLabelName, parseFrontmatterParent, parseLine, patchLine, renameLabelInText, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
-import { applyGoalFrontmatter, goalKey, renameGoalHeading, renameGoalInText, renderNewGoal, type Goal, type GoalFields } from "./goals";
+import {
+	addKeyResultText,
+	applyGoalFrontmatter,
+	editKeyResultText,
+	goalKey,
+	moveKeyResultText,
+	removeKeyResultText,
+	renameGoalHeading,
+	renameGoalInText,
+	renderNewGoal,
+	toggleKeyResultText,
+	type Goal,
+	type GoalFields,
+	type GoalStatus,
+	type KeyResult,
+} from "./goals";
+import type { GoalDatesPatch } from "./goalsgantt";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
@@ -12,7 +28,7 @@ import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
 import { appendEmbeds, embedTargets, isOwnedAttachment, linkPointsAt, newNoteBody, noteBaseName, pathForLink, planTaskNote, uniqueAttachmentName, wikiTargets, type PendingFile } from "./tasknotes";
 import { effectiveTarget, splitRule, habitPath, newHabitId, parseHabitLog, periodOf, renderHabitLog, scheduleSeg, setEntry, updateMeta, type HabitLog, type HabitState } from "./habitlog";
-import type { Settings } from "./settings";
+import { inboxFileOf, type Settings } from "./settings";
 import { UndoStack, addChange, type FileChange, type UndoEntry, type UndoFS, type UndoResult } from "./undo";
 
 export class StaleError extends Error {}
@@ -164,7 +180,7 @@ export interface NewTask {
 	reminders?: ReminderOffset[];
 	/** member note name, written as 👤 [[…]] */
 	assignee?: string;
-	/** goal note name, written as 🎯 [[…]] */
+	/** goal note name, written as 🧭 [[…]] */
 	goal?: string;
 	priority?: Priority;
 	recurrence?: string;
@@ -226,7 +242,13 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	renameLabel: "undo.labelRenamed",
 	setProjectParent: "undo.projectUpdated",
 	setProjectColor: "undo.projectUpdated",
-	setGoalProgress: "undo.goalUpdated",
+	setGoalStatus: "undo.goalUpdated",
+	setGoalDates: "undo.goalUpdated",
+	toggleKeyResult: "undo.goalUpdated",
+	addKeyResult: "undo.goalUpdated",
+	editKeyResult: "undo.goalUpdated",
+	removeKeyResult: "undo.goalUpdated",
+	moveKeyResult: "undo.goalUpdated",
 	createGoal: "undo.goalCreated",
 	updateGoal: "undo.goalEdited",
 	deleteGoal: "undo.goalDeleted",
@@ -1231,7 +1253,7 @@ export class TaskEditor {
 	targetPath(project?: string): string {
 		const s = this.settings();
 		if (project) return normalizePath(`${s.projectsFolder}/${project}.md`);
-		return normalizePath(s.inboxFile || "tasks/active.md");
+		return normalizePath(inboxFileOf(s.inboxFile) || "tasks/active.md");
 	}
 
 	/** `every week x3` → `🔁 every week` + `🎯 3`. */
@@ -1629,7 +1651,7 @@ export class TaskEditor {
 		return true;
 	}
 
-	/** Rewrite `🎯 [[from]]` on task lines and `goal:` on habit logs. */
+	/** Rewrite `🧭 [[from]]` on task lines and `goal:` on habit logs. */
 	private async retargetGoal(from: string, to: string): Promise<void> {
 		const key = goalKey(from);
 		const paths = [...new Set(this.index.all.filter((task) => task.goal && goalKey(task.goal) === key).map((task) => task.path))];
@@ -1649,14 +1671,63 @@ export class TaskEditor {
 		}
 	}
 
-	/** Write `progreso` on a goal note. The number is the user's judgment, not a count of tasks. */
-	async setGoalProgress(path: string, progress: number): Promise<void> {
+	/** Rewrite the goal note's text. A change that no longer applies (the note moved on) is a stale edit. */
+	private async editGoalText(goal: Goal, fn: (data: string) => string): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(goal.path);
+		if (!(file instanceof TFile)) throw new StaleError();
+		await this.proc(file, (data) => {
+			const out = fn(data);
+			if (out === data) throw new StaleError();
+			return out;
+		});
+		await this.index.refreshGoals();
+	}
+
+	/** Tick or untick a key result in the goal note. */
+	toggleKeyResult(goal: Goal, kr: KeyResult): Promise<void> {
+		return this.editGoalText(goal, (data) => toggleKeyResultText(data, kr));
+	}
+
+	/** Add an open key result to the goal note. */
+	addKeyResult(goal: Goal, text: string): Promise<void> {
+		return this.editGoalText(goal, (data) => addKeyResultText(data, text));
+	}
+
+	/** Reword a key result. */
+	editKeyResult(goal: Goal, kr: KeyResult, text: string): Promise<void> {
+		return this.editGoalText(goal, (data) => editKeyResultText(data, kr, text));
+	}
+
+	/** Move a key result to position `to` among the key results. */
+	moveKeyResult(goal: Goal, kr: KeyResult, to: number): Promise<void> {
+		return this.editGoalText(goal, (data) => moveKeyResultText(data, kr, to));
+	}
+
+	/** Remove a key result line from the goal note. */
+	removeKeyResult(goal: Goal, kr: KeyResult): Promise<void> {
+		return this.editGoalText(goal, (data) => removeKeyResultText(data, kr));
+	}
+
+	/** Write a goal's `start` and/or `end`: what dragging its bar on the timeline does. */
+	async setGoalDates(goal: Goal, patch: GoalDatesPatch): Promise<void> {
+		if (patch.start === undefined && patch.end === undefined) return;
+		const file = this.app.vault.getAbstractFileByPath(goal.path);
+		if (!(file instanceof TFile)) throw new StaleError();
+		await this.fm(file, (fm: Record<string, unknown>) => {
+			if (patch.start !== undefined) fm.start = patch.start;
+			if (patch.end !== undefined) fm.end = patch.end;
+		});
+		await this.index.refreshGoals();
+	}
+
+	/** Set a goal's `status` (pause it, let it go, finish it) without opening the dialog. */
+	async setGoalStatus(path: string, status: GoalStatus): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) throw new StaleError();
-		const n = Math.max(0, Math.min(100, Math.round(progress)));
 		await this.fm(file, (fm: Record<string, unknown>) => {
-			fm.progreso = n;
+			fm.status = status;
 		});
+		await this.index.refreshGoals();
 	}
 
 	/** Colour a project's `#` in the sidebar (`color:` in its note); null removes the property. */
