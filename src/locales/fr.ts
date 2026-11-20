@@ -13,6 +13,7 @@ export const fr: Dict = {
 	"habits.overview.hint": "Les 56 derniers jours de chaque habitude. Cliquez sur l'une d'elles pour voir tout l'historique.",
 	"habits.last8": "8 dernières semaines",
 	"habits.notfound": "Cette habitude n'existe plus.",
+	"habits.openNote": "Ouvrir la note",
 	"habits.streak": "Série",
 	"habits.best": "Meilleure série",
 	"habits.rate30": "Réussite, 30 jours",

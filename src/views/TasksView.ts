@@ -839,6 +839,14 @@ export class TasksView extends ItemView {
 		if (this.showsViewSearch(n)) {
 			const key = navKey(n);
 			const wrap = row.createDiv({ cls: "tdt-view-search" });
+		if (n.type === "habit") {
+			const path = this.plugin.index.habits.get(n.id)?.path;
+			if (path) {
+				const note = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("habits.openNote"), type: "button" } });
+				setIcon(note, "file-text");
+				this.registerDomEvent(note, "click", () => void this.app.workspace.openLinkText(path, "", false));
+			}
+		}
 			if (this.isSearchOpen()) {
 				wrap.addClass("is-open");
 				this.searchOpen.add(key);

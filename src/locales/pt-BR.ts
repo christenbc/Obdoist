@@ -13,6 +13,7 @@ export const ptBR: Dict = {
 	"habits.overview.hint": "Os últimos 56 dias de cada hábito. Clique em um para ver o histórico completo.",
 	"habits.last8": "Últimas 8 semanas",
 	"habits.notfound": "Este hábito não existe mais.",
+	"habits.openNote": "Abrir nota",
 	"habits.streak": "Sequência",
 	"habits.best": "Melhor sequência",
 	"habits.rate30": "Cumprimento, 30 dias",
