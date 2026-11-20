@@ -1638,3 +1638,23 @@ button.tdt-goal-kr-text { font-size: var(--font-ui-medium); font-weight: 500; li
 .tdt-goal-card.is-drop-before::before { left: -8px; }
 .tdt-goal-card.is-drop-after::after { right: -8px; }
 @media (pointer: coarse) { .tdt-goal-grip { width: 36px; height: 40px; } }
+
+/* ------------------------------------------------- key results / tasks / habits help */
+.tdt-page-title-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.tdt-goal-krs-head { display: flex; align-items: center; gap: 2px; }
+.tdt-goal-krs > .tdt-goal-meta { margin-top: -6px; }
+button.tdt-help-btn { flex: none; color: var(--text-faint); }
+button.tdt-help-btn:hover { color: var(--text-normal); }
+button.tdt-help-btn svg { width: 16px; height: 16px; }
+.tdt-concept-pop { padding: 14px 16px; }
+.tdt-concept { display: flex; gap: 12px; padding: 8px 8px; margin: 0 -8px; border-radius: 8px; }
+.tdt-concept.is-current { background: var(--background-secondary); }
+.tdt-concept-ico { display: inline-flex; flex: none; margin-top: 1px; color: var(--text-muted); }
+.tdt-concept.is-current .tdt-concept-ico { color: var(--tdt-accent); }
+.tdt-concept-ico svg { width: 18px; height: 18px; }
+.tdt-concept-body { min-width: 0; }
+.tdt-concept-name { font-weight: 600; }
+.tdt-concept-what { color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.4; }
+.tdt-concept-eg { color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: 2px; }
+.tdt-concept-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-small); }
+@media (pointer: coarse) { button.tdt-help-btn { min-width: 36px; min-height: 36px; } }

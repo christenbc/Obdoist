@@ -10,6 +10,7 @@ import { genId } from "../deps";
 import { TaskEditor } from "../editor";
 import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
+import { conceptHelpButton } from "./ConceptHelp";
 import { renderDashboard } from "./DashboardView";
 import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
@@ -957,7 +958,11 @@ export class TasksView extends ItemView {
 				});
 			}
 		}
-		const heading = titleBox.createEl("h1", { text: this.titleFor(n) });
+		// the Goals and Habits pages explain key results, tasks and habits next to their title
+		const helps = n.type === "goals" || n.type === "habits";
+		const line = helps ? titleBox.createDiv({ cls: "tdt-page-title-line" }) : titleBox;
+		const heading = line.createEl("h1", { text: this.titleFor(n) });
+		if (helps) conceptHelpButton(line, n.type === "goals" ? "kr" : "habit");
 		if (n.type === "label") {
 			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
 			if (color) heading.addClass(color);

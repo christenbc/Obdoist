@@ -4,6 +4,7 @@ import { FOCUS_MAX, HORIZONS, formatCoverPosition, filterGoals, durationParts, g
 import { locale, t } from "../i18n";
 import type { Task } from "../model";
 import { norm } from "../query";
+import { conceptHelpButton } from "./ConceptHelp";
 
 export interface GoalsPageInput {
 	goals: Goal[];
@@ -434,7 +435,10 @@ function dragToReorder(box: HTMLInputElement, rows: HTMLElement[], from: number,
 /** The goal's key results: tick, reword, reorder, remove and add them here; the note stays the place they are kept. */
 function renderKeyResults(parent: HTMLElement, input: GoalBannerInput): void {
 	const block = parent.createDiv({ cls: "tdt-goal-krs" });
-	block.createDiv({ cls: "tdt-goal-area-name", text: t("goals.keyResults") });
+	const head = block.createDiv({ cls: "tdt-goal-krs-head" });
+	head.createDiv({ cls: "tdt-goal-area-name", text: t("goals.keyResults") });
+	conceptHelpButton(head, "kr");
+	block.createDiv({ cls: "tdt-goal-meta", text: t("goals.kr.hint") });
 	const rows: HTMLElement[] = [];
 	for (const [index, kr] of (input.goal.keyResults ?? []).entries()) {
 		const row = block.createDiv({ cls: `tdt-goal-kr is-${kr.state}` });
