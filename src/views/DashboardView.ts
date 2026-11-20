@@ -8,6 +8,7 @@ import { renderInline } from "../inline";
 import { locale, t } from "../i18n";
 import type { NavTarget } from "../model";
 import { avatarCircle, type AvatarEnv } from "./Avatar";
+import { renderGraph } from "./GraphView";
 
 /**
  * Read-only summary drawn as charts. Counts stay on the shape (and in the
@@ -29,6 +30,7 @@ export function renderDashboard(el: HTMLElement, input: DashInput, go: (nav: Nav
 	renderWeek(root, data.week, data.clashes, data.deadlinesThisWeek, nice, go, env);
 	renderWeekGoals(root, input, go);
 	renderProjects(root, data.projects, data.team, nice, go);
+	renderGraphBlock(root, input, data.projects, go, env);
 	if (data.team) renderPeople(root, data.people, data.imbalance, data.unassignedDeadlines, env);
 	renderRhythm(root, data.rhythm, nice, go);
 	renderHygiene(root, data.hygiene, go);
@@ -142,6 +144,25 @@ function renderProjects(root: HTMLElement, projects: ProjectHealth[], team: bool
 			}
 		}
 	}
+}
+
+function renderGraphBlock(root: HTMLElement, input: DashInput, projects: ProjectHealth[], go: (nav: NavTarget) => void, env: AvatarEnv): void {
+	const block = section(root, "network", t("dash.graph"));
+	renderGraph(
+		block,
+		{
+			tasks: input.tasks,
+			projects: input.projects,
+			members: input.members,
+			goals: input.goals ?? [],
+			parentOf: input.parentOf ?? (() => undefined),
+			today: input.today,
+			health: new Map(projects.map((p) => [p.name, p.health])),
+			inboxLabel: t("nav.inbox"),
+		},
+		go,
+		env,
+	);
 }
 
 function renderPeople(

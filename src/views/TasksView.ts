@@ -1575,6 +1575,7 @@ export class TasksView extends ItemView {
 				projects: this.plugin.index.projectNames(),
 				isInbox: (x) => !x.project,
 				goals: this.plugin.index.goals,
+				parentOf: this.plugin.index.parentOf,
 			},
 			(nav) => this.go(nav),
 			{ plugin: this.plugin, owner: this, app: this.app },

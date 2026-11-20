@@ -36,7 +36,7 @@ The inbox file is read even when it sits outside that folder. If the configured 
 
 **Search**, **Inbox**, **Today**, **Upcoming**, **Overview**, **Goals**, **Habits**, **Filters & Labels**, **Members** and **Completed**, then **My Projects**. Pin a filter or a label and it appears under **Pinned**, with a count of open tasks.
 
-**Search** matches a task's title, labels, description and project. Each task view has the same field. **Overview** shows today and what is overdue, the next 7 days, project health, the week's load, a 30-day rhythm, and which active goals this week's work points at. **Completed** lists finished tasks. Archived projects stay under **Filters & Labels**.
+**Search** matches a task's title, labels, description and project. Each task view has the same field. **Overview** shows today and what is overdue, the next 7 days, project health, a graph of projects, goals, people and open tasks (click a node to open it, drag to move, Ctrl + wheel to zoom), the week's load, a 30-day rhythm, and which active goals this week's work points at. **Completed** lists finished tasks. Archived projects stay under **Filters & Labels**.
 
 ## Layouts
 

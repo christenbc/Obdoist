@@ -32,6 +32,8 @@ export interface DashInput {
 	isInbox: (task: Task) => boolean;
 	/** goal notes; the week strip is omitted when there is no active goal */
 	goals?: Goal[];
+	/** project -> parent project, for the graph; absent means a flat list */
+	parentOf?: (name: string) => string | undefined;
 }
 
 export interface NowStats {
