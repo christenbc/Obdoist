@@ -5,6 +5,7 @@ import { t } from "./i18n";
 import type ObdoistPlugin from "./main";
 import type { PendingFile } from "./tasknotes";
 import type { SectionRef } from "./editor";
+import { matchGoalName } from "./goals";
 import { findMember, type Member } from "./members";
 import type { Priority, ReminderOffset, Task } from "./model";
 import { remindersEqual } from "./reminders";
@@ -27,6 +28,8 @@ export interface QuickAddPrefill {
 	label?: string;
 	parentTitle?: string;
 	section?: SectionRef | null;
+	/** goal note name */
+	goal?: string;
 }
 
 interface Parsed {
@@ -51,6 +54,8 @@ interface Parsed {
 	deadline?: string;
 	/** member note name (from `+name` or the dialog field) */
 	assignee?: string;
+	/** goal note name (from `~name` or the dialog field) */
+	goal?: string;
 	/** set from the chip. Absent until the chip is edited; the dialog starts from the setting. */
 	reminders?: ReminderOffset[];
 }
@@ -60,10 +65,11 @@ function isTimeToken(name: string): boolean {
 	return /^\d{1,2}(:\d{2})?\s*(am|pm)$/i.test(name) || /^\d{1,2}:\d{2}$/.test(name);
 }
 
-export function parseQuick(input: string, projects: string[], members: Member[] = [], now = new Date(), tasks: ParentCandidate[] = []): Parsed {
+export function parseQuick(input: string, projects: string[], members: Member[] = [], now = new Date(), tasks: ParentCandidate[] = [], goals: string[] = []): Parsed {
 	let text = input;
 	let priority: Priority | undefined;
 	let project: string | undefined;
+	let goal: string | undefined;
 
 	text = text.replace(/(^|\s)p([1-4])(?=\s|$)/i, (_, pre, p) => {
 		priority = Number(p) as Priority;
@@ -97,6 +103,16 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 		parent = hit;
 		return pre;
 	});
+	// `~name` aligns the task to a goal. Exact name, a prefix, or one word of the note name.
+	// An unknown name stays in the title. The last `~` wins.
+	text = text.replace(/(^|\s)~(?:"([^"]+)"|'([^']+)'|([^\s~]+))(?=\s|$)/g, (all, pre: string, dq?: string, sq?: string, bare?: string) => {
+		const name = (dq ?? sq ?? bare ?? "").trim();
+		if (!name) return all;
+		const hit = matchGoalName(goals, name);
+		if (!hit) return all;
+		goal = hit;
+		return pre;
+	});
 	// +name assigns to a member (exact or by prefix); an unknown name stays in the title
 	let assignee: string | undefined;
 	text = text.replace(/(^|\s)\+([^\s+]+)(?=\s|$)/, (all, pre, name: string) => {
@@ -123,6 +139,7 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 		parentProject: parent?.project,
 		labels,
 		assignee,
+		goal,
 	};
 }
 
@@ -197,6 +214,7 @@ export class QuickAddModal extends Modal {
 			parentTitle: p.parentTitle,
 			parentProject: p.parentProject,
 			assignee: m.assignee !== undefined ? m.assignee || undefined : p.assignee,
+			goal: m.goal !== undefined ? m.goal || undefined : p.goal ?? this.prefill.goal,
 			labels: p.labels,
 			reminders: m.reminders !== undefined ? m.reminders : this.plugin.settings.defaultReminders.map((r) => ({ ...r })),
 		};
@@ -294,6 +312,7 @@ export class QuickAddModal extends Modal {
 			priority: e.priority ?? 4,
 			assignee: e.assignee ?? "",
 			project: e.project ?? "",
+			goal: e.goal ?? "",
 			recurrence: e.recurrence ?? "",
 			labels: e.labels.map((l) => `#${l}`).join(" "),
 			parent: e.parentTitle ? plainTitle(e.parentTitle) : "",
@@ -311,6 +330,7 @@ export class QuickAddModal extends Modal {
 		if (draft.recurrence !== (before.recurrence ?? "")) this.manual.recurrence = draft.recurrence;
 		if (!before.parentKey && draft.project !== (before.project ?? "")) this.manual.project = draft.project;
 		if (draft.assignee !== (before.assignee ?? "")) this.manual.assignee = draft.assignee;
+		if (draft.goal !== (before.goal ?? "")) this.manual.goal = draft.goal;
 		if (!remindersEqual(draft.reminders, before.reminders ?? [])) this.manual.reminders = draft.reminders.map((r) => ({ ...r }));
 		const next = parseLabels(draft.labels);
 		if (next.join("\0") !== before.labels.join("\0")) {
@@ -322,7 +342,7 @@ export class QuickAddModal extends Modal {
 
 	/** The line as quick add reads it, before a chip overrides a field. */
 	private parsed(): Parsed {
-		return this.withParentPick(parseQuick(this.input?.value ?? "", this.plugin.index.projectNames(), this.plugin.index.members, new Date(), this.parentCandidates()));
+		return this.withParentPick(parseQuick(this.input?.value ?? "", this.plugin.index.projectNames(), this.plugin.index.members, new Date(), this.parentCandidates(), this.plugin.index.goals.map((g) => g.note)));
 	}
 
 	/**
@@ -444,6 +464,7 @@ export class QuickAddModal extends Modal {
 				due: e.due,
 				deadline: e.deadline,
 				assignee: e.assignee,
+				goal: e.goal,
 				time: e.time,
 				priority: e.priority,
 				reminders: e.reminders ?? [],

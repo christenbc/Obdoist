@@ -1,3 +1,4 @@
+import { parseGoalNote, goalKey, type Goal } from "./goals";
 import { parseHabitLog, type HabitLog } from "./habitlog";
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
 import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, type ProjectColor } from "./codec";
@@ -38,6 +39,9 @@ export class TaskIndex extends Events {
 	duplicateIds: string[] = [];
 	/** habit logs by habit id */
 	habits = new Map<string, HabitLog>();
+	/** goal notes, sorted by note name */
+	goals: Goal[] = [];
+	private goalByPath = new Map<string, Goal>();
 	built = false;
 	private scannedCount = 0;
 	private building: Promise<void> | null = null;
@@ -64,6 +68,7 @@ export class TaskIndex extends Events {
 			metadataCache.on("changed", (file, data) => {
 				if (this.isMember(file.path)) this.refreshMembers();
 				if (!this.built) return;
+				if (this.isGoalFile(file.path)) this.applyGoal(file.path, data);
 				if (this.isHabitLog(file.path)) {
 					this.applyHabit(file.path, data);
 					return;
@@ -75,6 +80,7 @@ export class TaskIndex extends Events {
 			vault.on("delete", (f: TAbstractFile) => {
 				if (this.isMember(f.path)) this.refreshMembers();
 				if (!this.built) return;
+				if (this.goalByPath.delete(f.path)) this.publishGoals();
 				if (this.isHabitLog(f.path)) {
 					this.dropHabit(f.path);
 					return;
@@ -93,6 +99,9 @@ export class TaskIndex extends Events {
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
 				if (this.isMember(f.path) || this.isMember(oldPath)) this.refreshMembers();
 				if (!this.built) return;
+				const wasGoal = this.goalByPath.delete(oldPath);
+				if (f instanceof TFile && this.isGoalFile(f.path)) this.applyGoal(f.path, await vault.cachedRead(f));
+				else if (wasGoal) this.publishGoals();
 				if (this.isHabitLog(oldPath)) this.dropHabit(oldPath);
 				if (this.isHabitLog(f.path)) {
 					if (f instanceof TFile) this.applyHabit(f.path, await vault.cachedRead(f));
@@ -103,7 +112,7 @@ export class TaskIndex extends Events {
 				this.parents.delete(oldPath);
 				this.colors.delete(oldPath);
 				const had = this.files.delete(oldPath);
-				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path)) {
+				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path) && !this.isGoalFile(f.path)) {
 					const content = await vault.cachedRead(f);
 					this.setFile(f.path, content);
 				} else if (!had) return;
@@ -141,6 +150,46 @@ export class TaskIndex extends Events {
 		return this.members.find((m) => m.key === k) ?? this.members.find((m) => memberKey(m.name) === k);
 	}
 
+	private isGoalFile(path: string): boolean {
+		const folder = this.getSettings().goalsFolder.replace(/\/+$/, "");
+		return !!folder && path.startsWith(folder + "/") && path.endsWith(".md");
+	}
+
+	private applyGoal(path: string, content: string): void {
+		const note = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+		const goal = parseGoalNote(path, note, content);
+		if (goal) this.goalByPath.set(path, goal);
+		else this.goalByPath.delete(path);
+		this.publishGoals();
+	}
+
+	private publishGoals(): void {
+		this.goals = [...this.goalByPath.values()].sort((a, b) => a.note.localeCompare(b.note) || a.path.localeCompare(b.path));
+		this.emitChanged();
+	}
+
+	/** The goal a task's `🎯 [[Note]]` refers to, matched on the note name. */
+	goalByName(name: string | undefined): Goal | undefined {
+		if (!name) return undefined;
+		const k = goalKey(name);
+		return this.goals.find((g) => g.key === k);
+	}
+
+	/** Read every goal note again. Notes in the folder that are not goals are skipped. */
+	async refreshGoals(): Promise<void> {
+		const next = new Map<string, Goal>();
+		const folder = this.getSettings().goalsFolder.replace(/\/+$/, "");
+		if (folder) {
+			for (const f of this.app.vault.getMarkdownFiles()) {
+				if (!f.path.startsWith(folder + "/")) continue;
+				const goal = parseGoalNote(f.path, f.basename, await this.app.vault.cachedRead(f));
+				if (goal) next.set(f.path, goal);
+			}
+		}
+		this.goalByPath = next;
+		this.publishGoals();
+	}
+
 	/** a note in the habits folder: a log, never a source of tasks */
 	isHabitLog(path: string): boolean {
 		const folder = this.getSettings().habitsFolder;
@@ -176,6 +225,7 @@ export class TaskIndex extends Events {
 		if (!path.endsWith(".md")) return true;
 		if (path.startsWith(".obsidian/")) return true;
 		if (this.isHabitLog(path)) return true;
+		if (this.isGoalFile(path)) return true;
 		if (!inObdoistFolder(path, s)) return true;
 		const ex = s.excludeFolders
 			.split(",")
@@ -214,7 +264,7 @@ export class TaskIndex extends Events {
 	}
 
 	private applyContent(file: TFile, data: string): void {
-		if (this.isExcluded(file.path)) return;
+		if (this.isExcluded(file.path) || this.isGoalFile(file.path)) return;
 		const had = this.files.has(file.path);
 		this.setFile(file.path, data);
 		if (had || this.files.has(file.path) || this.projectOf(file.path)) this.relink();
@@ -222,7 +272,7 @@ export class TaskIndex extends Events {
 
 	async reindexPath(path: string): Promise<void> {
 		const f = this.app.vault.getAbstractFileByPath(path);
-		if (!(f instanceof TFile) || this.isExcluded(path)) return;
+		if (!(f instanceof TFile) || this.isExcluded(path) || this.isGoalFile(path)) return;
 		this.setFile(path, await this.app.vault.read(f));
 		this.relink();
 	}
@@ -249,7 +299,7 @@ export class TaskIndex extends Events {
 		this.parents.clear();
 		this.colors.clear();
 		const candidates = vault.getMarkdownFiles().filter((f) => {
-			if (this.isExcluded(f.path)) return false;
+			if (this.isExcluded(f.path) || this.isGoalFile(f.path)) return false;
 			if (this.projectOf(f.path)) return true; // project notes may hold only sections
 			const cache = metadataCache.getFileCache(f);
 			return !cache || !!cache.listItems?.some((li) => li.task !== undefined);
@@ -266,6 +316,7 @@ export class TaskIndex extends Events {
 		this.building = null;
 		this.refreshMembers();
 		await this.refreshHabits();
+		await this.refreshGoals();
 		this.relink();
 	}
 

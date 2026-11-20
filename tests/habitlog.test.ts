@@ -187,4 +187,15 @@ describe("habit log notes", () => {
 		expect(newHabitId(new Set(["hb-aaaaaa"]), rnd)).toBe("hb-ssssss");
 		expect(habitPath("Obdoist/habits/", "hb-aaaaaa")).toBe("Obdoist/habits/hb-aaaaaa.md");
 	});
+
+	it("copies the goal and only rewrites it when the caller passes one", () => {
+		const text = renderHabitLog({ ...base, goal: "OBJ-03 - Rutina" });
+		expect(parseHabitLog(text)!.goal).toBe("OBJ-03 - Rutina");
+		const kept = updateMeta(text, { title: base.title, project: "Casa" });
+		expect(parseHabitLog(kept)!.goal).toBe("OBJ-03 - Rutina");
+		const renamed = updateMeta(text, { title: base.title, project: "Casa", goal: "OBJ-01 - Lanzar" });
+		expect(parseHabitLog(renamed)!.goal).toBe("OBJ-01 - Lanzar");
+		const cleared = updateMeta(text, { title: base.title, project: "Casa", goal: undefined });
+		expect(parseHabitLog(cleared)!.goal).toBeUndefined();
+	});
 });

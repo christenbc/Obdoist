@@ -216,6 +216,7 @@ describe("folder scope", () => {
 		expect(idx.isExcluded("Obdoist/projects/Web.md")).toBe(false);
 		expect(idx.isExcluded("Obdoist/notes/idea.md")).toBe(false);
 		expect(idx.isExcluded("Obdoist/habits/hb-abc123.md")).toBe(true);
+		expect(idx.isExcluded("Obdoist/goals/OBJ-01.md")).toBe(true);
 	});
 
 	it("still honours excluded folders inside Obdoist", () => {

@@ -278,7 +278,7 @@ export interface UICtx {
 	sections?: Section[];
 	projectPath?: string;
 	openDetail(task: Task): void;
-	quickAdd(opts?: { due?: string; time?: string; project?: string; label?: string; section?: SectionRef | null }): void;
+	quickAdd(opts?: { due?: string; time?: string; project?: string; label?: string; goal?: string; section?: SectionRef | null }): void;
 	setView(patch: Partial<ViewState>): void;
 	/** tasks picked for a bulk edit (one per view) */
 	selection: Selection;
@@ -427,6 +427,27 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 			}
 			if (task.assignee)
 				sub.addItem((i) => i.setTitle(t("assignee.none")).setIcon("user-x").onClick(() => void ed.run(() => ed.update(task, { assignee: null }))));
+		});
+	}
+	const goals = ctx.plugin.index.goals;
+	if (goals.length || task.goal) {
+		const current = task.goal ? (ctx.plugin.index.goalByName(task.goal)?.note ?? task.goal) : "";
+		submenu(menu, withCurrent(t("task.goal"), current || t("goal.none")), "compass", (sub) => {
+			const rank: Record<string, number> = { activo: 0, pausado: 1, completado: 2, abandonado: 3 };
+			const list = [...goals].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.note.localeCompare(b.note));
+			for (const g of list) {
+				sub.addItem((i) =>
+					i
+						.setTitle(g.note)
+						.setIcon("compass")
+						.setChecked(g.note === current)
+						.onClick(() => void ed.run(() => ed.update(task, { goal: g.note }))),
+				);
+			}
+			if (task.goal && !list.some((g) => g.note === current)) {
+				sub.addItem((i) => i.setTitle(current).setIcon("compass").setChecked(true).setDisabled(true));
+			}
+			if (task.goal) sub.addItem((i) => i.setTitle(t("goal.none")).setIcon("x").onClick(() => void ed.run(() => ed.update(task, { goal: null }))));
 		});
 	}
 	const place = task.project ? (task.section ? `${task.project} · ${task.section}` : task.project) : t("nav.inbox");
@@ -704,6 +725,12 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		const chip = meta.createSpan({ cls: "tdt-chip tdt-project" });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), task.project ? "folder" : "inbox");
 		chip.createSpan({ text: task.project ?? t("nav.inbox") });
+	}
+	if (task.goal && ctx.nav.type !== "goal" && ctx.view.groupBy !== "goal") {
+		const name = ctx.plugin.index.goalByName(task.goal)?.note ?? task.goal;
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-goal", attr: { "aria-label": `${t("task.goal")}: ${name}` } });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "compass");
+		chip.createSpan({ text: name });
 	}
 	for (const l of task.labels) {
 		const color = labelColorClass(ctx.plugin.settings.labelColors, l);

@@ -17,7 +17,7 @@ export function renderBoard(
 	parent: HTMLElement,
 	groups: Group[],
 	ctx: UICtx,
-	groupBy: "date" | "project" | "priority" | "label" | "section" | "assignee" | "none",
+	groupBy: "date" | "project" | "priority" | "label" | "section" | "assignee" | "goal" | "none",
 ): void {
 	const board = parent.createDiv({ cls: "tdt-board" });
 
@@ -108,6 +108,7 @@ export function renderBoard(
 			ctx.quickAdd({
 				due: g.date,
 				project: groupBy === "project" && g.id !== "·inbox" ? g.id : ctx.nav.type === "project" ? ctx.nav.name : undefined,
+				goal: groupBy === "goal" && g.id !== "·none" ? g.id : ctx.nav.type === "goal" ? ctx.nav.name : undefined,
 				section: groupBy === "section" ? (g.section ? { name: g.section.name, line: g.section.line } : null) : undefined,
 			}),
 		);
@@ -149,6 +150,9 @@ export function renderBoard(
 					})();
 					break;
 				}
+				case "goal":
+					run(tasks, (t) => ed.update(t, { goal: g.id === "·none" ? null : g.id }));
+					break;
 				case "assignee": {
 					// the column id is the member key; the member's note name is what gets written
 					const note = ctx.plugin.index.members.find((m) => m.key === g.id)?.note ?? g.label;

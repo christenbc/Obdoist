@@ -57,13 +57,14 @@ interface Draft {
 	priority: Priority;
 	assignee: string;
 	project: string;
+	goal: string;
 	recurrence: string;
 	labels: string;
 	description: string;
 	reminders: ReminderOffset[];
 }
 
-const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "deadline", "time", "priority", "assignee", "project", "recurrence", "labels", "description"];
+const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "deadline", "time", "priority", "assignee", "project", "goal", "recurrence", "labels", "description"];
 
 function snapshot(task: Task): Draft {
 	return {
@@ -74,6 +75,7 @@ function snapshot(task: Task): Draft {
 		priority: task.priority,
 		assignee: task.assignee ?? "",
 		project: task.project ?? "",
+		goal: task.goal ?? "",
 		recurrence: joinRule(task.recurrence, task.target),
 		labels: task.labels.map((l) => `#${l}`).join(" "),
 		description: task.description.join("\n"),
@@ -403,6 +405,7 @@ export class TaskDetailModal extends Modal {
 		if (!remindersEqual(d.reminders, b.reminders)) patch.reminders = d.reminders;
 		if (d.priority !== b.priority) patch.priority = d.priority;
 		if (d.assignee !== b.assignee) patch.assignee = d.assignee || null;
+		if (d.goal !== b.goal) patch.goal = d.goal || null;
 		if (d.recurrence.trim() !== b.recurrence) {
 			const { rule, target } = splitRule(d.recurrence);
 			patch.recurrence = rule || null;

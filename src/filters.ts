@@ -1,6 +1,7 @@
 import { formatDateLabel } from "./dates";
 import { locale, t } from "./i18n";
 import { compileFilter, norm } from "./query";
+import { goalKey, type Goal } from "./goals";
 import { memberKey, type Member } from "./members";
 import type { NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
@@ -112,6 +113,11 @@ export function selectTasks(
 		case "label":
 			list = all.filter((x) => x.labels.includes(nav.name) && includeSettled(x, view));
 			break;
+		case "goal": {
+			const key = goalKey(nav.name);
+			list = all.filter((x) => !!x.goal && goalKey(x.goal) === key && includeSettled(x, view));
+			break;
+		}
 		case "filter":
 			list = all.filter((x) => {
 				// `[-]` is a done status, but this filter exists to show those tasks
@@ -225,6 +231,8 @@ function splitSettled(list: Task[]): { open: Task[]; done: Task[]; cancelled: Ta
 export interface GroupContext {
 	/** members, so grouping by assignee can name groups and offer empty ones (board columns) */
 	members?: Member[];
+	/** goals, so grouping by goal can use the note name */
+	goals?: Goal[];
 }
 
 export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: ViewState, gctx: GroupContext = {}): Group[] {
@@ -290,6 +298,15 @@ export function groupTasks(nav: NavTarget, tasks: Task[], todayS: string, view: 
 			}
 			groups.sort((a, b) => (a.id === "·none" ? 1 : b.id === "·none" ? -1 : a.label.localeCompare(b.label)));
 			break;
+		case "goal": {
+			const noteOf = (raw: string) => gctx.goals?.find((g) => g.key === goalKey(raw))?.note ?? raw;
+			for (const x of roots) {
+				if (!x.goal) get("·none", t("goal.none")).tasks.push(x);
+				else get(noteOf(x.goal), noteOf(x.goal)).tasks.push(x);
+			}
+			groups.sort((a, b) => (a.id === "·none" ? 1 : b.id === "·none" ? -1 : a.label.localeCompare(b.label)));
+			break;
+		}
 		default:
 			get("all", "").tasks.push(...roots);
 	}
@@ -318,7 +335,8 @@ export function taskMatchesQuery(task: Task, query: string): boolean {
 		norm(task.title).includes(q) ||
 		task.labels.some((l) => norm(l).includes(q)) ||
 		task.description.some((d) => norm(d).includes(q)) ||
-		norm(task.project ?? "").includes(q)
+		norm(task.project ?? "").includes(q) ||
+		norm(task.goal ?? "").includes(q)
 	);
 }
 

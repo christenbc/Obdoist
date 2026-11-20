@@ -120,6 +120,8 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 	{ words: ["inprogress"], make: () => (x) => x.inProgress && !x.done },
 	{ words: ["assigned"], make: () => (x) => !!x.assignee },
 	{ words: ["unassigned"], make: () => (x) => !x.assignee },
+	{ words: ["no", "goal"], make: () => (x) => !x.goal },
+	{ words: ["nogoal"], make: () => (x) => !x.goal },
 	{ words: ["recurring"], make: () => (x) => !!x.recurrence },
 	...["subtask", "subtasks"].map((w) => ({ words: [w], make: () => (x: Task) => !!x.parent })),
 	{ words: ["time"], make: () => (x) => !!x.time },
@@ -130,12 +132,13 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 // longest phrases first so "no date" wins over a hypothetical "no"
 SIMPLE.sort((a, b) => b.words.length - a.words.length);
 
-const KEYED: Record<string, "date" | "before" | "after" | "search" | "dl" | "dlbefore" | "dlafter" | "assigned"> = {
+const KEYED: Record<string, "date" | "before" | "after" | "search" | "dl" | "dlbefore" | "dlafter" | "assigned" | "goal"> = {
 	"date:": "date",
 	"before:": "before",
 	"after:": "after",
 	"search:": "search",
 	"assigned:": "assigned",
+	"goal:": "goal",
 	"deadline:": "dl",
 	"deadline-before:": "dlbefore",
 	"deadline-after:": "dlafter",
@@ -157,7 +160,8 @@ function textTest(needle: string): Test {
 		norm(x.title).includes(n) ||
 		x.labels.some((l) => norm(l).includes(n)) ||
 		x.description.some((d) => norm(d).includes(n)) ||
-		norm(x.project ?? "").includes(n);
+		norm(x.project ?? "").includes(n) ||
+		norm(x.goal ?? "").includes(n);
 }
 
 class Parser {
@@ -271,6 +275,16 @@ class Parser {
 					if (!x.assignee) return false;
 					const k = memberKey(x.assignee);
 					return k === wanted || k.startsWith(wanted) || k.split(" ").some((w) => w.startsWith(wanted));
+				};
+			}
+			if (kind === "goal") {
+				this.i++;
+				const wanted = norm(first.text);
+				if (!wanted) return () => false;
+				return (x) => {
+					if (!x.goal) return false;
+					const k = norm(x.goal);
+					return k === wanted || k.startsWith(wanted) || k.split(/[\s-]+/).some((w) => w.startsWith(wanted));
 				};
 			}
 			let text = first.text;
@@ -411,6 +425,7 @@ const LEGACY_PHRASES: [string[], string][] = (
 		[["sin", "fecha"], "no date"],
 		[["con", "hora"], "time"],
 		[["con", "descripcion"], "description"],
+		[["sin", "objetivo"], "no goal"],
 		[["bloqueadas"], "blocked"],
 		[["bloqueada"], "blocked"],
 		[["repetitivas"], "recurring"],
@@ -435,6 +450,7 @@ const LEGACY_KEYED: Record<string, string> = {
 	"antes:": "before:",
 	"despues:": "after:",
 	"buscar:": "search:",
+	"objetivo:": "goal:",
 	"limite:": "deadline:",
 	"limite-antes:": "deadline-before:",
 	"limite-despues:": "deadline-after:",

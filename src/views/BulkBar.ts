@@ -125,6 +125,17 @@ function assigneeItems(h: BulkHost): Fill {
 	};
 }
 
+function goalItems(h: BulkHost): Fill {
+	return (m) => {
+		const rank: Record<string, number> = { activo: 0, pausado: 1, completado: 2, abandonado: 3 };
+		const goals = [...h.plugin.index.goals].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.note.localeCompare(b.note));
+		for (const g of goals) {
+			m.addItem((i) => i.setTitle(g.note).setIcon("compass").onClick(() => void apply(h, (x) => h.plugin.editor.update(x, { goal: g.note }))));
+		}
+		m.addItem((i) => i.setTitle(t("goal.none")).setIcon("x").onClick(() => void apply(h, (x) => h.plugin.editor.update(x, { goal: null }))));
+	};
+}
+
 function projectItems(h: BulkHost, close: () => void): Fill {
 	return (m) => {
 		const ed = h.plugin.editor;
@@ -227,6 +238,7 @@ export function openBulkMenu(h: BulkHost, at: MouseEvent | { x: number; y: numbe
 	submenu(menu, t("task.priority"), "flag", priorityItems(h));
 	submenu(menu, t("layout.assignee"), "user", assigneeItems(h));
 	submenu(menu, t("task.project"), "folder", projectItems(h, () => menu.hide()));
+	if (h.plugin.index.goals.length || tasks.some((x) => x.goal)) submenu(menu, t("task.goal"), "compass", goalItems(h));
 	menu.addItem((i) =>
 		i
 			.setTitle(t("task.labels"))
@@ -305,5 +317,6 @@ export function renderBulkBar(host: HTMLElement, h: BulkHost): void {
 	on(labels, () => openLabelsPopover(h, labels));
 	if (h.plugin.index.members.length) dropdown("user", t("layout.assignee"), assigneeItems(h));
 	dropdown("folder", t("task.project"), (menu) => projectItems(h, () => menu.hide())(menu));
+	if (h.plugin.index.goals.length || tasks.some((x) => x.goal)) dropdown("compass", t("task.goal"), goalItems(h));
 	on(btn("trash-2", t("bulk.delete"), "is-danger"), () => void remove(h));
 }

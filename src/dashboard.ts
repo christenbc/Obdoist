@@ -9,6 +9,7 @@
  * - "Unassigned" is a health problem only when there is a team who could own the task.
  */
 import { addDays, diffDays, startOfWeek } from "./dates";
+import type { Goal } from "./goals";
 import { memberColor, memberKey, type Member } from "./members";
 import type { Task } from "./model";
 import { taskDate, taskDeadline } from "./taskdates";
@@ -29,6 +30,8 @@ export interface DashInput {
 	/** active project names, including notes that have no tasks yet */
 	projects: string[];
 	isInbox: (task: Task) => boolean;
+	/** goal notes; the week strip is omitted when there is no active goal */
+	goals?: Goal[];
 }
 
 export interface NowStats {

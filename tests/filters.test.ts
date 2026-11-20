@@ -269,6 +269,28 @@ describe("listedSubtasks", () => {
 });
 
 
+describe("goal views and grouping", () => {
+	const t = parseFileTasks("p.md", ["- [ ] gym 🎯 [[OBJ-03 - Rutina]]", "- [ ] laundry"].join("\n"));
+	const goals = [{ key: "obj-03 - rutina", note: "OBJ-03 - Rutina", path: "g.md", status: "activo" as const, progress: 30, area: "Salud", why: "" }];
+
+	it("opens the tasks that point at that goal", () => {
+		expect(selectTasks({ type: "goal", name: "OBJ-03 - Rutina" }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title)).toEqual(["gym"]);
+	});
+
+	it("groups by the goal note and leaves the rest last", () => {
+		const groups = groupTasks({ type: "inbox" }, t, TODAY, { ...DEFAULT_VIEW, groupBy: "goal" }, { goals });
+		expect(groups.map((g) => [g.id, g.tasks.map((x) => x.title)])).toEqual([
+			["OBJ-03 - Rutina", ["gym"]],
+			["·none", ["laundry"]],
+		]);
+	});
+
+	it("a text query matches the goal name", () => {
+		expect(taskMatchesQuery(t[0], "rutina")).toBe(true);
+		expect(taskMatchesQuery(t[1], "rutina")).toBe(false);
+	});
+});
+
 describe("project views with sub-projects", () => {
 	const proj = (name: string, text: string) => parseFileTasks(`projects/${name}.md`, text, { projectOf: () => name });
 	const all = [...proj("Web", "# Tasks\n- [ ] intro\n\n## Plan\n- [ ] plan it\n"), ...proj("Design", "# Tasks\n- [ ] logo\n"), ...proj("Icons", "# Tasks\n- [ ] svg set\n")];

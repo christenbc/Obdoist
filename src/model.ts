@@ -68,6 +68,8 @@ export interface Task {
 	recurrence?: string;
 	/** `🎯 N`: times per period for a flexible habit */
 	target?: number;
+	/** `🎯 [[Note]]`: the goal this task is aligned to (the note name) */
+	goal?: string;
 	/** `^hb-xxxxxx`: the habit log this recurring task writes to */
 	habitId?: string;
 	id?: string;
@@ -126,7 +128,7 @@ export interface CustomFilter {
 export type ViewMode = "list" | "board" | "calendar" | "gantt";
 export type GanttZoom = "day" | "week" | "month";
 export type CalRange = "month" | "week" | "3days" | "day";
-export type GroupBy = "none" | "date" | "project" | "priority" | "label" | "assignee";
+export type GroupBy = "none" | "date" | "project" | "priority" | "label" | "assignee" | "goal";
 export type SortBy = "priority" | "date" | "name" | "manual";
 
 export interface ViewState {
@@ -164,6 +166,9 @@ export type NavTarget =
 	| { type: "habits" }
 	/** one habit in detail (its id is the `hb-…` of the log) */
 	| { type: "habit"; id: string }
+	| { type: "goals" }
+	/** one goal: the note name, as written in `🎯 [[Note]]` */
+	| { type: "goal"; name: string }
 	| { type: "filters" }
 	| { type: "members" }
 	| { type: "completed" }
@@ -184,6 +189,8 @@ export function navKey(n: NavTarget): string {
 			return `custom:${n.id}`;
 		case "habit":
 			return `habit:${n.id}`;
+		case "goal":
+			return `goal:${n.name}`;
 		case "search":
 			return "search";
 		default:

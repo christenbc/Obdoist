@@ -97,6 +97,7 @@ export function openLayoutMenu(opts: Opts): void {
 						["priority", t("layout.priority")],
 						["label", t("layout.label")],
 						["assignee", t("layout.assignee")],
+						["goal", t("layout.goal")],
 					],
 					state.groupBy,
 					(v) => commit({ groupBy: v as GroupBy }),

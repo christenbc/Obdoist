@@ -27,6 +27,8 @@ const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
 	{ text: "blocked", label: () => t("chip.blocked") },
 	{ text: "assigned", label: () => t("chip.assigned") },
 	{ text: "unassigned", label: () => t("chip.unassigned") },
+	{ text: "no goal", label: () => t("chip.nogoal") },
+	{ text: "goal:", label: () => t("chip.goal") },
 	{ text: "recurring", label: () => t("chip.recurring") },
 	{ text: "time", label: () => t("chip.time") },
 	{ text: "completed", label: () => t("chip.completed") },
@@ -80,7 +82,7 @@ export class FilterDialog extends Modal {
 
 		const help = el.createEl("details", { cls: "tdt-query-help" });
 		help.createEl("summary", { text: t("filter.syntax") });
-		for (const k of ["dates", "deadline", "prio", "names", "people", "state", "text", "ops", "examples"]) help.createEl("p", { text: t(`filter.help.${k}`) });
+		for (const k of ["dates", "deadline", "prio", "names", "people", "goal", "state", "text", "ops", "examples"]) help.createEl("p", { text: t(`filter.help.${k}`) });
 
 		const f3 = el.createDiv({ cls: "tdt-field" });
 		f3.createEl("label", { text: t("filter.color") });

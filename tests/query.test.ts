@@ -194,6 +194,21 @@ describe("legacy Spanish queries are upgraded", () => {
 		}
 	});
 
+	it("goal and no goal, including the old Spanish words", () => {
+		const extra = parseFileTasks("inbox.md", ["- [ ] kettle 🎯 [[OBJ-03 - Rutina de salud]] ⏳ 2026-11-11", "- [ ] laundry ⏳ 2026-11-11"].join("\n"));
+		const titles = (q: string) => {
+			const c = compileFilter(q, TODAY);
+			if (!c.ok) throw new Error(c.error.message);
+			return extra.filter((x) => c.test(x)).map((x) => x.title);
+		};
+		expect(titles("goal: salud")).toEqual(["kettle"]);
+		expect(titles("no goal")).toEqual(["laundry"]);
+		expect(titles("nogoal")).toEqual(["laundry"]);
+		expect(translateLegacyQuery("sin objetivo")).toBe("no goal");
+		expect(translateLegacyQuery("objetivo: salud")).toBe("goal: salud");
+		expect(titles(translateLegacyQuery("objetivo: salud"))).toEqual(["kettle"]);
+	});
+
 	it("upgraded queries compile", () => {
 		for (const q of ["p1 y (hoy o vencidas)", "sin fecha", "con límite & !bloqueadas", "próximos 7 días"]) {
 			expect(compileFilter(translateLegacyQuery(q), TODAY).ok, q).toBe(true);

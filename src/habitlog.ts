@@ -9,6 +9,7 @@ import { parseRecurrence, ruleToText } from "./recurrence";
  *   habit: hb-3f9a2c
  *   title: "Meditar"
  *   project: "Casa"
+ *   goal: "OBJ-03 - Rutina de salud sostenible"
  *   schedule:
  *     - "2026-11-10 every day"
  *   ---
@@ -34,6 +35,8 @@ export interface HabitLog {
 	id: string;
 	title: string;
 	project?: string;
+	/** goal note name, copied from the task's `🎯 [[Note]]` */
+	goal?: string;
 	schedule: ScheduleSeg[];
 	/** day (YYYY-MM-DD) → state */
 	entries: Map<string, HabitState>;
@@ -199,6 +202,7 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 	let id = "";
 	let title = "";
 	let project: string | undefined;
+	let goal: string | undefined;
 	const schedule: ScheduleSeg[] = [];
 	let inSchedule = false;
 	for (let i = 1; i < end; i++) {
@@ -215,7 +219,12 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 		if (kv[1] === "habit") id = unquote(kv[2]);
 		else if (kv[1] === "title") title = unquote(kv[2]);
 		else if (kv[1] === "project") project = unquote(kv[2]) || undefined;
-		else if (kv[1] === "schedule") inSchedule = true;
+		else if (kv[1] === "goal") {
+			const raw = unquote(kv[2]);
+			const link = /\[\[([^\]|#]+)/.exec(raw);
+			const name = (link ? link[1] : raw).split("/").pop()?.replace(/\.md$/i, "").trim();
+			goal = name || undefined;
+		} else if (kv[1] === "schedule") inSchedule = true;
 	}
 	if (!HABIT_ID_RE.test(id)) return null;
 	schedule.sort((a, b) => a.from.localeCompare(b.from));
@@ -224,7 +233,7 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 		const m = ENTRY_RE.exec(lines[i]);
 		if (m) entries.set(m[1], m[2] === "✅" ? "done" : "skip");
 	}
-	return { id, title, project, schedule, entries, path };
+	return { id, title, project, goal, schedule, entries, path };
 }
 
 // ----------------------------------------------------------------- writing
@@ -233,6 +242,7 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 export function renderHabitLog(log: Omit<HabitLog, "path">): string {
 	const fm = ["---", "obdoist: habit", `habit: ${log.id}`, `title: ${quote(log.title)}`];
 	if (log.project) fm.push(`project: ${quote(log.project)}`);
+	if (log.goal) fm.push(`goal: ${quote(log.goal)}`);
 	if (log.schedule.length) {
 		fm.push("schedule:");
 		for (const s of log.schedule) fm.push(`  - ${quote(`${s.from} ${s.rule}${s.target ? ` x${s.target}` : ""}`)}`);
@@ -266,9 +276,11 @@ export function setEntry(content: string, date: string, state: HabitState | null
 
 /**
  * Bring the frontmatter up to date: the current `title` and `project`, and a new `schedule` entry
- * when the task's schedule differs from the latest one. Other keys and the entries are untouched.
+ * when the task's schedule differs from the latest one. `goal` is written only when the caller
+ * passes it (`undefined` removes it); a caller that omits it leaves the key as it is.
+ * Other keys and the entries are untouched.
  */
-export function updateMeta(content: string, meta: { title: string; project?: string; schedule?: ScheduleSeg }): string {
+export function updateMeta(content: string, meta: { title: string; project?: string; goal?: string; schedule?: ScheduleSeg }): string {
 	const eol = content.includes("\r\n") ? "\r\n" : "\n";
 	const lines = content.split(/\r?\n/);
 	const end = fmEnd(lines);
@@ -283,6 +295,7 @@ export function updateMeta(content: string, meta: { title: string; project?: str
 	};
 	set("title", meta.title);
 	set("project", meta.project);
+	if ("goal" in meta) set("goal", meta.goal);
 	if (meta.schedule) {
 		const log = parseHabitLog(content);
 		const last = log?.schedule[log.schedule.length - 1];

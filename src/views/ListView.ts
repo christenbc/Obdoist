@@ -37,6 +37,7 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 				due: g.date ?? (ctx.nav.type === "today" && g.id !== "nodate" ? ctx.todayS : undefined),
 				project: ctx.nav.type === "project" ? ctx.nav.name : undefined,
 				label: ctx.nav.type === "label" ? ctx.nav.name : undefined,
+				goal: ctx.view.groupBy === "goal" && g.id !== "·none" ? g.id : ctx.nav.type === "goal" ? ctx.nav.name : undefined,
 				// inside a project with sections: add under this section (null = above the first one)
 				section: inProject && isSectionGroup && hasSections ? refOf(g) : undefined,
 			});

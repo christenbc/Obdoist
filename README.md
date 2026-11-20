@@ -25,21 +25,22 @@ Obdoist/
   habits/
   notes/
     files/
+  goals/
 ```
 
-`inbox.md` is where new tasks go (**Settings → Inbox file**). Each note in `projects` is a project, each note in `members` is a person, each note in `habits` is the log of one recurring task, and `notes` is where a task's own note is created. Attached files go in `notes/files`.
+`inbox.md` is where new tasks go (**Settings → Inbox file**). Each note in `projects` is a project, each note in `members` is a person, each note in `habits` is the log of one recurring task, `notes` is where a task's own note is created, and `goals` holds the objective notes. Attached files go in `notes/files`.
 
 The inbox file is read even when it sits outside that folder. If the configured paths do not share a parent, only the inbox file and those folders are read. **Settings → Excluded folders** is a comma-separated list of paths to skip.
 
 ## Sidebar
 
-**Search**, **Inbox**, **Today**, **Upcoming**, **Overview**, **Habits**, **Filters & Labels**, **Members** and **Completed**, then **My Projects**. Pin a filter or a label and it appears under **Pinned**, with a count of open tasks.
+**Search**, **Inbox**, **Today**, **Upcoming**, **Overview**, **Goals**, **Habits**, **Filters & Labels**, **Members** and **Completed**, then **My Projects**. Pin a filter or a label and it appears under **Pinned**, with a count of open tasks.
 
-**Search** matches a task's title, labels, description and project. Each task view has the same field. **Overview** shows today and what is overdue, the next 7 days, project health, the week's load, and a 30-day rhythm. **Completed** lists finished tasks. Archived projects stay under **Filters & Labels**.
+**Search** matches a task's title, labels, description and project. Each task view has the same field. **Overview** shows today and what is overdue, the next 7 days, project health, the week's load, a 30-day rhythm, and which active goals this week's work points at. **Completed** lists finished tasks. Archived projects stay under **Filters & Labels**.
 
 ## Layouts
 
-List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date, project, priority, label or assignee, and **sort** by priority, date, name or **Manual**.
+List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date, project, priority, label, assignee or goal, and **sort** by priority, date, name or **Manual**.
 
 **Reordering (list):** drag a task onto the middle of another to make it a sub-task, or onto its top/bottom edge to place it before/after (same note; it takes that row's level). On touch, long-press a row to pick it up. Reordering switches **Layout → Sort** to **Manual**, which shows the tasks in the order of the lines in the notes.
 
@@ -64,6 +65,7 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 | `⏱️ 1h30m`                                           | planned duration                                                                   | Abyss Tasks (not in Tasks)                                           |
 | `🔔 1d,30m`                                          | reminders: how long before the task's date and time to notify (`0m` is at that time) | Obdoist (not in Tasks)                                            |
 | `👤 [[Ana López]]`                                   | assignee: a member note                                                            | Obdoist (not in Tasks)                                               |
+| `🎯 [[OBJ-03 - Health routine]]`                     | the goal this task or habit is aligned to (one per line)                              | Obdoist (not in Tasks)                                               |
 | `🎯 3`                                               | times per week or month, with `🔁 every week` / `🔁 every month` (a flexible habit) | Obdoist (not in Tasks)                                               |
 | `^hb-3f9a2c`                                         | block id that ties a recurring task to its habit log                               | Obdoist (an ordinary Obsidian block id)                              |
 | `- > text`                                           | description, as an indented child line                                             | Abyss Tasks                                                          |
@@ -92,6 +94,7 @@ Quick add reads these tokens out of what you type:
 | `#work`                              | a label. It stays in the title                                                                                  |
 | `@project`                           | the project                                                                                                     |
 | `+ana`                               | the assignee. A name that is not a member stays in the title                                                    |
+| `~goal`                              | the goal. `~salud` matches a goal note by a word or a prefix; an unknown name stays in the title               |
 | `/parent`                            | a sub-task of that task. The last `/` wins. With `@project` on the line, only a task in that project matches    |
 | `tomorrow 5pm`, `next tuesday 11:30`, `every monday` | the date, the time and the recurrence. Those words leave the name                                      |
 
@@ -155,7 +158,27 @@ schedule:
 
 **Flexible habits.** `🔁 every week` plus `🎯 3` (open **Flexible goal** in the repeat menu, or **Custom…**, and set the count — or type `3`) means "three times per week" (or per month, from 1 up to one check a day). Each check logs today and the row shows `2/3`; when the target is met the task completes and moves to the start of the next week or month. Checking again the same day takes it back. Weeks start on the day set in **Settings**.
 
-The **Habits** page lists every habit with its last 56 days, current and best streak and 30-day completion rate. Open one for its 12-month heatmap, completion by period (30 days, 90 days, 12 months), a pattern by day of the week and a weekly trend. Click a past day in the heatmap to mark it done, skipped or empty, which is how you fill in a day you forgot. A streak counts days in a row asked for (or weeks/months for a flexible habit); skipped days do not break it.
+The **Habits** page lists every habit with its last 56 days, current and best streak and 30-day completion rate. Open one for its 12-month heatmap, completion by period (30 days, 90 days, 12 months), a pattern by day of the week and a weekly trend. Click a past day in the heatmap to mark it done, skipped or empty, which is how you fill in a day you forgot. A streak counts days in a row asked for (or weeks/months for a flexible habit); skipped days do not break it. A habit that points at a goal shows that goal on the row; completing it does not change the goal's progress.
+
+## Goals
+
+A goal is a note, not a project. The project is where the line lives; the goal is what it is for. One task has at most one goal, and having none is fine.
+
+Goal notes live in `Obdoist/goals` (**Settings → Goals folder** can point somewhere else). Obdoist reads that folder recursively and keeps the notes whose frontmatter says `tipo: objetivo`, or that carry the `objetivo` tag. It reads `estado` (`activo`, `pausado`, `completado`, `abandonado`), `progreso` (a number you set, from 0 to 100), `area-de-vida` and `por-que`. Checkboxes inside a goal note stay in the note; they are not tasks.
+
+The link is written on the line, the same way an assignee is, and it can sit next to a flexible-habit count:
+
+```markdown
+- [ ] [[Kettlebell]] #health 🎯 [[OBJ-03 - Health routine]] 🎯 3 🔁 every week
+```
+
+The line is the source of truth. A habit log copies `goal:` into its frontmatter the way it copies `project:`.
+
+**+** on the Goals page creates a goal in that folder. The dialog edits the name, status, area, why, horizon, dates, parent, progress and cover. The cover is the frontmatter key `cover`: a wikilink to a vault image, or an `https://` URL. It shows on the card and on the goal page. **Open note** still opens the markdown, which is where the long text and the milestones live. Renaming a goal rewrites `🎯 [[…]]` on task lines and `goal:` on habit logs.
+
+**Goals** in the sidebar groups the notes by area. Active ones show the why, an editable progress slider (it writes `progreso`) and how many open tasks and habits point there. Paused ones are dimmed. Completed and abandoned ones stay in a closed block. Open a goal for its tasks, its habits (streak and 30-day rate) and **Add task**, which creates the line in the project you pick, already linked. **Open note** opens the markdown.
+
+The same chip is on the row, in the task dialog, in quick add (`~`) and in the bulk bar. **Group** by goal, and filter with `goal:` or `no goal`. **Overview** adds a strip for the current week: each active goal, the dated tasks and habits that point at it, then the dated tasks that point at none. An active goal with nothing this week is the hint. Checking a habit does not move `progreso`.
 
 ## Archiving projects
 
@@ -210,6 +233,7 @@ Create your own filters from **Filters & Labels → My filters → +**, with a T
 | Priority          | `p1` … `p4`                                                                                                                    |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox`                                                     |
 | People            | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me`                        |
+| Goals             | `goal: name` (a word of the note), `no goal`                                                                                   |
 | State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`, `cancelled`                 |
 | Text              | `"a phrase"`, `search: word`                                                                                                   |
 | Operators         | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses                                                                             |

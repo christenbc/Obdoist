@@ -1,6 +1,8 @@
 import { setIcon } from "obsidian";
 import { formatDuration } from "../codec";
 import { buildDashboard, type Clash, type DashInput, type DayLoad, type Hygiene, type NowStats, type PersonLoad, type ProjectHealth, type Review, type Rhythm } from "../dashboard";
+import { weekAlignment } from "../goals";
+import { plainTitle } from "../parentmatch";
 import { formatDateLabel, parseYmd } from "../dates";
 import { renderInline } from "../inline";
 import { locale, t } from "../i18n";
@@ -25,11 +27,34 @@ export function renderDashboard(el: HTMLElement, input: DashInput, go: (nav: Nav
 	renderOpenWork(root, data.now, data.hygiene.open, go);
 	renderAlerts(root, data.now, go);
 	renderWeek(root, data.week, data.clashes, data.deadlinesThisWeek, nice, go, env);
+	renderWeekGoals(root, input, go);
 	renderProjects(root, data.projects, data.team, nice, go);
 	if (data.team) renderPeople(root, data.people, data.imbalance, data.unassignedDeadlines, env);
 	renderRhythm(root, data.rhythm, nice, go);
 	renderHygiene(root, data.hygiene, go);
 	renderReview(root, data.review, go);
+}
+
+function renderWeekGoals(root: HTMLElement, input: DashInput, go: (nav: NavTarget) => void): void {
+	if (!input.goals?.length) return;
+	const week = weekAlignment(input.goals, input.tasks, input.today, input.weekStart);
+	if (!week.goals.length) return;
+	const block = section(root, "compass", t("dash.weekGoals"));
+	for (const row of week.goals) {
+		const n = row.tasks.length + row.habits.length;
+		const text = n === 0 ? t("goals.nothingWeek") : [row.tasks.length ? (row.tasks.length === 1 ? t("goals.open1") : t("goals.open", row.tasks.length)) : "", row.habits.length ? (row.habits.length === 1 ? t("goals.habits1") : t("goals.habits", row.habits.length)) : ""].filter(Boolean).join(" · ");
+		const el = block.createEl("button", { cls: "tdt-goal-week", type: "button" });
+		el.addEventListener("click", () => go({ type: "goal", name: row.goal.note }));
+		el.createSpan({ cls: "tdt-goal-week-name", text: row.goal.note });
+		el.createSpan({ cls: "tdt-goal-week-n", text });
+	}
+	if (!week.unaligned.length) return;
+	const note = block.createDiv({ cls: "tdt-dash-note" });
+	note.createDiv({ text: week.unaligned.length === 1 ? t("dash.unaligned1") : t("dash.unaligned", week.unaligned.length) });
+	const shown = week.unaligned.slice(0, 4);
+	const rest = week.unaligned.length - shown.length;
+	const names = shown.map((task) => plainTitle(task.title)).join(", ");
+	note.createDiv({ text: rest ? `${names} ${t("dash.more", rest)}` : names });
 }
 
 function renderOpenWork(root: HTMLElement, now: NowStats, open: number, go: (nav: NavTarget) => void): void {

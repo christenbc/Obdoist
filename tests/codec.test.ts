@@ -390,3 +390,26 @@ describe("in progress", () => {
 		expect(patchLine(started, { status: " " })).toBe(line);
 	});
 });
+
+describe("goal link", () => {
+	it("reads a goal wikilink beside a numeric target, and neither leaks into the title", () => {
+		const p = parseLine("- [ ] x #health 🎯 [[OBJ-03 - Rutina de salud sostenible]] 🎯 3 🔁 every week")!;
+		expect(p).toMatchObject({
+			title: "x",
+			labels: ["health"],
+			goal: "OBJ-03 - Rutina de salud sostenible",
+			target: 3,
+			recurrence: "every week",
+		});
+	});
+
+	it("writes the link before the count, and a date change keeps both", () => {
+		const line = "- [ ] x 🎯 3 🔁 every week ⏳ 2026-11-16";
+		const withGoal = patchLine(line, { goal: "OBJ-03 - Rutina" });
+		expect(withGoal).toBe("- [ ] x 🎯 [[OBJ-03 - Rutina]] 🎯 3 🔁 every week ⏳ 2026-11-16");
+		expect(patchLine("- [ ] x", { goal: "OBJ-03 - Rutina", target: 3 })).toBe("- [ ] x 🎯 [[OBJ-03 - Rutina]] 🎯 3");
+		expect(patchLine(withGoal, { scheduled: "2026-11-18" })).toBe("- [ ] x 🎯 [[OBJ-03 - Rutina]] 🎯 3 🔁 every week ⏳ 2026-11-18");
+		expect(patchLine(withGoal, { goal: null })).toBe(line);
+		expect(patchLine(withGoal, { target: null })).toBe("- [ ] x 🎯 [[OBJ-03 - Rutina]] 🔁 every week ⏳ 2026-11-16");
+	});
+});

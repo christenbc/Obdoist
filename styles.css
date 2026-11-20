@@ -1436,3 +1436,84 @@ button.tdt-habit-row:hover { background: var(--background-modifier-hover); }
 .tdt-heat-mini { grid-template-rows: repeat(7, 10px); grid-auto-columns: 10px; gap: 2px; align-self: flex-start; }
 /* narrow panes keep the most recent 14 weeks of the 26 */
 .tdt-root.is-compact .tdt-heat-mini .tdt-heat-cell:nth-child(-n + 84) { display: none; }
+
+.tdt-goals { display: flex; flex-direction: column; gap: 22px; }
+.tdt-goal-area { display: flex; flex-direction: column; gap: 8px; }
+.tdt-goal-area-name { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 650; }
+button.tdt-goal-fold {
+	display: inline-flex; align-items: center; gap: 4px;
+	background: none; border: none; padding: 0; color: var(--text-muted); cursor: pointer; font: inherit; font-weight: 650;
+}
+.tdt-goal-card {
+	display: flex; flex-direction: column; gap: 6px;
+	padding: 12px 14px; border-radius: 12px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+}
+.tdt-goal-card.is-paused { opacity: 0.72; }
+.tdt-goal-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+button.tdt-goal-name {
+	flex: 1; min-width: 0;
+	background: none; border: none; padding: 0; text-align: start;
+	font: inherit; font-weight: 650; color: var(--text-normal); cursor: pointer;
+}
+button.tdt-goal-name:hover { color: var(--text-accent); }
+.tdt-goal-status, .tdt-goal-kicker, .tdt-goal-meta { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.tdt-goal-why { color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-goal-meter { display: flex; align-items: center; gap: 10px; }
+.tdt-goal-meter input[type="range"] { flex: 1; min-width: 0; margin: 0; }
+.tdt-goal-pct { min-width: 3em; text-align: end; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-goal-banner { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.tdt-goal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tdt-goal-habits { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+button.tdt-goal-habit, .tdt-goal-habit {
+	display: flex; align-items: center; justify-content: space-between; gap: 12px;
+	width: 100%; text-align: start; background: none; border: none; padding: 4px 0;
+	color: inherit; font: inherit; cursor: pointer;
+}
+.tdt-goal-habit-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tdt-goal-week {
+	display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+	width: 100%; background: none; border: none; padding: 6px 2px; border-radius: 8px;
+	color: inherit; font: inherit; cursor: pointer; text-align: start;
+}
+button.tdt-goal-week:hover { background: color-mix(in srgb, var(--background-modifier-hover) 16%, transparent); }
+.tdt-goal-week-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.tdt-goal-week-n { color: var(--text-faint); font-size: var(--font-ui-smaller); white-space: nowrap; }
+button.tdt-goal-cover,
+.tdt-goal-banner > .tdt-goal-cover {
+	display: block;
+	overflow: hidden;
+	padding: 0;
+	border: 0;
+	background: var(--background-modifier-border);
+}
+button.tdt-goal-cover {
+	width: calc(100% + 28px);
+	height: 140px;
+	margin: -12px -14px 10px;
+	border-radius: 12px 12px 0 0;
+	cursor: pointer;
+}
+.tdt-goal-banner > .tdt-goal-cover {
+	width: 100%;
+	height: 220px;
+	margin: 0 0 12px;
+	border-radius: 12px;
+}
+.tdt-goal-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+button.tdt-goal-edit { flex: none; }
+.tdt-goal-dates { display: flex; gap: 12px; }
+.tdt-goal-dates > .tdt-field { flex: 1; min-width: 0; }
+.tdt-goal-cover-preview:empty { display: none; }
+.tdt-goal-cover-preview img {
+	width: 100%;
+	height: 160px;
+	object-fit: cover;
+	border-radius: 10px;
+	display: block;
+	margin-bottom: 8px;
+}
+.tdt-goal-dialog textarea { width: 100%; resize: vertical; min-height: 4.5em; }
+.tdt-chip.tdt-goal { max-width: 16em; }
+.tdt-chip.tdt-goal > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -2,6 +2,7 @@ import { App, Notice, TFile, normalizePath } from "obsidian";
 import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, isLabelName, parseFrontmatterParent, parseLine, patchLine, renameLabelInText, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
+import { applyGoalFrontmatter, goalKey, renameGoalHeading, renameGoalInText, renderNewGoal, type Goal, type GoalFields } from "./goals";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
@@ -124,6 +125,8 @@ export class MemberExistsError extends Error {}
 export class ProjectCycleError extends Error {}
 /** Another project note already uses that name. */
 export class ProjectExistsError extends Error {}
+/** Another goal note already uses that name. */
+export class GoalExistsError extends Error {}
 
 /** Everything the task detail dialog can change; applied together by `saveDetails`. */
 export interface DetailEdits {
@@ -161,6 +164,8 @@ export interface NewTask {
 	reminders?: ReminderOffset[];
 	/** member note name, written as 👤 [[…]] */
 	assignee?: string;
+	/** goal note name, written as 🎯 [[…]] */
+	goal?: string;
 	priority?: Priority;
 	recurrence?: string;
 	description?: string;
@@ -188,7 +193,7 @@ function locate(lines: string[], task: Task): number {
 /** What toggling a task did, for the habit log. */
 type ToggleOutcome =
 	| { kind: "reopen"; habitId?: string; date?: string }
-	| { kind: "complete"; habit?: { id: string; title: string; project?: string; rule: string; target?: number; anchor?: string } };
+	| { kind: "complete"; habit?: { id: string; title: string; project?: string; goal?: string; rule: string; target?: number; anchor?: string } };
 
 /** How each action that writes is called in the "undo" toast; a function gets the call's arguments. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -221,6 +226,10 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	renameLabel: "undo.labelRenamed",
 	setProjectParent: "undo.projectUpdated",
 	setProjectColor: "undo.projectUpdated",
+	setGoalProgress: "undo.goalUpdated",
+	createGoal: "undo.goalCreated",
+	updateGoal: "undo.goalEdited",
+	deleteGoal: "undo.goalDeleted",
 	setProjectArchived: "undo.projectUpdated",
 	createMember: "undo.memberCreated",
 	updateMember: "undo.memberUpdated",
@@ -346,6 +355,7 @@ export class TaskEditor {
 		const res = await this.undo.undo(fs);
 		this.index.refreshMembers();
 		await this.index.refreshHabits();
+		await this.index.refreshGoals();
 		return res;
 	}
 
@@ -409,6 +419,7 @@ export class TaskEditor {
 			else if (e instanceof ProjectCycleError) new Notice(t("project.cycle"));
 			else if (e instanceof ProjectExistsError) new Notice(t("project.exists"));
 			else if (e instanceof MemberExistsError) new Notice(t("member.exists"));
+			else if (e instanceof GoalExistsError) new Notice(t("goals.exists"));
 			else {
 				console.error("[obdoist]", e);
 				new Notice(t("notice.writeFailed") + (e instanceof Error ? e.message : String(e)));
@@ -538,7 +549,12 @@ export class TaskEditor {
 			}
 			if (extra.kind !== "complete" || !extra.habit) continue;
 			const title = extra.habit.title;
-			await this.logHabit({ ...task, title, titleRaw: title, project: extra.habit.project ?? task.project }, { ...extra.habit, project: extra.habit.project ?? task.project }, today(), "done");
+			await this.logHabit(
+				{ ...task, title, titleRaw: title, project: extra.habit.project ?? task.project, goal: extra.habit.goal },
+				{ ...extra.habit, project: extra.habit.project ?? task.project, goal: extra.habit.goal },
+				today(),
+				"done",
+			);
 		}
 	}
 
@@ -549,7 +565,7 @@ export class TaskEditor {
 			if (outcome.habitId && outcome.date && this.habitFile(outcome.habitId)) await this.writeHabitDay(outcome.habitId, outcome.date, null);
 			return;
 		}
-		if (outcome.habit) await this.logHabit(task, { ...outcome.habit, title: task.title, project: task.project }, today(), "done");
+		if (outcome.habit) await this.logHabit(task, { ...outcome.habit, title: task.title, project: task.project, goal: outcome.habit.goal }, today(), "done");
 	}
 
 	/**
@@ -573,7 +589,7 @@ export class TaskEditor {
 			if (!parseLine(raw)?.habitId) return this.toggleAndLog(t);
 		}
 		const id = parseLine(t.raw)!.habitId!;
-		const ref = { id, title: task.title, project: task.project, rule: p.recurrence!, target, anchor: p.scheduled ?? p.due ?? p.start };
+		const ref = { id, title: task.title, project: task.project, goal: p.goal, rule: p.recurrence!, target, anchor: p.scheduled ?? p.due ?? p.start };
 		const log = await this.readHabit(id);
 		const days = [...(log?.entries ?? [])].filter(([d, s]) => s === "done" && d >= per.start && d <= per.end).map(([d]) => d);
 		if (days.includes(todayS)) {
@@ -606,7 +622,7 @@ export class TaskEditor {
 			if (id) ref = { id, day: base ?? todayS, rule: p.recurrence, target: p.target };
 		});
 		if (!ref || !this.habitsOn()) return;
-		await this.logHabit(task, { id: ref.id, title: task.title, project: task.project, rule: ref.rule, target: ref.target }, ref.day, "skip");
+		await this.logHabit(task, { id: ref.id, title: task.title, project: task.project, goal: task.goal, rule: ref.rule, target: ref.target }, ref.day, "skip");
 	}
 
 	/** Mark a day of a habit as done, skipped, or (null) nothing, in its log only. */
@@ -623,7 +639,7 @@ export class TaskEditor {
 	/** Write `state` for `date` in the task's habit log, creating the log (seeded with past completions) on first use. */
 	private async logHabit(
 		task: Task,
-		h: { id: string; title: string; project?: string; rule: string; target?: number; anchor?: string },
+		h: { id: string; title: string; project?: string; goal?: string; rule: string; target?: number; anchor?: string },
 		date: string,
 		state: HabitState,
 	): Promise<void> {
@@ -631,7 +647,7 @@ export class TaskEditor {
 		h = { ...h, title: plainTitle(h.title) || h.title }; // a task titled `[[Go to the gym]]` is logged as `Go to the gym`
 		const existing = this.app.vault.getAbstractFileByPath(path);
 		if (existing instanceof TFile) {
-			await this.proc(existing, (data) => updateMeta(setEntry(data, date, state), { title: h.title, project: h.project, schedule: scheduleSeg(date, h.rule, h.target) }));
+			await this.proc(existing, (data) => updateMeta(setEntry(data, date, state), { title: h.title, project: h.project, goal: h.goal, schedule: scheduleSeg(date, h.rule, h.target) }));
 			return;
 		}
 		// first completion: the past completions of this same recurring task in the same note count too
@@ -645,7 +661,7 @@ export class TaskEditor {
 		entries.set(date, state);
 		const first = [h.anchor ?? date, date, ...entries.keys()].sort()[0];
 		const file = await this.ensureFile(path);
-		await this.proc(file, () => renderHabitLog({ id: h.id, title: h.title, project: h.project, schedule: [scheduleSeg(first, h.rule, h.target)], entries }));
+		await this.proc(file, () => renderHabitLog({ id: h.id, title: h.title, project: h.project, goal: h.goal, schedule: [scheduleSeg(first, h.rule, h.target)], entries }));
 	}
 
 	/** The date fields of the next occurrence of a recurring task (next = its date, base = the date it is moved from). */
@@ -688,7 +704,7 @@ export class TaskEditor {
 		// the whole subtree is done with the parent: open sub-tasks (any depth) get today's done date.
 		// already done lines keep their date; cancelled lines stay cancelled.
 		this.completeSubtasks(lines, i + 1, end, todayS);
-		const habit = opts.habit && recurring && habitId && ruleText ? { id: habitId, title: p.title, project: undefined, rule: ruleText, target: p.target, anchor: p.scheduled ?? p.due ?? p.start } : undefined;
+		const habit = opts.habit && recurring && habitId && ruleText ? { id: habitId, title: p.title, project: undefined, goal: p.goal, rule: ruleText, target: p.target, anchor: p.scheduled ?? p.due ?? p.start } : undefined;
 		if (ruleText && recurring) {
 			const base = p.scheduled ?? p.due ?? p.start;
 			const target = effectiveTarget(ruleText, p.target);
@@ -1234,6 +1250,7 @@ export class TaskEditor {
 			scheduled: n.due ?? undefined, // NewTask.due is the task's date: written as ⏳
 			due: n.deadline ?? undefined,
 			assignee: n.assignee,
+			goal: n.goal,
 			...this.recurrencePatch(n.recurrence),
 			priority: n.priority && n.priority < 4 ? n.priority : undefined,
 			created: today(),
@@ -1551,6 +1568,95 @@ export class TaskEditor {
 			else delete fm.parent;
 		});
 		await this.index.reindexPath(path);
+	}
+
+	/** Another goal already has this name, or a note already sits at the path a new one would take. */
+	private goalNameTaken(file: TFile | null, dir: string, name: string): boolean {
+		const key = goalKey(name);
+		if (this.index.goals.some((g) => g.key === key && g.path !== file?.path)) return true;
+		const other = this.app.vault.getAbstractFileByPath(normalizePath(`${dir}/${name}.md`));
+		return !!other && other !== file;
+	}
+
+	/**
+	 * Create a goal note in the goals folder. The body is a heading plus empty sections;
+	 * the page reads the frontmatter. Returns the note name, or undefined when the name
+	 * or the folder is missing.
+	 */
+	async createGoal(fields: GoalFields): Promise<string | undefined> {
+		const folder = this.settings().goalsFolder.replace(/\/+$/, "");
+		const name = TaskEditor.projectName(fields.name);
+		if (!folder || !name) return undefined;
+		if (this.goalNameTaken(null, folder, name)) throw new GoalExistsError();
+		const file = await this.ensureFile(normalizePath(`${folder}/${name}.md`));
+		await this.proc(file, (data) => (data.trim() ? data : renderNewGoal({ ...fields, name })));
+		await this.index.refreshGoals();
+		return name;
+	}
+
+	/**
+	 * Write the dialog onto the goal note. A new name renames the file and retargets the
+	 * tasks and habit logs that point at it. Returns the note name it has now.
+	 */
+	async updateGoal(goal: Goal, fields: GoalFields): Promise<string> {
+		const found = this.app.vault.getAbstractFileByPath(goal.path);
+		if (!(found instanceof TFile)) throw new StaleError();
+		let file: TFile = found;
+		const name = TaskEditor.projectName(fields.name);
+		if (!name) return goal.note;
+		const dir = goal.path.includes("/") ? goal.path.slice(0, goal.path.lastIndexOf("/")) : "";
+		if (name !== goal.note) {
+			if (this.goalNameTaken(file, dir, name)) throw new GoalExistsError();
+			await this.retargetGoal(goal.note, name);
+			const next = normalizePath(`${dir ? dir + "/" : ""}${name}.md`);
+			await this.rename(file, next);
+			const moved = this.app.vault.getAbstractFileByPath(next);
+			if (!(moved instanceof TFile)) throw new StaleError();
+			file = moved;
+		}
+		await this.fm(file, (fm) => applyGoalFrontmatter(fm, { ...fields, name }));
+		if (name !== goal.note) await this.proc(file, (data) => renameGoalHeading(data, goal.note, name));
+		await this.index.refreshGoals();
+		return name;
+	}
+
+	/** Trash the goal note. Tasks that link it keep the link. */
+	async deleteGoal(goal: Goal): Promise<boolean> {
+		const file = this.app.vault.getAbstractFileByPath(goal.path);
+		if (!(file instanceof TFile)) return false;
+		await this.trash(file);
+		await this.index.refreshGoals();
+		return true;
+	}
+
+	/** Rewrite `🎯 [[from]]` on task lines and `goal:` on habit logs. */
+	private async retargetGoal(from: string, to: string): Promise<void> {
+		const key = goalKey(from);
+		const paths = [...new Set(this.index.all.filter((task) => task.goal && goalKey(task.goal) === key).map((task) => task.path))];
+		for (const path of paths) {
+			await this.proc(this.file(path), (data) => renameGoalInText(data, from, to));
+			await this.index.reindexPath(path);
+		}
+		for (const log of this.index.habits.values()) {
+			if (!log.path || !log.goal || goalKey(log.goal) !== key) continue;
+			const logFile = this.app.vault.getAbstractFileByPath(log.path);
+			if (!(logFile instanceof TFile)) continue;
+			await this.proc(logFile, (data) => {
+				const parsed = parseHabitLog(data);
+				if (!parsed?.goal || goalKey(parsed.goal) !== key) return data;
+				return updateMeta(data, { title: parsed.title, project: parsed.project, goal: to });
+			});
+		}
+	}
+
+	/** Write `progreso` on a goal note. The number is the user's judgment, not a count of tasks. */
+	async setGoalProgress(path: string, progress: number): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) throw new StaleError();
+		const n = Math.max(0, Math.min(100, Math.round(progress)));
+		await this.fm(file, (fm: Record<string, unknown>) => {
+			fm.progreso = n;
+		});
 	}
 
 	/** Colour a project's `#` in the sidebar (`color:` in its note); null removes the property. */

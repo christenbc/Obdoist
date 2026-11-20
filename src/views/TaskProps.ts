@@ -22,6 +22,8 @@ export interface PropDraft {
 	priority: Priority;
 	assignee: string;
 	project: string;
+	/** goal note name; "" is no goal */
+	goal: string;
 	recurrence: string;
 	/** space-separated `#tag` tokens, as edited in the labels picker */
 	labels: string;
@@ -330,6 +332,25 @@ function openAssigneePicker(host: PropHost, anchor: HTMLElement): void {
 	});
 }
 
+function openGoalPicker(host: PropHost, anchor: HTMLElement): void {
+	const d = host.draft;
+	openPopover(anchor, (ctx) => {
+		const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
+		const choose = (v: string) => {
+			d.goal = v;
+			host.onChange();
+			ctx.close();
+		};
+		const rank: Record<string, number> = { activo: 0, pausado: 1, completado: 2, abandonado: 3 };
+		const goals = [...host.plugin.index.goals].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.note.localeCompare(b.note));
+		popItem(list, { icon: "compass", label: t("goal.none"), checked: !d.goal, onClick: () => choose("") });
+		if (d.goal && !goals.some((g) => g.note === d.goal)) {
+			popItem(list, { icon: "compass", label: d.goal, checked: true, onClick: () => ctx.close() });
+		}
+		for (const g of goals) popItem(list, { icon: "compass", label: g.note, detail: g.area || undefined, checked: d.goal === g.note, onClick: () => choose(g.note) });
+	});
+}
+
 function openProjectPicker(host: PropHost, anchor: HTMLElement): void {
 	const d = host.draft;
 	openPopover(anchor, (ctx) => {
@@ -499,6 +520,15 @@ export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 		text: d.project || t("task.inbox"),
 		open: (a) => openProjectPicker(host, a),
 	});
+	const goals = host.plugin.index.goals;
+	if (goals.length || d.goal) {
+		chip({
+			icon: "compass",
+			text: d.goal || t("task.goal"),
+			empty: !d.goal,
+			open: (a) => openGoalPicker(host, a),
+		});
+	}
 	if (d.parent !== undefined && host.onPickParent) {
 		chip({
 			icon: "corner-down-right",

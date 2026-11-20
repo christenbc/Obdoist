@@ -17,6 +17,8 @@ export interface Settings {
 	habitsFolder: string;
 	/** folder where a task dialog creates the note that holds attachments */
 	notesFolder: string;
+	/** folder of goal notes (`tipo: objetivo`). `Obdoist/goals` by default. Empty turns the page off. */
+	goalsFolder: string;
 	/** key of the member that means "me" (default author of comments) */
 	me: string;
 	language: LanguagePref;
@@ -170,6 +172,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	membersFolder: "Obdoist/members",
 	habitsFolder: "Obdoist/habits",
 	notesFolder: "Obdoist/notes",
+	goalsFolder: "Obdoist/goals",
 	me: "",
 	language: "auto",
 	weekStart: 1,
@@ -310,6 +313,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		pathSetting(t("set.members"), t("set.members.desc"), s.membersFolder, "folder", (v) => { s.membersFolder = folder(v); });
 		pathSetting(t("set.habits"), t("set.habits.desc"), s.habitsFolder, "folder", (v) => { s.habitsFolder = folder(v); });
 		pathSetting(t("set.notes"), t("set.notes.desc"), s.notesFolder, "folder", (v) => { s.notesFolder = folder(v); });
+		pathSetting(t("set.goals"), t("set.goals.desc"), s.goalsFolder, "folder", (v) => { s.goalsFolder = folder(v); });
 		pathSetting(t("set.exclude"), t("set.exclude.desc"), s.excludeFolders, "folders", (v) => { s.excludeFolders = v; });
 
 		// "Me": the default member (author of your comments). Typing a new name creates the member note.

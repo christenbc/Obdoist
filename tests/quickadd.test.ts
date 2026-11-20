@@ -117,6 +117,17 @@ describe("quick add date words", () => {
 	});
 });
 
+describe("quick add ~goal", () => {
+	const goals = ["OBJ-03 - Rutina de salud sostenible", "OBJ-01 - Lanzar Hibika"];
+	it("aligns to a goal by prefix or by a word, and leaves an unknown name in the title", () => {
+		expect(parseQuick("correr ~obj", [], [], now, [], goals)).toMatchObject({ title: "correr", goal: "OBJ-03 - Rutina de salud sostenible" });
+		expect(parseQuick("correr ~salud", [], [], now, [], goals)).toMatchObject({ title: "correr", goal: "OBJ-03 - Rutina de salud sostenible" });
+		expect(parseQuick('correr ~"OBJ-01 - Lanzar Hibika"', [], [], now, [], goals)).toMatchObject({ title: "correr", goal: "OBJ-01 - Lanzar Hibika" });
+		expect(parseQuick("correr ~zzz", [], [], now, [], goals).title).toBe("correr ~zzz");
+		expect(parseQuick("correr ~obj ~hibika", [], [], now, [], goals).goal).toBe("OBJ-01 - Lanzar Hibika");
+	});
+});
+
 describe("plainTitle", () => {
 	it("shows a wikilink task by its note name, alias or last path segment", () => {
 		expect(plainTitle("[[Document a real menu, without a translator]]")).toBe("Document a real menu, without a translator");

@@ -14,6 +14,8 @@ export interface HabitsInput {
 	setOpen(id: string | null): void;
 	/** mark a day of a habit: done, skipped, or cleared */
 	setDay(id: string, date: string, state: HabitState | null): void;
+	/** the goal the habit is aligned to, when it has one */
+	goalOf?(log: HabitLog): string | undefined;
 }
 
 const percent = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
@@ -73,6 +75,8 @@ function renderOverview(root: HTMLElement, input: HabitsInput): void {
 		const name = top.createDiv({ cls: "tdt-habit-name" });
 		name.createSpan({ cls: "tdt-habit-title", text: plainTitle(row.title) });
 		if (row.project) name.createSpan({ cls: "tdt-habit-project", text: row.project });
+		const goal = input.goalOf?.(log);
+		if (goal) name.createSpan({ cls: "tdt-habit-project", text: goal });
 		const s = row.stats;
 		const streak = top.createSpan({ cls: `tdt-habit-streak${s.current ? "" : " is-zero"}` });
 		setIcon(streak.createSpan({ cls: "tdt-ico" }), "flame");
@@ -92,8 +96,10 @@ function renderOverview(root: HTMLElement, input: HabitsInput): void {
 // -------------------------------------------------------------------- detail
 
 function renderDetail(root: HTMLElement, log: HabitLog, input: HabitsInput): void {
-	// the page title (in the header) is the habit's name; the project goes under it
-	if (log.project) root.createDiv({ cls: "tdt-habit-project", text: log.project });
+	// the page title (in the header) is the habit's name; the project and goal go under it
+	const goal = input.goalOf?.(log);
+	const where = [log.project, goal].filter(Boolean).join(" · ");
+	if (where) root.createDiv({ cls: "tdt-habit-project", text: where });
 
 	const stats = habitStats(log, input.today, input.weekStart);
 	renderFigures(root, stats);

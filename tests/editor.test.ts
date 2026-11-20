@@ -101,6 +101,7 @@ function setup(files: Record<string, string>) {
 		reindexPath: async () => {},
 		refreshMembers: () => {},
 		refreshHabits: async () => {},
+		refreshGoals: async () => {},
 		/** habit logs as the index would list them */
 		get habits() {
 			const m = new Map<string, ReturnType<typeof parseHabitLog> & object>();
