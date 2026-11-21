@@ -55,6 +55,19 @@ export function buildProjectTree(names: string[], parentOf: ParentOf, order: str
 	return roots;
 }
 
+/** Depth-first list: each parent, then its children. Depth is the same as on the node. */
+export function flattenProjectTree(nodes: ProjectNode[]): { name: string; depth: number }[] {
+	const out: { name: string; depth: number }[] = [];
+	const walk = (list: ProjectNode[]) => {
+		for (const n of list) {
+			out.push({ name: n.name, depth: n.depth });
+			walk(n.children);
+		}
+	};
+	walk(nodes);
+	return out;
+}
+
 /** Every project below `name` (children, grandchildren...), without `name` itself. */
 export function descendantsOf(name: string, names: string[], parentOf: ParentOf): string[] {
 	const kids = childrenMap(names, parentOf);

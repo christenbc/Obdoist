@@ -13,6 +13,7 @@ import { mountFlexibleEditor, openRepeatDialog, type FlexDraft } from "./RepeatP
 import { attachTagSuggest } from "./TagSuggest";
 import { dateClass, dateLabel } from "./TaskRow";
 import { titleNoteLink } from "../inline";
+import { flattenProjectTree } from "../projects";
 
 /** Fields shown as chips. Shared by the task dialog and quick add. */
 export interface PropDraft {
@@ -361,9 +362,9 @@ function openProjectPicker(host: PropHost, anchor: HTMLElement): void {
 			ctx.close();
 		};
 		popItem(list, { icon: "inbox", label: t("task.inbox"), checked: !d.project, onClick: () => choose("") });
-		const names = host.plugin.index.projectNames();
-		if (d.project && !names.includes(d.project)) names.push(d.project);
-		for (const n of names) popItem(list, { icon: "folder", label: n, checked: d.project === n, onClick: () => choose(n) });
+		const rows = flattenProjectTree(host.plugin.index.projectTree());
+		if (d.project && !rows.some((r) => r.name === d.project)) rows.push({ name: d.project, depth: 0 });
+		for (const r of rows) popItem(list, { icon: "folder", label: r.name, depth: r.depth, checked: d.project === r.name, onClick: () => choose(r.name) });
 	});
 }
 

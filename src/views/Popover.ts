@@ -124,12 +124,15 @@ export interface PopItem {
 	chevron?: boolean;
 	/** icon at the end of the row, when there is no check or chevron */
 	endIcon?: string;
+	/** nesting level; each step indents the row */
+	depth?: number;
 	onClick(): void;
 }
 
 /** A row of a popover list: icon/avatar, label, dimmed detail, check or chevron. */
 export function popItem(parent: HTMLElement, o: PopItem): HTMLButtonElement {
 	const b = parent.createEl("button", { cls: "tdt-pop-item", type: "button" });
+	if (o.depth) b.style.setProperty("--tdt-depth", String(o.depth));
 	const lead = b.createSpan({ cls: `tdt-pop-item-ico${o.iconCls ? ` ${o.iconCls}` : ""}` });
 	if (o.lead) o.lead(lead);
 	else if (o.icon) setIcon(lead, o.icon);

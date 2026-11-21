@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorsOf, buildProjectTree, childrenMap, descendantsOf, wouldCycle, type ProjectNode } from "../src/projects";
+import { ancestorsOf, buildProjectTree, childrenMap, descendantsOf, flattenProjectTree, wouldCycle, type ProjectNode } from "../src/projects";
 
 const parents: Record<string, string> = { Design: "Web", Build: "Web", Icons: "Design", Orphan: "Gone" };
 const names = ["Web", "Design", "Build", "Icons", "Home", "Orphan"];
@@ -10,6 +10,17 @@ const shape = (nodes: ProjectNode[]): unknown => nodes.map((n) => (n.children.le
 describe("project tree", () => {
 	it("nests children under their parent, alphabetical at every level", () => {
 		expect(shape(buildProjectTree(names, parentOf))).toEqual(["Home", "Orphan", { Web: ["Build", { Design: ["Icons"] }] }]);
+	});
+
+	it("lists parents before their children, indented by depth", () => {
+		expect(flattenProjectTree(buildProjectTree(names, parentOf)).map((n) => `${n.depth}:${n.name}`)).toEqual([
+			"0:Home",
+			"0:Orphan",
+			"0:Web",
+			"1:Build",
+			"1:Design",
+			"2:Icons",
+		]);
 	});
 
 	it("records the depth of each node", () => {
