@@ -4,13 +4,14 @@
  *
  * A task's bar runs from the earliest of 🛫 start / ⏳ date to the latest of
  * ⏳ date / 📅 deadline. A task with only a date is a one-day bar.
+ * A repeating task has no deadline, so 📅 beside ⏳ does not extend its bar.
  */
 import type { LinePatch } from "./codec";
 import { addDays, diffDays, weekday } from "./dates";
 import type { GanttZoom, Task } from "./model";
 import { taskDate, taskDeadline } from "./taskdates";
 
-type Dates = Pick<Task, "start" | "scheduled" | "due">;
+type Dates = Pick<Task, "start" | "scheduled" | "due"> & { recurrence?: string | null };
 
 export interface Span {
 	start: string;
@@ -24,9 +25,11 @@ export interface Span {
 export const ZOOM_PX: Record<GanttZoom, number> = { day: 36, week: 16, month: 5 };
 
 export function taskSpan(x: Dates): Span | undefined {
-	const dates = [x.start, x.scheduled, x.due].filter((d): d is string => !!d).sort();
+	const date = taskDate(x);
+	const deadline = taskDeadline(x);
+	const dates = [x.start, date, deadline].filter((d): d is string => !!d).sort();
 	if (!dates.length) return undefined;
-	return { start: dates[0], end: dates[dates.length - 1], date: taskDate(x), deadline: taskDeadline(x) };
+	return { start: dates[0], end: dates[dates.length - 1], date, deadline };
 }
 
 /** Days a span covers (a one-day bar is 1). */
@@ -53,8 +56,10 @@ export function resizeStartPatch(x: Dates, newStart: string): LinePatch {
 /**
  * Dragging the right edge sets the 📅 deadline (never earlier than the date;
  * equal to the date removes it). A lone 📅 is really the date, so it is kept as ⏳.
+ * A repeating task has no deadline, so the drag changes nothing.
  */
 export function resizeEndPatch(x: Dates, newEnd: string): LinePatch {
+	if (x.recurrence?.trim()) return {};
 	const date = taskDate(x);
 	if (!date) return { due: x.start && newEnd < x.start ? x.start : newEnd };
 	const end = newEnd < date ? date : newEnd;

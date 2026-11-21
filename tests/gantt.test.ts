@@ -11,6 +11,20 @@ describe("taskSpan", () => {
 		expect(taskSpan({ start: "2026-11-10", scheduled: "2026-11-12", due: "2026-11-20" })).toMatchObject({ start: "2026-11-10", end: "2026-11-20" });
 		expect(taskSpan({ start: "2026-11-10", scheduled: "2026-11-12" })).toMatchObject({ start: "2026-11-10", end: "2026-11-12" });
 	});
+	it("a repeating task does not stretch to its deadline", () => {
+		expect(taskSpan({ scheduled: "2026-11-12", due: "2026-11-20", recurrence: "every week" })).toEqual({
+			start: "2026-11-12",
+			end: "2026-11-12",
+			date: "2026-11-12",
+			deadline: undefined,
+		});
+		expect(taskSpan({ start: "2026-11-10", scheduled: "2026-11-12", due: "2026-11-20", recurrence: "every week" })).toMatchObject({
+			start: "2026-11-10",
+			end: "2026-11-12",
+			deadline: undefined,
+		});
+		expect(resizeEndPatch({ scheduled: "2026-11-12", recurrence: "every day" }, "2026-11-16")).toEqual({});
+	});
 	it("treats a lone 📅 as a one-day date and ignores undated tasks", () => {
 		expect(taskSpan({ due: "2026-11-20" })).toEqual({ start: "2026-11-20", end: "2026-11-20", date: "2026-11-20", deadline: undefined });
 		expect(taskSpan({})).toBeUndefined();

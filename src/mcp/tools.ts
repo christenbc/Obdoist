@@ -54,13 +54,13 @@ export const TOOLS: ToolSpec[] = [
 	{
 		name: "add_task",
 		description:
-			"Add a task to the inbox, or to a project (and optionally a section). The date is the planned day (⏳). The deadline is 📅. Returns the line that was written.",
+			"Add a task to the inbox, or to a project (and optionally a section). The date is the planned day (⏳). The deadline is 📅. A repeating task has no deadline. Returns the line that was written.",
 		inputSchema: {
 			type: "object",
 			properties: {
 				title: { type: "string" },
 				date: { type: "string", description: "YYYY-MM-DD, written as ⏳." },
-				deadline: { type: "string", description: "YYYY-MM-DD, written as 📅." },
+				deadline: { type: "string", description: "YYYY-MM-DD, written as 📅. Dropped when the task repeats." },
 				time: { type: "string", description: "HH:MM" },
 				priority: { type: "integer", minimum: 1, maximum: 4, description: "1 is highest. 4 clears it." },
 				labels: { type: "array", items: { type: "string" } },
@@ -75,7 +75,7 @@ export const TOOLS: ToolSpec[] = [
 	},
 	{
 		name: "update_task",
-		description: "Patch one task. Only the fields you pass change. null clears date, deadline or assignee. Returns the line.",
+		description: "Patch one task. Only the fields you pass change. null clears date, deadline or assignee. A repeating task keeps no deadline. Returns the line.",
 		inputSchema: {
 			type: "object",
 			properties: {

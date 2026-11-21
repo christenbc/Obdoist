@@ -10,16 +10,21 @@ describe("task date and deadline", () => {
 		expect(taskDate({ due: "2026-11-20" })).toBe("2026-11-20");
 		expect(taskDeadline({ due: "2026-11-20" })).toBeUndefined();
 		expect(taskDate({})).toBeUndefined();
+		// a repeating task has a date, never a deadline
+		expect(taskDeadline({ scheduled: "2026-11-12", due: "2026-11-20", recurrence: "every week" })).toBeUndefined();
+		expect(taskDate({ scheduled: "2026-11-12", due: "2026-11-20", recurrence: "every week" })).toBe("2026-11-12");
 	});
 
 	it("datePatch writes ⏳ and migrates 📅-only tasks", () => {
-		const apply = (line: string, task: { scheduled?: string; due?: string }, date: string | null) => patchLine(line, datePatch(task, date));
+		const apply = (line: string, task: { scheduled?: string; due?: string; recurrence?: string }, date: string | null) => patchLine(line, datePatch(task, date));
 		expect(apply("- [ ] a", {}, "2026-11-12")).toBe("- [ ] a ⏳ 2026-11-12");
 		expect(apply("- [ ] a ⏳ 2026-11-12 📅 2026-11-20", { scheduled: "2026-11-12", due: "2026-11-20" }, "2026-11-13")).toBe("- [ ] a ⏳ 2026-11-13 📅 2026-11-20");
 		expect(apply("- [ ] a 📅 2026-11-20", { due: "2026-11-20" }, "2026-11-13")).toBe("- [ ] a ⏳ 2026-11-13");
 		// clearing removes the date but never the deadline
 		expect(apply("- [ ] a ⏳ 2026-11-12 📅 2026-11-20", { scheduled: "2026-11-12", due: "2026-11-20" }, null)).toBe("- [ ] a 📅 2026-11-20");
 		expect(apply("- [ ] a 📅 2026-11-20", { due: "2026-11-20" }, null)).toBe("- [ ] a");
+		// clearing the date of a repeating task also drops the deadline, so the old 📅 does not become the date
+		expect(apply("- [ ] a 🔁 every week ⏳ 2026-11-12 📅 2026-11-20", { scheduled: "2026-11-12", due: "2026-11-20", recurrence: "every week" }, null)).toBe("- [ ] a 🔁 every week");
 	});
 
 	it("detail dialog: date and deadline fields", () => {

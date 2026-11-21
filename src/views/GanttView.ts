@@ -309,7 +309,7 @@ function renderBar(lane: HTMLElement, task: Task, span: NonNullable<ReturnType<t
 	}
 
 	const hl = g.clipL ? null : bar.createDiv({ cls: "tdt-gantt-handle is-left" });
-	const hr = g.clipR ? null : bar.createDiv({ cls: "tdt-gantt-handle is-right" });
+	const hr = g.clipR || task.recurrence ? null : bar.createDiv({ cls: "tdt-gantt-handle is-right" });
 
 	type Mode = "move" | "start" | "end";
 	const begin = (mode: Mode, target: HTMLElement) => (e: PointerEvent) => {

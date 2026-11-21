@@ -5,6 +5,8 @@ Task views for Obsidian, inspired by Todoist, built on plain Markdown tasks: Inb
 Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone, swiping right over the content opens that drawer instead of Obsidian's side panel (swiping left closes it; turn it off in **Settings → Swipe to open the menu**). **Settings → Sidebar color** tints that sidebar with the accent, or matches the content background, or Obsidian's own sidebar. **Settings → Checkbox shape** draws the complete button as a circle or a rounded square.
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
+
+After a habit reaches a streak of 7 expected days, or after 50 tasks are completed, Obdoist shows one funding note inside the view, with links to [GitHub Sponsors](https://github.com/sponsors/christenbc) and [Buy Me a Coffee](https://buymeacoffee.com/christen.bc). Closing it, or following either link, removes the note and it does not come back.
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
 
 ## Requirements
@@ -50,7 +52,7 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 
 **Calendar.** Month, week, 3 days or day. In the week, 3-day and day views, a task with `⏰` sits at that time, and one without is all day. Those timed views shade **Settings → Rest hours** (the window can cross midnight; **Shade rest hours** turns the shading off). All-day tasks fold after **Settings → All-day tasks**, and the rest open with +N, unless **Expanded by default** is on.
 
-**Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left or right edge to set `🛫` or `📅`, click it to open the task. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
+**Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left edge to set `🛫` or its right edge to set `📅`, click it to open the task. A repeating task has no deadline, so its bar does not run out to `📅` and it has no right edge. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
 
 ## Task syntax
 
@@ -80,7 +82,7 @@ A task that has been started is written `- [/] …` (the "In progress" status of
 
 **Cancel task** (the same menu, and the bulk bar) writes `- [-] … ❌` with today's date. The task leaves the open list, and **Show cancelled (n)** under it brings those tasks back, the same way **Show completed** does for finished ones. In **Today** that link shows the ones cancelled today. **Restore**, or the circle, brings one back to `- [ ]`. Cancelling does not move a recurring task to its next date (use **Skip this time** for that), and its sub-tasks stay as they are.
 
-Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`.
+Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `📅`. A task that only has `📅` (older notes, other tools) still works: that date is used as its date until you edit it, and then it is moved to `⏳`. A repeating task has a date and no deadline. Choosing a repeat hides the deadline and, the next time the line is written, drops `📅` when a `⏳` date is already there. A repeating task that only has `📅` still uses that as its date.
 
 `⏰`, `⏱️`, `👤` and `🔔` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m 🔔 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed. A piece inside `🔔` that is not a relative offset (a future absolute time) is kept when the reminders are edited.
 

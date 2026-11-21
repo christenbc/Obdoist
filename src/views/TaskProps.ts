@@ -76,6 +76,13 @@ function quickDates(weekStart: number, includeWeek: boolean, todayS: string): { 
 	return out;
 }
 
+/** A repeat replaces a deadline: the two do not belong on the same task. */
+function setRecurrence(host: PropHost, rule: string): void {
+	host.draft.recurrence = rule;
+	if (rule.trim()) host.draft.deadline = "";
+	host.onChange();
+}
+
 /** Date, time and repeat behind one button; repeat opens its own view. */
 function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 	const d = host.draft;
@@ -158,8 +165,7 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 			const goal = parseFlexible(cur);
 			const options = repeatSuggestions(d.date || todayS);
 			const choose = (rule: string) => {
-				d.recurrence = rule;
-				host.onChange();
+				setRecurrence(host, rule);
 				ctx.close();
 			};
 			if (cur && !goal && !options.some((o) => o.rule.toLowerCase() === cur.toLowerCase())) {
@@ -187,8 +193,7 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 				onClick: () => {
 					ctx.close();
 					openRepeatDialog(host.app, d.recurrence, d.date || todayS, (text) => {
-						d.recurrence = text;
-						host.onChange();
+						setRecurrence(host, text);
 					});
 				},
 			});
@@ -207,8 +212,7 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 				count: goal ? clampFlexCount(goal.unit, goal.count) : 3,
 			};
 			const apply = () => {
-				d.recurrence = flexibleRule(draft.unit, draft.count);
-				host.onChange();
+				setRecurrence(host, flexibleRule(draft.unit, draft.count));
 				ctx.close();
 			};
 			mountFlexibleEditor(pop.createDiv(), draft, () => {}, apply);
@@ -484,13 +488,15 @@ export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 			if (d.recurrence.trim()) setIcon(b.createSpan({ cls: "tdt-ico tdt-prop-repeat", attr: { title: d.recurrence } }), "repeat");
 		},
 	});
-	chip({
-		icon: "target",
-		text: d.deadline ? dateLabel(d.deadline, todayS) : t("task.deadline"),
-		empty: !d.deadline,
-		cls: d.deadline ? `tdt-date ${dateClass(d.deadline, todayS)}` : "",
-		open: (a) => openDeadlinePicker(host, a),
-	});
+	if (!d.recurrence.trim()) {
+		chip({
+			icon: "target",
+			text: d.deadline ? dateLabel(d.deadline, todayS) : t("task.deadline"),
+			empty: !d.deadline,
+			cls: d.deadline ? `tdt-date ${dateClass(d.deadline, todayS)}` : "",
+			open: (a) => openDeadlinePicker(host, a),
+		});
+	}
 	const reminderText = d.reminders.length ? remindersText(d.reminders) : t("task.reminders");
 	chip({
 		icon: "bell",

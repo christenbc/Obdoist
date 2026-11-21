@@ -102,6 +102,13 @@ describe("patchLine", () => {
 		for (const l of REAL_LINES) expect(patchLine(l, {})).toBe(l);
 	});
 
+	it("drops a deadline from a repeating task and keeps a lone 📅 as its date", () => {
+		expect(patchLine("- [ ] a 🔁 every week ⏳ 2026-11-12 📅 2026-11-20", { title: "b" })).toBe("- [ ] b 🔁 every week ⏳ 2026-11-12");
+		expect(patchLine("- [ ] a ⏳ 2026-11-12 📅 2026-11-20", { recurrence: "every day" })).toBe("- [ ] a ⏳ 2026-11-12 🔁 every day");
+		expect(patchLine("- [ ] a 🔁 every day 📅 2026-11-12", {})).toBe("- [ ] a 🔁 every day 📅 2026-11-12");
+		expect(patchLine("- [ ] a ⏳ 2026-11-12 📅 2026-11-20 🔁 every week", { recurrence: null })).toBe("- [ ] a ⏳ 2026-11-12 📅 2026-11-20");
+	});
+
 	it("preserves unknown tokens when changing the due date", () => {
 		const out = patchLine(REAL_LINES[3], { due: "2026-12-01" });
 		expect(out).toBe("- [ ] mzsdz ⏰ 13:05 ⏱️ 2h35m ➕ 2026-11-11 🛫 2026-11-12 📅 2026-12-01");

@@ -523,6 +523,7 @@ export class TaskDetailModal extends Modal {
 			d.title = title.value;
 			// Rewriting the name reconnects it to the schedule. The words stay; the chips follow.
 			this.scheduleLink = scheduleFromTitle(d.title, d, this.scheduleLink);
+			if (d.recurrence.trim()) d.deadline = "";
 			this.afterPick();
 		});
 		const titleLinks = attachLinkSuggest(this.app, title, task.path);

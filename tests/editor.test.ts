@@ -621,16 +621,27 @@ describe("new tasks with a date and a deadline", () => {
 		await ctx.ed.addTask({ title: "No deadline", due: "2026-11-20" });
 		expect(ctx.find("No deadline").due).toBeUndefined();
 	});
+
+	it("writes a repeating task without the deadline", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		await ctx.ed.addTask({ title: "Weekly", due: "2026-11-20", deadline: "2026-11-25", recurrence: "every week" });
+		const line = ctx.vault.files.get("tasks/active.md")!.split("\n")[0];
+		expect(line).toContain("⏳ 2026-11-20");
+		expect(line).toContain("🔁 every week");
+		expect(line).not.toContain("📅");
+	});
 });
 
 describe("recurring tasks follow the ⏳ date", () => {
-	it("shifts ⏳ and keeps the 📅 deadline distance", async () => {
+	it("shifts ⏳ and drops the deadline", async () => {
 		// dates relative to today: the next occurrence is always the first one after today
 		const base = addDays(today(), -7);
 		const ctx = setup({ "a.md": `- [ ] weekly 🔁 every week ⏳ ${base} 📅 ${addDays(base, 3)}` });
 		await ctx.ed.toggle(ctx.find("weekly"));
 		const lines = ctx.vault.files.get("a.md")!.split("\n");
-		expect(lines[1]).toMatch(new RegExp(`^- \\[ \\] weekly 🔁 every week ⏳ ${addDays(today(), 7)} 📅 ${addDays(today(), 10)} \\^hb-[a-z0-9]{6}$`));
+		expect(lines[0]).not.toContain("📅");
+		expect(lines[1]).toMatch(new RegExp(`^- \\[ \\] weekly 🔁 every week ⏳ ${addDays(today(), 7)} \\^hb-[a-z0-9]{6}$`));
+		expect(lines[1]).not.toContain("📅");
 	});
 });
 

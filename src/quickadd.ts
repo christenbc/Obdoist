@@ -201,14 +201,15 @@ export class QuickAddModal extends Modal {
 		const p = this.parsed();
 		const m = this.manual;
 		const nested = p.parentKey !== undefined;
+		const recurrence = m.recurrence !== undefined ? m.recurrence || undefined : p.recurrence;
 		return {
 			...p,
 			title: this.keepWords ? p.titleWithDates : p.title,
 			due: m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due,
-			deadline: m.deadline || undefined,
+			deadline: recurrence?.trim() ? undefined : m.deadline || undefined,
 			time: m.time !== undefined ? m.time || undefined : p.time ?? this.prefill.time,
 			priority: m.priority !== undefined ? m.priority : p.priority,
-			recurrence: m.recurrence !== undefined ? m.recurrence || undefined : p.recurrence,
+			recurrence,
 			project: nested ? p.parentProject : m.project !== undefined ? m.project || undefined : p.project ?? this.prefill.project,
 			parentKey: p.parentKey,
 			parentTitle: p.parentTitle,
@@ -327,7 +328,10 @@ export class QuickAddModal extends Modal {
 		if (draft.deadline !== (before.deadline ?? "")) this.manual.deadline = draft.deadline;
 		if (draft.time !== (before.time ?? "")) this.manual.time = draft.time;
 		if (draft.priority !== (before.priority ?? 4)) this.manual.priority = draft.priority;
-		if (draft.recurrence !== (before.recurrence ?? "")) this.manual.recurrence = draft.recurrence;
+		if (draft.recurrence !== (before.recurrence ?? "")) {
+			this.manual.recurrence = draft.recurrence;
+			if (draft.recurrence.trim()) this.manual.deadline = "";
+		}
 		if (!before.parentKey && draft.project !== (before.project ?? "")) this.manual.project = draft.project;
 		if (draft.assignee !== (before.assignee ?? "")) this.manual.assignee = draft.assignee;
 		if (draft.goal !== (before.goal ?? "")) this.manual.goal = draft.goal;

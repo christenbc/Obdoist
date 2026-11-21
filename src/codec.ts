@@ -398,6 +398,8 @@ export function patchLine(line: string, patch: LinePatch): string {
 			body = body.replace(/^\s+/, "");
 		}
 	}
+	// A repeating task has a date (⏳, or a lone 📅) and no deadline. 📅 beside ⏳ is the deadline, so it goes.
+	if (RE.recurrence.test(body) && RE.scheduled.test(body) && RE.due.test(body)) body = removeToken(body, RE.due);
 	body = body.replace(/\s+$/, "");
 	const head = `${indent}${bullet} [${newStatus}]`;
 	return body ? `${head} ${body}${blockId}` : `${head}${blockId}`;

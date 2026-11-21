@@ -1,7 +1,7 @@
 {
   "id": "obdoist",
   "name": "Obdoist",
-  "version": "0.13.4",
+  "version": "0.13.5",
   "minAppVersion": "1.7.2",
   "description": "Inspired by Todoist. Inbox, Today, Upcoming, projects, labels, habits and goals, in list, board, calendar and Gantt, over plain Markdown in the Obsidian Tasks emoji format. Reminders, assignees, filters and an optional local AI server.",
   "author": "Christen",

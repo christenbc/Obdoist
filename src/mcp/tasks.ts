@@ -4,6 +4,7 @@
  */
 import { compileFilter } from "../query";
 import type { Task } from "../model";
+import { taskDeadline } from "../taskdates";
 import type { QueryData, TaskDetail, TaskRef, TaskView } from "./api";
 
 export const QUERY_LIMIT = 100;
@@ -16,7 +17,7 @@ export function toView(task: Task): TaskView {
 		line: task.line + 1,
 		raw: task.raw,
 		date: task.scheduled,
-		deadline: task.due,
+		deadline: taskDeadline(task) ?? (task.scheduled ? undefined : task.due),
 		start: task.start,
 		priority: task.priority,
 		labels: task.labels,

@@ -3,20 +3,26 @@
  *   ⏳ scheduled  = the task's DATE (when you plan to do it)
  *   📅 due        = its DEADLINE (only when a ⏳ date exists as well)
  * A task that only has 📅 (older notes, other tools) uses it as its date.
+ * A repeating task has a date and no deadline: 📅 beside ⏳ is not one.
  */
 import type { LinePatch } from "./codec";
 import { parseNatural } from "./dates";
 import type { Task } from "./model";
 
-type Dates = Pick<Task, "scheduled" | "due">;
+type Dates = Pick<Task, "scheduled" | "due"> & { recurrence?: string | null };
 
 export const taskDate = (x: Dates): string | undefined => x.scheduled ?? x.due;
 
-export const taskDeadline = (x: Dates): string | undefined => (x.scheduled ? x.due : undefined);
+/** 📅 counts as a deadline only next to ⏳, and never on a repeating task. */
+export const taskDeadline = (x: Dates): string | undefined => (x.scheduled && x.due && !x.recurrence?.trim() ? x.due : undefined);
 
 /** Patch that sets (or clears, with null) a task's date. Date-only-in-📅 tasks are migrated to ⏳. */
 export function datePatch(x: Dates, date: string | null): LinePatch {
-	if (date === null) return x.scheduled ? { scheduled: null } : { due: null };
+	if (date === null) {
+		// clearing the date of a repeating task also drops the deadline, so the old 📅 does not become the date
+		if (x.recurrence?.trim() && x.scheduled && x.due) return { scheduled: null, due: null };
+		return x.scheduled ? { scheduled: null } : { due: null };
+	}
 	return x.scheduled || !x.due ? { scheduled: date } : { scheduled: date, due: null };
 }
 

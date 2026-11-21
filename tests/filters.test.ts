@@ -72,7 +72,7 @@ describe("assignee filters and grouping", () => {
 
 describe("deadline filter", () => {
 	it("selects open tasks that have both a date and a deadline", () => {
-		const t = parseFileTasks("p.md", ["- [ ] a ⏳ 2026-11-11 📅 2026-11-15", "- [ ] b 📅 2026-11-15", "- [ ] c ⏳ 2026-11-11", "- [x] d ⏳ 2026-11-11 📅 2026-11-12 ✅ 2026-11-11"].join("\n"));
+		const t = parseFileTasks("p.md", ["- [ ] a ⏳ 2026-11-11 📅 2026-11-15", "- [ ] b 📅 2026-11-15", "- [ ] c ⏳ 2026-11-11", "- [x] d ⏳ 2026-11-11 📅 2026-11-12 ✅ 2026-11-11", "- [ ] e 🔁 every week ⏳ 2026-11-11 📅 2026-11-15"].join("\n"));
 		const r = selectTasks({ type: "filter", id: "deadline" }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title);
 		expect(r).toEqual(["a"]);
 	});
