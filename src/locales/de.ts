@@ -712,6 +712,7 @@ export const de: Dict = {
 	"goals.status": "Status",
 	"goals.area": "Lebensbereich",
 	"goals.why": "Warum",
+	"goals.addWhy": "Warum hinzufügen",
 	"goals.why.ph": "Wozu es da ist",
 	"goals.cover": "Titelbild",
 	"goals.cover.ph": "[[Bild]] oder https://",

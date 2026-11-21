@@ -712,6 +712,7 @@ export const ptBR: Dict = {
 	"goals.status": "Estado",
 	"goals.area": "Área da vida",
 	"goals.why": "Por quê",
+	"goals.addWhy": "Adicionar o porquê",
 	"goals.why.ph": "Para que existe",
 	"goals.cover": "Capa",
 	"goals.cover.ph": "[[imagem]] ou https://",

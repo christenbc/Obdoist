@@ -1,13 +1,18 @@
-import { FuzzySuggestModal, Modal, TFile, normalizePath, type App } from "obsidian";
-import { today } from "../dates";
+import { FuzzySuggestModal, Menu, Modal, TFile, getIconIds, normalizePath, setIcon, type App } from "obsidian";
+import { addDays, nextWeekday, parseYmd, today } from "../dates";
 import { COVER_CENTER, FOCUS_MAX, GOAL_STATUSES, HORIZONS, endFromHorizon, formatCoverPosition, goalKey, type CoverPosition, type Goal, type GoalFields, type GoalStatus } from "../goals";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { parseAvatar } from "../members";
 import { attachAreaSuggest } from "./AreaSuggest";
+import { attachLinkSuggest } from "./LinkSuggest";
+import { closeActivePopover, openPopover, popItem } from "./Popover";
+import { dateClass, dateLabel } from "./TaskRow";
+import { bindTitleField } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Pick a vault image for a goal cover. */
 class ImagePicker extends FuzzySuggestModal<TFile> {
@@ -38,32 +43,51 @@ export function goalCoverSrc(app: App, path: string, cover: string | undefined):
 	return undefined;
 }
 
+let iconSet: Set<string> | undefined;
+/** The first of `names` this Obsidian actually has (icon ids changed between versions). */
+function pickIcon(names: string[]): string {
+	if (!iconSet) iconSet = new Set(getIconIds());
+	return names.find((name) => iconSet!.has(name) || iconSet!.has(`lucide-${name}`)) ?? names[names.length - 1];
+}
+
+function statusIcon(status: GoalStatus): string {
+	const candidates: Record<GoalStatus, string[]> = {
+		active: ["circle"],
+		paused: ["circle-pause", "pause-circle", "pause"],
+		completed: ["circle-check", "check-circle-2", "check-circle", "check"],
+		abandoned: ["circle-slash", "slash", "circle-x", "x-circle", "x"],
+	};
+	return pickIcon(candidates[status]);
+}
+
+function shortDate(s: string): string {
+	return new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short" }).format(parseYmd(s));
+}
+
 /**
- * Create or edit a goal. The dialog writes the frontmatter the page shows, including the cover.
- * The long note (key results, log) stays in the markdown.
+ * Create or edit a goal, laid out like the task dialog: a borderless title, the "why"
+ * as a quiet description, and the rest as chips. The long note stays in the markdown.
  * `onDone` receives the note name, or `deleted` when the note was trashed.
  */
 export class GoalDialog extends Modal {
-	private nameEl!: HTMLInputElement;
-	private statusEl!: HTMLSelectElement;
-	private areaEl!: HTMLInputElement;
-	private whyEl!: HTMLTextAreaElement;
-	private coverEl!: HTMLInputElement;
-	private horizonEl!: HTMLSelectElement;
-	private startEl!: HTMLInputElement;
-	private endEl!: HTMLInputElement;
-	private focusEl!: HTMLInputElement;
+	private nameEl!: HTMLTextAreaElement;
+	private whyEl?: HTMLTextAreaElement;
+	private descWrap!: HTMLElement;
+	private propsEl!: HTMLElement;
 	private previewEl!: HTMLElement;
 	private statusMsg!: HTMLElement;
 	private saveBtn!: HTMLButtonElement;
+	private unbindTitle?: () => void;
 	private unfit?: () => void;
-	private areaSuggest?: { busy(): boolean };
+	private draft: GoalFields;
+	/** the why field is open, even when it is still empty */
+	private whyOpen: boolean;
 	/** which part of the cover shows; dragging the preview changes it */
-	private coverPos: CoverPosition = COVER_CENTER;
+	private coverPos: CoverPosition;
 	/** the cover the position belongs to: another image starts centred again */
-	private coverKey = "";
+	private coverKey: string;
 	/** `end` was filled in from the horizon, so a different horizon may fill it again */
-	private endAuto = false;
+	private endAuto: boolean;
 
 	constructor(
 		private plugin: ObdoistPlugin,
@@ -71,142 +95,459 @@ export class GoalDialog extends Modal {
 		private onDone?: (name: string, deleted?: boolean) => void,
 	) {
 		super(plugin.app);
+		const g = existing;
+		const start = g?.start ?? (g ? "" : today());
+		const horizon = g ? (g.horizon ?? "") : "year";
+		this.coverPos = g?.coverPos ? { ...g.coverPos } : { ...COVER_CENTER };
+		this.coverKey = g?.cover ?? "";
+		this.endAuto = !g;
+		this.whyOpen = !!g?.why;
+		this.draft = {
+			name: g?.note ?? "",
+			status: g?.status ?? "active",
+			focus: !!g?.focus,
+			area: g?.area ?? "",
+			why: g?.why ?? "",
+			horizon,
+			start,
+			end: g?.end ?? (g ? "" : (endFromHorizon(start || today(), horizon) ?? "")),
+			cover: g?.cover ?? "",
+			coverPos: this.coverPos,
+		};
 	}
 
 	onOpen(): void {
-		this.modalEl.addClass("tdt-modal", "tdt-goal-dialog");
+		this.modalEl.addClass("tdt-modal", "tdt-detail", "tdt-goal-dialog");
 		this.unfit = fitModalToViewport(this);
 		const el = this.contentEl;
 		const g = this.existing;
-		this.coverPos = g?.coverPos ?? COVER_CENTER;
-		this.coverKey = g?.cover ?? "";
-		el.createEl("h3", { text: g ? t("goals.edit") : t("goals.new") });
-		this.previewEl = el.createDiv({ cls: "tdt-goal-cover-preview" });
 
-		this.nameEl = this.field(el, t("goals.name"), "text", g?.note ?? "", t("goals.name.ph"));
-		this.statusMsg = el.createDiv({ cls: "tdt-query-status" });
-
-		const status = el.createDiv({ cls: "tdt-field" });
-		status.createEl("label", { text: t("goals.status") });
-		this.statusEl = status.createEl("select");
-		for (const s of GOAL_STATUSES) this.statusEl.createEl("option", { value: s, text: t(`goals.status.${s}`) });
-		this.statusEl.value = g?.status ?? "active";
-
-		this.areaEl = this.field(el, t("goals.area"), "text", g?.area ?? "");
-		this.areaEl.autocomplete = "off";
-		this.areaSuggest = attachAreaSuggest(this.plugin, this.areaEl);
-		const why = el.createDiv({ cls: "tdt-field" });
-		why.createEl("label", { text: t("goals.why") });
-		this.whyEl = why.createEl("textarea", { attr: { rows: "3", placeholder: t("goals.why.ph") } });
-		this.whyEl.value = g?.why ?? "";
-
-		const cover = el.createDiv({ cls: "tdt-field" });
-		cover.createEl("label", { text: t("goals.cover") });
-		const coverRow = cover.createDiv({ cls: "tdt-member-avatarrow" });
-		this.coverEl = coverRow.createEl("input", { type: "text", value: g?.cover ?? "", attr: { placeholder: t("goals.cover.ph"), spellcheck: "false" } });
-		const pick = coverRow.createEl("button", { text: t("goals.pick"), type: "button" });
-		pick.addEventListener("click", () =>
-			new ImagePicker(this.app, (file) => {
-				this.coverEl.value = `[[${this.app.metadataCache.fileToLinktext(file, this.notePath())}]]`;
-				this.refresh();
-			}).open(),
-		);
-		const clear = coverRow.createEl("button", { text: t("goals.cover.clear"), type: "button" });
-		clear.addEventListener("click", () => {
-			this.coverEl.value = "";
-			this.refresh();
+		const head = el.createDiv({ cls: "tdt-detail-head" });
+		const title = head.createEl("textarea", {
+			cls: "tdt-detail-title",
+			attr: { rows: "1", enterkeyhint: "done", placeholder: t("goals.name.ph"), "aria-label": t("goals.name") },
 		});
-
-		const horizon = el.createDiv({ cls: "tdt-field" });
-		horizon.createEl("label", { text: t("goals.horizon") });
-		this.horizonEl = horizon.createEl("select");
-		this.horizonEl.createEl("option", { value: "", text: t("goals.h.none") });
-		for (const h of HORIZONS) this.horizonEl.createEl("option", { value: h, text: t(`goals.h.${h}`) });
-		const written = g?.horizon ?? "";
-		// a horizon the note wrote some other way stays as it is instead of being lost
-		if (written && !(HORIZONS as readonly string[]).includes(written)) this.horizonEl.createEl("option", { value: written, text: written });
-		this.horizonEl.value = g ? written : "year";
-		const dates = el.createDiv({ cls: "tdt-goal-dates" });
-		this.startEl = this.field(dates, t("goals.start"), "date", g?.start ?? (g ? "" : today()));
-		this.endEl = this.field(dates, t("goals.end"), "date", g?.end ?? (g ? "" : (endFromHorizon(today(), "year") ?? "")));
-		this.endAuto = !g;
-		this.endEl.addEventListener("input", () => (this.endAuto = false));
-		// moving the start moves an end the horizon filled in
-		this.startEl.addEventListener("input", () => {
-			if (this.endAuto) this.fillEnd();
+		title.value = this.draft.name;
+		this.nameEl = title;
+		this.unbindTitle = bindTitleField(title);
+		const titleLinks = attachLinkSuggest(this.app, title, this.notePath());
+		title.addEventListener("input", () => {
+			this.draft.name = title.value;
+			this.syncValidity();
 		});
-		this.horizonEl.addEventListener("change", () => this.fillEnd());
-
-		const focus = el.createDiv({ cls: "tdt-field tdt-goal-focus" });
-		const focusLabel = focus.createEl("label");
-		this.focusEl = focusLabel.createEl("input", { type: "checkbox" });
-		this.focusEl.checked = !!g?.focus;
-		focusLabel.createSpan({ text: t("goals.focus") });
-		const others = this.plugin.index.goals.filter((x) => x.focus && x.status === "active" && x.path !== g?.path).length;
-		if (others >= FOCUS_MAX && !g?.focus) {
-			this.focusEl.disabled = true;
-			focus.createDiv({ cls: "tdt-dash-note", text: t("goals.focus.full", FOCUS_MAX) });
-		}
-
-		el.createDiv({ cls: "tdt-dash-note", text: t("goals.bodyHint") });
-
-		const footer = el.createDiv({ cls: "tdt-modal-footer" });
-		const left = footer.createDiv({ cls: "tdt-footer-left" });
+		title.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && !e.isComposing && !titleLinks.busy()) {
+				e.preventDefault();
+				void this.save();
+			}
+		});
 		if (g) {
-			const del = left.createEl("button", { cls: "mod-warning", text: t("goals.delete"), type: "button" });
-			del.addEventListener("click", () => void this.remove());
+			const more = head.createEl("button", { cls: "clickable-icon tdt-detail-more", type: "button", attr: { "aria-label": t("detail.more") } });
+			setIcon(more, "more-horizontal");
+			more.addEventListener("click", (ev) => this.openMore(ev));
 		}
-		const right = footer.createDiv({ cls: "tdt-footer-right" });
-		const cancel = right.createEl("button", { text: t("task.cancel"), type: "button" });
+
+		this.descWrap = el.createDiv({ cls: "tdt-desc-wrap" });
+		this.drawWhy();
+
+		this.statusMsg = el.createDiv({ cls: "tdt-query-status" });
+		this.propsEl = el.createDiv({ cls: "tdt-props" });
+		this.previewEl = el.createDiv({ cls: "tdt-goal-cover-preview" });
+		el.createDiv({ cls: "tdt-goal-hint", text: t("goals.bodyHint") });
+
+		const footer = el.createDiv({ cls: "tdt-modal-footer tdt-detail-footer" });
+		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
 		cancel.addEventListener("click", () => this.close());
-		this.saveBtn = right.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
+		this.saveBtn = footer.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
 		this.saveBtn.addEventListener("click", () => void this.save());
 
-		for (const input of [this.nameEl, this.areaEl, this.coverEl]) {
-			input.addEventListener("input", () => this.refresh());
-			input.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && !e.isComposing) {
-					e.preventDefault();
-					if (input === this.areaEl && this.areaSuggest?.busy()) return;
-					void this.save();
-				}
-			});
-		}
-		this.coverEl.addEventListener("input", () => this.refresh());
-		this.refresh();
+		el.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.defaultPrevented) {
+				e.preventDefault();
+				void this.save();
+			}
+		});
+
+		this.paint();
 		setTimeout(() => this.nameEl.focus(), 30);
 	}
 
 	onClose(): void {
+		closeActivePopover();
+		this.unbindTitle?.();
+		this.unbindTitle = undefined;
 		this.unfit?.();
 		this.contentEl.empty();
 	}
 
-	private field(parent: HTMLElement, label: string, type: string, value: string, placeholder = ""): HTMLInputElement {
-		const wrap = parent.createDiv({ cls: "tdt-field" });
-		wrap.createEl("label", { text: label });
-		return wrap.createEl("input", { type, value, attr: placeholder ? { placeholder } : undefined });
+	private openMore(e: MouseEvent): void {
+		const goal = this.existing;
+		if (!goal) return;
+		const menu = new Menu();
+		menu.addItem((i) =>
+			i
+				.setTitle(t("goals.openNote"))
+				.setIcon("file-text")
+				.onClick(() => {
+					void this.app.workspace.openLinkText(goal.path, "", false);
+					this.close();
+				}),
+		);
+		menu.addSeparator();
+		menu.addItem((i) =>
+			i
+				.setTitle(t("goals.delete"))
+				.setIcon("trash-2")
+				.onClick(() => void this.remove()),
+		);
+		menu.showAtMouseEvent(e);
+	}
+
+	/** Ghost button until there is a why, then the same borderless field as a task description. */
+	private drawWhy(focus = false): void {
+		this.whyEl = undefined;
+		this.descWrap.empty();
+		if (!this.draft.why && !this.whyOpen) {
+			const add = this.descWrap.createEl("button", { cls: "tdt-ghost-btn", type: "button" });
+			setIcon(add.createSpan({ cls: "tdt-ico" }), "align-left");
+			add.createSpan({ text: t("goals.addWhy") });
+			add.addEventListener("click", () => {
+				this.whyOpen = true;
+				this.drawWhy(true);
+			});
+			return;
+		}
+		const why = this.descWrap.createEl("textarea", {
+			cls: "tdt-detail-desc tdt-desc-text",
+			attr: { placeholder: t("goals.why.ph"), rows: "1", "aria-label": t("goals.why") },
+		});
+		why.value = this.draft.why;
+		this.whyEl = why;
+		const grow = () => {
+			why.style.height = "auto";
+			why.style.height = `${Math.min(why.scrollHeight, 280)}px`;
+		};
+		why.addEventListener("input", () => {
+			this.draft.why = why.value;
+			grow();
+		});
+		attachLinkSuggest(this.app, why, this.notePath());
+		setTimeout(grow, 0);
+		if (focus) setTimeout(() => why.focus(), 0);
+	}
+
+	private paint(): void {
+		this.drawChips();
+		this.paintPreview();
+		this.syncValidity();
+	}
+
+	private drawChips(): void {
+		const box = this.propsEl;
+		box.empty();
+		const todayS = today();
+		const chip = (opts: { icon: string; text: string; empty?: boolean; cls?: string; open: (anchor: HTMLElement) => void }) => {
+			const b = box.createEl("button", {
+				cls: `tdt-prop${opts.empty ? " is-empty" : ""}${opts.cls ? ` ${opts.cls}` : ""}`,
+				type: "button",
+			});
+			setIcon(b.createSpan({ cls: "tdt-ico" }), opts.icon);
+			b.createSpan({ cls: "tdt-prop-text", text: opts.text });
+			b.addEventListener("click", () => opts.open(b));
+		};
+
+		const status = this.draft.status;
+		chip({
+			icon: statusIcon(status),
+			text: t(`goals.status.${status}`),
+			cls: "tdt-goal-prop-status",
+			open: (a) => this.openStatus(a),
+		});
+
+		const horizon = this.draft.horizon;
+		const knownHorizon = (HORIZONS as readonly string[]).includes(horizon);
+		chip({
+			icon: pickIcon(["clock"]),
+			text: !horizon ? t("goals.horizon") : knownHorizon ? t(`goals.h.${horizon}`) : horizon,
+			empty: !horizon,
+			open: (a) => this.openHorizon(a),
+		});
+
+		chip({
+			icon: "calendar",
+			text: this.dateText(this.draft.start, t("goals.start"), todayS),
+			empty: !this.draft.start,
+			open: (a) => this.openDate(a, "start"),
+		});
+		chip({
+			icon: "target",
+			text: this.dateText(this.draft.end, t("goals.end"), todayS),
+			empty: !this.draft.end,
+			cls: YMD.test(this.draft.end) ? `tdt-date ${dateClass(this.draft.end, todayS)}` : "",
+			open: (a) => this.openDate(a, "end"),
+		});
+
+		chip({
+			icon: pickIcon(["layers", "folder"]),
+			text: this.draft.area.trim() || t("goals.area"),
+			empty: !this.draft.area.trim(),
+			open: (a) => this.openArea(a),
+		});
+		chip({
+			icon: pickIcon(["star", "bookmark"]),
+			text: t("goals.focus"),
+			empty: !this.draft.focus,
+			cls: "tdt-goal-prop-focus",
+			open: (a) => this.onFocus(a),
+		});
+		chip({
+			icon: pickIcon(["image", "file-image", "paperclip"]),
+			text: t("goals.cover"),
+			empty: !this.draft.cover.trim(),
+			open: (a) => this.openCover(a),
+		});
+	}
+
+	private openStatus(anchor: HTMLElement): void {
+		this.openChoices(
+			anchor,
+			GOAL_STATUSES.map((s) => ({
+				icon: statusIcon(s),
+				label: t(`goals.status.${s}`),
+				checked: this.draft.status === s,
+				run: () => {
+					this.draft.status = s;
+				},
+			})),
+		);
+	}
+
+	private openHorizon(anchor: HTMLElement): void {
+		const cur = this.draft.horizon;
+		const rows: { icon: string; label: string; value: string }[] = [
+			{ icon: "x", label: t("goals.h.none"), value: "" },
+			...HORIZONS.map((h) => ({ icon: pickIcon(["clock"]), label: t(`goals.h.${h}`), value: h })),
+		];
+		if (cur && !(HORIZONS as readonly string[]).includes(cur)) rows.push({ icon: pickIcon(["clock"]), label: cur, value: cur });
+		this.openChoices(
+			anchor,
+			rows.map((r) => ({
+				icon: r.icon,
+				label: r.label,
+				checked: cur === r.value,
+				run: () => {
+					this.draft.horizon = r.value;
+					this.fillEnd();
+				},
+			})),
+		);
+	}
+
+	private openChoices(anchor: HTMLElement, rows: { icon: string; label: string; checked?: boolean; run: () => void }[]): void {
+		openPopover(anchor, (ctx) => {
+			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
+			for (const row of rows) {
+				popItem(list, {
+					icon: row.icon,
+					label: row.label,
+					checked: row.checked,
+					onClick: () => {
+						row.run();
+						ctx.close();
+						this.paint();
+					},
+				});
+			}
+			ctx.place();
+		});
+	}
+
+	private openDate(anchor: HTMLElement, which: "start" | "end"): void {
+		const todayS = today();
+		openPopover(anchor, (ctx) => {
+			const current = this.draft[which];
+			const apply = (v: string) => {
+				if (which === "start") {
+					this.draft.start = v;
+					// clearing a start stops the horizon from putting today straight back
+					if (!v) this.endAuto = false;
+					else if (this.endAuto) this.fillEnd();
+				} else {
+					this.draft.end = v;
+					this.endAuto = false;
+				}
+				ctx.close();
+				this.paint();
+			};
+			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
+			const weekStart = this.plugin.settings.weekStart;
+			const quick = [
+				{ icon: "calendar", label: t("today"), value: todayS },
+				{ icon: "sunrise", label: t("tomorrow"), value: addDays(todayS, 1) },
+				{ icon: "sofa", label: t("thisWeekend"), value: nextWeekday(todayS, 6) },
+				{ icon: "calendar-plus", label: t("nextWeek"), value: nextWeekday(todayS, weekStart) },
+			];
+			for (const q of quick) {
+				popItem(list, {
+					icon: q.icon,
+					label: q.label,
+					detail: shortDate(q.value),
+					checked: current === q.value,
+					onClick: () => apply(q.value),
+				});
+			}
+			if (current) popItem(list, { icon: "calendar-x", label: t("noDate"), onClick: () => apply("") });
+			const pick = ctx.pop.createDiv({ cls: "tdt-pop-field" });
+			const date = pick.createEl("input", {
+				type: "date",
+				value: YMD.test(current) ? current : "",
+				attr: { "aria-label": which === "start" ? t("goals.start") : t("goals.end") },
+			});
+			date.addEventListener("change", () => apply(date.value));
+			ctx.place();
+		});
+	}
+
+	private openArea(anchor: HTMLElement): void {
+		openPopover(anchor, (ctx) => {
+			const field = ctx.pop.createDiv({ cls: "tdt-pop-field" });
+			const input = field.createEl("input", {
+				type: "text",
+				value: this.draft.area,
+				attr: { placeholder: t("goals.area"), "aria-label": t("goals.area") },
+			});
+			input.autocomplete = "off";
+			const suggest = attachAreaSuggest(this.plugin, input);
+			input.addEventListener("input", () => {
+				this.draft.area = input.value;
+				this.drawChips();
+			});
+			input.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" && !e.isComposing && !suggest.busy()) {
+					e.preventDefault();
+					ctx.close();
+				}
+			});
+			if (this.draft.area.trim()) {
+				const list = ctx.pop.createDiv({ cls: "tdt-pop-list is-separated" });
+				popItem(list, {
+					icon: "x",
+					label: t("goals.noArea"),
+					onClick: () => {
+						this.draft.area = "";
+						ctx.close();
+						this.paint();
+					},
+				});
+			}
+			input.focus({ preventScroll: true });
+			input.setSelectionRange(input.value.length, input.value.length);
+			ctx.place();
+		});
+	}
+
+	private openCover(anchor: HTMLElement): void {
+		openPopover(
+			anchor,
+			(ctx) => {
+				const field = ctx.pop.createDiv({ cls: "tdt-pop-field" });
+				const input = field.createEl("input", {
+					type: "text",
+					value: this.draft.cover,
+					attr: { placeholder: t("goals.cover.ph"), spellcheck: "false", "aria-label": t("goals.cover") },
+				});
+				const hint = ctx.pop.createDiv({ cls: "tdt-pop-hint" });
+				const syncHint = () => {
+					const cover = input.value.trim();
+					const bad = !!cover && !parseAvatar(cover);
+					hint.setText(bad ? t("goals.cover.invalid") : "");
+					hint.toggleClass("is-error", bad);
+				};
+				input.addEventListener("input", () => {
+					this.setCover(input.value);
+					syncHint();
+					this.paintPreview();
+					this.syncValidity();
+					this.drawChips();
+					ctx.place();
+				});
+				input.addEventListener("keydown", (e) => {
+					if (e.key === "Enter" && !e.isComposing) {
+						e.preventDefault();
+						ctx.close();
+					}
+				});
+				const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
+				popItem(list, {
+					icon: pickIcon(["image", "file-image", "paperclip"]),
+					label: t("goals.pick"),
+					onClick: () => {
+						ctx.close();
+						new ImagePicker(this.app, (file) => {
+							this.setCover(`[[${this.app.metadataCache.fileToLinktext(file, this.notePath())}]]`);
+							this.paint();
+						}).open();
+					},
+				});
+				if (this.draft.cover.trim()) {
+					popItem(list, {
+						icon: "x",
+						label: t("goals.cover.clear"),
+						onClick: () => {
+							this.setCover("");
+							ctx.close();
+							this.paint();
+						},
+					});
+				}
+				syncHint();
+				input.focus({ preventScroll: true });
+				input.setSelectionRange(input.value.length, input.value.length);
+				ctx.place();
+			},
+			{ width: 320 },
+		);
+	}
+
+	/** Another goal already holds the focus slots, so this one cannot join them. */
+	private focusFull(): boolean {
+		const path = this.existing?.path;
+		const n = this.plugin.index.goals.filter((x) => x.focus && x.status === "active" && x.path !== path).length;
+		return n >= FOCUS_MAX;
+	}
+
+	private onFocus(anchor: HTMLElement): void {
+		if (!this.draft.focus && this.focusFull()) {
+			openPopover(anchor, (ctx) => {
+				ctx.pop.createDiv({ cls: "tdt-pop-hint", text: t("goals.focus.full", FOCUS_MAX) });
+				ctx.place();
+			});
+			return;
+		}
+		this.draft.focus = !this.draft.focus;
+		this.paint();
+	}
+
+	private dateText(value: string, emptyLabel: string, todayS: string): string {
+		if (!value) return emptyLabel;
+		return YMD.test(value) ? dateLabel(value, todayS) : value;
 	}
 
 	private notePath(): string {
 		const folder = this.plugin.settings.goalsFolder.replace(/\/+$/, "");
 		if (this.existing) return this.existing.path;
-		const name = this.nameEl?.value.trim() || "goal";
+		const name = this.nameEl?.value.trim() || this.draft.name.trim() || "goal";
 		return folder ? `${folder}/${name}.md` : name;
 	}
 
 	private fields(): GoalFields {
-		const status = this.statusEl.value as GoalStatus;
+		const status = this.draft.status;
 		return {
+			...this.draft,
 			name: this.nameEl.value,
+			why: this.whyEl ? this.whyEl.value : this.draft.why,
 			status: (GOAL_STATUSES as readonly string[]).includes(status) ? status : "active",
-			focus: this.focusEl.checked,
-			area: this.areaEl.value,
-			why: this.whyEl.value,
-			horizon: this.horizonEl.value,
-			start: this.startEl.value,
-			end: this.endEl.value,
-			cover: this.coverEl.value.trim(),
+			cover: this.draft.cover.trim(),
 			coverPos: this.coverPos,
 		};
 	}
@@ -222,28 +563,39 @@ export class GoalDialog extends Modal {
 		return !!key && this.plugin.index.goals.some((g) => g.key === key && g.path !== this.existing?.path);
 	}
 
-	private refresh(): boolean {
-		const name = this.cleanName(this.nameEl.value);
-		const cover = this.coverEl.value.trim();
-		const nameOk = !!name && !this.taken(name);
-		const coverOk = !cover || !!parseAvatar(cover);
-		this.previewEl.empty();
+	/** Remember a new cover string. A different image starts centred again. */
+	private setCover(raw: string): void {
+		const cover = raw.trim();
 		if (cover !== this.coverKey) {
 			this.coverKey = cover;
-			this.coverPos = COVER_CENTER;
+			this.coverPos = { ...COVER_CENTER };
 		}
+		this.draft.cover = raw;
+		this.draft.coverPos = this.coverPos;
+	}
+
+	private paintPreview(): void {
+		const cover = this.draft.cover.trim();
+		this.previewEl.empty();
 		const src = goalCoverSrc(this.app, this.notePath(), cover);
-		if (src) {
-			const img = this.previewEl.createEl("img", { attr: { src, alt: "", draggable: "false" } });
-			img.style.objectPosition = formatCoverPosition(this.coverPos);
-			this.dragToReposition(img);
-			this.previewEl.createDiv({ cls: "tdt-goal-cover-hint", text: t("goals.cover.drag") });
-		}
+		if (!src) return;
+		const img = this.previewEl.createEl("img", { attr: { src, alt: "", draggable: "false" } });
+		img.style.objectPosition = formatCoverPosition(this.coverPos);
+		this.dragToReposition(img);
+		this.previewEl.createDiv({ cls: "tdt-goal-cover-hint", text: t("goals.cover.drag") });
+	}
+
+	/** Name and cover decide whether Save is allowed. The message only appears when something is wrong. */
+	private syncValidity(): boolean {
+		const name = this.cleanName(this.nameEl?.value ?? this.draft.name);
+		const cover = this.draft.cover.trim();
+		const nameOk = !!name && !this.taken(name);
+		const coverOk = !cover || !!parseAvatar(cover);
 		this.statusMsg.empty();
 		this.statusMsg.toggleClass("is-error", !nameOk || !coverOk);
 		if (name && this.taken(name)) this.statusMsg.setText(t("goals.exists"));
 		else if (!coverOk) this.statusMsg.setText(t("goals.cover.invalid"));
-		this.saveBtn.disabled = !nameOk || !coverOk;
+		if (this.saveBtn) this.saveBtn.disabled = !nameOk || !coverOk;
 		return nameOk && coverOk;
 	}
 
@@ -252,12 +604,12 @@ export class GoalDialog extends Modal {
 	 * an empty end, or one it filled itself, so a date written by hand stays. With no start it begins today.
 	 */
 	private fillEnd(): void {
-		if (this.endEl.value && !this.endAuto) return;
-		const start = this.startEl.value || today();
-		const end = endFromHorizon(start, this.horizonEl.value);
+		if (this.draft.end && !this.endAuto) return;
+		const start = this.draft.start || today();
+		const end = endFromHorizon(start, this.draft.horizon);
 		if (!end) return;
-		if (!this.startEl.value) this.startEl.value = start;
-		this.endEl.value = end;
+		if (!this.draft.start) this.draft.start = start;
+		this.draft.end = end;
 		this.endAuto = true;
 	}
 
@@ -285,6 +637,7 @@ export class GoalDialog extends Modal {
 					x: roomX > 1 ? clamp(start.x - ((m.clientX - x0) / roomX) * 100) : start.x,
 					y: roomY > 1 ? clamp(start.y - ((m.clientY - y0) / roomY) * 100) : start.y,
 				};
+				this.draft.coverPos = this.coverPos;
 				img.style.objectPosition = formatCoverPosition(this.coverPos);
 			};
 			const onUp = () => {
@@ -300,7 +653,7 @@ export class GoalDialog extends Modal {
 	}
 
 	private async save(): Promise<void> {
-		if (!this.refresh()) return;
+		if (!this.syncValidity()) return;
 		const fields = this.fields();
 		const ed = this.plugin.editor;
 		const name = this.existing

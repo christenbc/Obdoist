@@ -1068,6 +1068,7 @@ button.tdt-pop-item:hover { background: var(--background-modifier-hover); }
 .tdt-pop-item-ico.tdt-prio-ico.p3 { color: var(--tdt-p3); }
 .tdt-pop-item-ico.tdt-prio-ico.p1 svg, .tdt-pop-item-ico.tdt-prio-ico.p2 svg, .tdt-pop-item-ico.tdt-prio-ico.p3 svg { fill: currentColor; }
 .tdt-pop-hint { color: var(--text-muted); font-size: var(--font-ui-small); padding: 8px 12px 2px; }
+.tdt-pop-hint.is-error { color: var(--tdt-red); }
 .tdt-pop-field { display: flex; align-items: center; gap: 8px; }
 .tdt-pop-field input { flex: 1; min-width: 0; }
 .tdt-pop-field .tdt-ico { display: inline-flex; color: var(--text-muted); }
@@ -1463,10 +1464,6 @@ button.tdt-goal-name:hover { color: var(--text-accent); }
 .tdt-goal-direction { color: var(--text-muted); font-size: var(--font-ui-small); font-style: italic; }
 .tdt-goal-signal { display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .tdt-goal-signal.is-warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text-warning) 12%, transparent); color: var(--text-normal); }
-.tdt-goal-focus label { display: flex; align-items: center; gap: 8px; font-size: var(--font-ui-small); color: var(--text-normal); }
-.tdt-goal-focus { margin-top: 14px; }
-/* only what .tdt-field would break (it stretches every input to full width): the box keeps Obsidian's own size, shape and tick */
-.tdt-goal-focus input[type="checkbox"] { width: var(--checkbox-size); min-height: 0; flex: none; }
 .tdt-goal-pct { min-width: 3em; text-align: end; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-goal-banner { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
 .tdt-goal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1512,18 +1509,24 @@ button.tdt-goal-edit { flex: none; }
 .tdt-goal-status { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--text-faint); }
 .tdt-goal-status svg { width: 18px; height: 18px; }
 .tdt-goal-status.is-completed { color: var(--color-green, var(--text-faint)); }
-.tdt-goal-dates { display: flex; gap: 12px; }
-.tdt-goal-dates > .tdt-field { flex: 1; min-width: 0; }
+/* goal dialog uses the task dialog's title, description and chips; these are the bits that dialog does not have */
+.tdt-goal-dialog .tdt-query-status { min-height: 0; margin-top: 0; }
+.tdt-goal-dialog .tdt-query-status:empty { display: none; }
+.tdt-goal-dialog .tdt-query-status:not(:empty) { margin: 2px 0 4px; }
+.tdt-goal-dialog textarea.tdt-detail-title::placeholder { color: var(--text-faint); font-weight: 500; }
+.tdt-goal-hint { margin: 12px 0 0; color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1.4; }
+button.tdt-prop.tdt-goal-prop-focus:not(.is-empty) { color: var(--tdt-yellow); border-color: currentColor; }
+button.tdt-prop.tdt-goal-prop-focus:not(.is-empty) .tdt-ico svg { fill: currentColor; }
 .tdt-goal-cover-preview:empty { display: none; }
+.tdt-goal-dialog .tdt-goal-cover-preview { margin-top: 4px; }
 .tdt-goal-cover-preview img {
 	width: 100%;
-	height: 160px;
+	height: 140px;
 	object-fit: cover;
 	border-radius: 10px;
 	display: block;
-	margin-bottom: 8px;
+	margin-bottom: 4px;
 }
-.tdt-goal-dialog textarea { width: 100%; resize: vertical; min-height: 4.5em; }
 .tdt-chip.tdt-goal { max-width: 16em; }
 .tdt-chip.tdt-goal > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -1551,12 +1554,8 @@ input.tdt-goal-kr-input { flex: 1; min-width: 0; width: 100%; font-size: var(--f
 	.tdt-goal-kr input[type="checkbox"] { --checkbox-size: 24px; }
 	button.tdt-goal-kr-remove, button.tdt-goal-edit { width: 40px; height: 40px; }
 	input.tdt-goal-kr-input { min-height: 44px; font-size: 16px; }
-	.tdt-goal-focus label { min-height: 44px; }
 	button.tdt-goal-name { min-height: 44px; text-align: start; }
 	.tdt-goal-signal .tdt-goal-actions { gap: 4px; }
-}
-@media (max-width: 480px) {
-	.tdt-goal-dates { flex-direction: column; gap: 8px; }
 }
 
 /* goal cards: as many columns as fit (one on a portrait phone, several in landscape or a wide pane) */
