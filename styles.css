@@ -208,8 +208,12 @@ button.tdt-view-search-clear:hover { color: var(--text-normal); }
 .tdt-ico svg { width: 15px; height: 15px; }
 
 .tdt-content {
-	flex: 1; overflow-y: auto; overflow-x: hidden;
-	padding: 4px 28px 80px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box;
+	flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
+	width: 100%; max-width: none; margin: 0; box-sizing: border-box;
+	padding-top: 4px; padding-bottom: 80px;
+	/* full-width scroller so the bar sits on the pane edge; the column stays 860px with 28px of inset */
+	padding-left: max(28px, calc((100% - 860px) / 2 + 28px));
+	padding-right: max(28px, calc((100% - 860px) / 2 + 28px));
 }
 .tdt-subtitle { color: var(--text-faint); font-size: var(--font-ui-small); margin: 0 0 10px; }
 .tdt-muted { color: var(--text-faint); padding: 8px 0; }
@@ -1222,7 +1226,6 @@ body.is-mobile .tdt-modal {
 }
 
 /* ------------------------------------------------------------- dashboard */
-.tdt-content.is-dashboard { max-width: 980px; }
 .tdt-dash { padding-bottom: 12px; }
 .tdt-dash-block { margin-top: 28px; }
 .tdt-dash-block:first-child { margin-top: 4px; }
@@ -1459,13 +1462,14 @@ button.tdt-habit-row:hover { background: var(--background-modifier-hover); }
 	border: 1px solid var(--background-modifier-border);
 }
 .tdt-goal-card.is-paused { opacity: 0.72; }
-.tdt-goal-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tdt-goal-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 button.tdt-goal-name {
 	flex: 1; min-width: 0; height: auto; margin: 0; box-shadow: none;
-	/* the theme centres a button's text: keep the title at the start */
+	/* the theme centres a button's text and keeps it on one line: wrap inside the card */
 	display: block; justify-content: flex-start; text-align: start;
+	white-space: normal; overflow-wrap: break-word;
 	background: none; border: none; padding: 0;
-	font: inherit; font-weight: 650; color: var(--text-normal); cursor: pointer;
+	font: inherit; font-weight: 650; line-height: 1.3; color: var(--text-normal); cursor: pointer;
 }
 button.tdt-goal-name:hover { color: var(--text-accent); }
 .tdt-goal-kicker, .tdt-goal-meta { color: var(--text-faint); font-size: var(--font-ui-smaller); }

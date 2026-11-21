@@ -1059,7 +1059,6 @@ export class TasksView extends ItemView {
 		const top = this.contentTop(el, key);
 		this.scrolledNav = key;
 		el.empty();
-		el.toggleClass("is-dashboard", this.nav.type === "dashboard" || this.nav.type === "goals" || this.nav.type === "habits" || this.nav.type === "habit");
 		const idx = this.plugin.index;
 		if (!idx.built) {
 			el.createDiv({ cls: "tdt-muted tdt-loading", text: t("loading") });
