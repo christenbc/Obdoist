@@ -258,6 +258,8 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-row.is-nest-target { background: var(--tdt-accent-soft); outline: 2px dashed var(--tdt-accent); outline-offset: -2px; border-radius: 6px; }
 .tdt-body { flex: 1; min-width: 0; }
 .tdt-title { font-size: var(--font-ui-medium); line-height: 1.35; word-break: break-word; }
+.tdt-hit { background-color: color-mix(in srgb, var(--interactive-accent) 35%, transparent); color: inherit; border-radius: 3px; }
+.tdt-match-note { margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.35; word-break: break-word; }
 .tdt-row.is-done .tdt-title { color: var(--text-faint); text-decoration: line-through; }
 .tdt-row.is-blocked .tdt-title { color: var(--text-muted); }
 .tdt-link { color: var(--text-accent); }

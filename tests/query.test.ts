@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { compileFilter, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
+import { compileFilter, matchRanges, matchWindow, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -240,6 +240,39 @@ describe("rewriting a label inside a query", () => {
 		expect(rewriteLabelQuery("#trabajo", "trabajo", "Trabajo")).toBe("#trabajo");
 		expect(rewriteLabelQuery('p1 & " #work "', "work", "casa")).toBe('p1 & " #work "');
 		expect(rewriteLabelQuery('#"unclosed', "work", "casa")).toBe('#"unclosed');
+	});
+});
+
+describe("matchRanges", () => {
+	it("marks the original slice, ignoring case and diacritics", () => {
+		expect(matchRanges("Pintar Terraza", "terraza")).toEqual([[7, 14]]);
+		expect(matchRanges("café con leche", "CAFE")).toEqual([[0, 4]]);
+		expect("CAFÉ".slice(...matchRanges("CAFÉ", "cafe")[0])).toBe("CAFÉ");
+		expect(matchRanges("manana", "mañana")).toEqual([[0, 6]]);
+		expect(matchRanges("niñez", "ninez")).toEqual([[0, 5]]);
+	});
+
+	it("keeps a combining accent inside the highlighted span", () => {
+		const text = "cafe\u0301";
+		expect(matchRanges(text, "cafe")).toEqual([[0, text.length]]);
+	});
+
+	it("marks every occurrence and ignores a blank query", () => {
+		expect(matchRanges("aa aa", "aa")).toEqual([
+			[0, 2],
+			[3, 5],
+		]);
+		expect(matchRanges("abc", "  ")).toEqual([]);
+		expect(matchRanges("abc", "zzz")).toEqual([]);
+	});
+
+	it("windows a long line around the first hit", () => {
+		const text = `${"x".repeat(80)} barniz ${"y".repeat(80)}`;
+		const windowed = matchWindow(text, "barniz", 4);
+		expect(windowed.startsWith("…")).toBe(true);
+		expect(windowed.endsWith("…")).toBe(true);
+		expect(windowed).toContain("barniz");
+		expect(matchWindow("barniz mate", "barniz")).toBe("barniz mate");
 	});
 });
 

@@ -4,7 +4,8 @@ import { labelColorClass } from "../codec";
 import { listedSubtasks, markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
-import { renderInline } from "../inline";
+import { appendHighlighted, renderInline } from "../inline";
+import { matchRanges, matchWindow } from "../query";
 import { plainTitle } from "../parentmatch";
 import { remindersText } from "../reminders";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
@@ -594,6 +595,17 @@ export interface RowOpts {
 	dimmed?: boolean;
 }
 
+/** Highlight `query` in `shown`. If the hit lives only in `matchedAs`, highlight the whole label. */
+function queryText(parent: HTMLElement, shown: string, query: string, matchedAs?: string): void {
+	const span = parent.createSpan();
+	if (query.trim() && !matchRanges(shown, query).length && matchedAs && matchRanges(matchedAs, query).length) {
+		span.addClass("tdt-hit");
+		span.setText(shown);
+		return;
+	}
+	appendHighlighted(span, shown, query);
+}
+
 export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: RowOpts = {}): HTMLElement {
 	const row = parent.createDiv({ cls: `tdt-row p${task.priority}` });
 	if (opts.card) row.addClass("is-card");
@@ -627,7 +639,13 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 
 	const body = row.createDiv({ cls: "tdt-body" });
 	const title = body.createDiv({ cls: "tdt-title" });
-	renderInline(title, task.title || task.titleRaw || "—", ctx.app, task.path, ctx.owner);
+	const titleText = task.title || task.titleRaw || "—";
+	renderInline(title, titleText, ctx.app, task.path, ctx.owner, ctx.query);
+	const q = ctx.query.trim();
+	if (q && !matchRanges(titleText, q).length) {
+		const line = task.description.find((d) => matchRanges(d, q).length > 0);
+		if (line) renderInline(body.createDiv({ cls: "tdt-match-note" }), matchWindow(line, q), ctx.app, task.path, ctx.owner, q);
+	}
 
 	const meta = body.createDiv({ cls: "tdt-meta" });
 	// a sub-task shown on its own (search, Today, filters…) says whose it is
@@ -724,19 +742,19 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	if (showProject && ctx.nav.type !== "project") {
 		const chip = meta.createSpan({ cls: "tdt-chip tdt-project" });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), task.project ? "folder" : "inbox");
-		chip.createSpan({ text: task.project ?? t("nav.inbox") });
+		appendHighlighted(chip.createSpan(), task.project ?? t("nav.inbox"), ctx.query);
 	}
 	if (task.goal && ctx.nav.type !== "goal" && ctx.view.groupBy !== "goal") {
 		const name = ctx.plugin.index.goalByName(task.goal)?.note ?? task.goal;
 		const chip = meta.createSpan({ cls: "tdt-chip tdt-goal", attr: { "aria-label": `${t("task.goal")}: ${name}` } });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "compass");
-		chip.createSpan({ text: name });
+		queryText(chip, name, ctx.query, task.goal);
 	}
 	for (const l of task.labels) {
 		const color = labelColorClass(ctx.plugin.settings.labelColors, l);
 		const chip = meta.createSpan({ cls: `tdt-chip tdt-label${color ? ` ${color}` : ""}` });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "tag");
-		chip.createSpan({ text: l });
+		appendHighlighted(chip.createSpan(), l, ctx.query);
 	}
 	if (!meta.childElementCount) meta.remove();
 

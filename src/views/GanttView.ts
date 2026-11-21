@@ -207,7 +207,7 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 			void toggleTask(ctx, task);
 		});
 		const title = label.createDiv({ cls: `tdt-gantt-title${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}` });
-		renderInline(title, task.title || task.titleRaw, ctx.app, task.path, ctx.owner);
+		renderInline(title, task.title || task.titleRaw, ctx.app, task.path, ctx.owner, ctx.query);
 		ctx.owner.registerDomEvent(title, "click", () => ctx.openDetail(task));
 
 		const span = taskSpan(task);

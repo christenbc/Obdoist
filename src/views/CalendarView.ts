@@ -48,7 +48,7 @@ const toMin = (hhmm: string) => {
 const fmtMin = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
 function paintTitle(el: HTMLElement, task: Task, ctx: UICtx): void {
-	renderInline(el, task.title || task.titleRaw || "—", ctx.app, task.path, ctx.owner);
+	renderInline(el, task.title || task.titleRaw || "—", ctx.app, task.path, ctx.owner, ctx.query);
 }
 
 /** Calendar with month grid and week / 3-day / day time grids. */

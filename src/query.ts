@@ -40,11 +40,60 @@ interface Tok {
 	end: number;
 }
 
-export const norm = (s: string): string =>
-	s
-		.toLowerCase()
-		.normalize("NFD")
-		.replace(/[̀-ͯ]/g, "");
+const COMBINING_MARK = /[̀-ͯ]/g;
+
+export const norm = (s: string): string => s.toLowerCase().normalize("NFD").replace(COMBINING_MARK, "");
+
+const isCombining = (cp: number): boolean => cp >= 0x0300 && cp <= 0x036f;
+
+/**
+ * Spans [start, end) of `text` that contain `query`, with the same folding as
+ * search: case and diacritics do not count. An empty query matches nothing.
+ */
+export function matchRanges(text: string, query: string): Array<[number, number]> {
+	const q = norm(query.trim());
+	if (!q) return [];
+	const origin: number[] = [];
+	let folded = "";
+	for (let i = 0; i < text.length; ) {
+		const cp = text.codePointAt(i)!;
+		const len = cp > 0xffff ? 2 : 1;
+		const piece = norm(text.slice(i, i + len));
+		for (let k = 0; k < piece.length; k++) origin.push(i);
+		folded += piece;
+		i += len;
+	}
+	const ranges: Array<[number, number]> = [];
+	let from = 0;
+	while (from + q.length <= folded.length) {
+		const at = folded.indexOf(q, from);
+		if (at < 0) break;
+		const start = origin[at];
+		let end = origin[at + q.length - 1];
+		const endCp = text.codePointAt(end)!;
+		end += endCp > 0xffff ? 2 : 1;
+		while (end < text.length && isCombining(text.codePointAt(end)!)) {
+			const mark = text.codePointAt(end)!;
+			end += mark > 0xffff ? 2 : 1;
+		}
+		const prev = ranges[ranges.length - 1];
+		if (prev && start <= prev[1]) prev[1] = Math.max(prev[1], end);
+		else ranges.push([start, end]);
+		from = at + q.length;
+	}
+	return ranges;
+}
+
+/** `text` shortened around the first match. The query still occurs inside the result. */
+export function matchWindow(text: string, query: string, radius = 48): string {
+	const ranges = matchRanges(text, query);
+	if (!ranges.length) return text;
+	const [start, end] = ranges[0];
+	if (start <= radius && text.length - end <= radius) return text;
+	const from = Math.max(0, start - radius);
+	const to = Math.min(text.length, end + radius);
+	return (from > 0 ? "…" : "") + text.slice(from, to) + (to < text.length ? "…" : "");
+}
 
 const SPECIAL = new Set(["(", ")", "&", "|", "!", '"']);
 
