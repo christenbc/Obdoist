@@ -129,14 +129,9 @@ button.tdt-add-task.is-inline .tdt-add-ico { background: transparent; }
 	padding: 6px 8px; border-radius: 8px; cursor: pointer;
 	min-height: 32px; color: var(--text-normal);
 }
-/* nested projects: indent by level, fold chevron in front of the icon */
-.tdt-nav-item.is-tree { padding-left: calc(8px + var(--tdt-depth, 0) * 16px); gap: 6px; }
-.tdt-nav-chev { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); background: transparent; box-shadow: none; border: 0; min-width: 0; min-height: 0; }
-.tdt-nav-chev svg { width: 14px; height: 14px; }
-button.tdt-nav-chev:hover { color: var(--text-normal); background: var(--tdt-sidebar-hover); }
-.tdt-nav-chev.is-spacer { pointer-events: none; }
+/* nested projects: indent by level */
+.tdt-nav-item.is-tree { padding-left: calc(8px + var(--tdt-depth, 0) * 16px); }
 .tdt-nav-children { display: flex; flex-direction: column; gap: 1px; }
-.tdt-nav-children.is-collapsed { display: none; }
 .tdt-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; font-size: var(--font-ui-small); color: var(--text-faint); }
 button.tdt-crumb { height: auto; padding: 0; background: transparent; box-shadow: none; border: 0; color: var(--text-muted); font-size: inherit; cursor: pointer; }
 button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }

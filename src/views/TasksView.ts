@@ -72,10 +72,6 @@ export class TasksView extends ItemView {
 	private fwdBtn?: HTMLButtonElement;
 	private projectsOpen = true;
 	private filtersOpen = true;
-	/** projects whose sub-projects are shown in the sidebar (in memory, like projectsOpen) */
-	private openProjects = new Set<string>();
-	/** the project whose ancestors were last unfolded, so a manual fold is not undone by later redraws */
-	private revealedKey = "";
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
 	private scrollTimer?: number;
@@ -331,8 +327,8 @@ export class TasksView extends ItemView {
 		cls = "",
 		/** row actions: "⋯" on hover, right click, long press on touch */
 		onMenu?: (at: MouseEvent | { x: number; y: number }) => void,
-		/** project rows: nesting level, and the fold chevron ("spacer" keeps rows without children aligned) */
-		tree?: { depth: number; toggle?: { open: boolean; onToggle(open: boolean): void } | "spacer" },
+		/** project rows: nesting level */
+		tree?: { depth: number },
 		/** rows that can be dragged (mouse) to another place among their siblings: same `group` */
 		reorder?: { group: string; key: string; onDrop(from: string, where: "before" | "after"): void },
 	): void {
@@ -343,19 +339,6 @@ export class TasksView extends ItemView {
 		if (tree) {
 			item.style.setProperty("--tdt-depth", String(tree.depth));
 			item.addClass("is-tree");
-			if (tree.toggle === "spacer") item.createSpan({ cls: "tdt-nav-chev is-spacer" });
-			else if (tree.toggle) {
-				const tg = tree.toggle;
-				let open = tg.open;
-				const chev = item.createEl("button", { cls: "clickable-icon tdt-nav-chev", attr: { "aria-label": "Toggle", type: "button" } });
-				setIcon(chev, open ? "chevron-down" : "chevron-right");
-				this.registerDomEvent(chev, "click", (e) => {
-					e.stopPropagation(); // do not open the project
-					open = !open;
-					setIcon(chev, open ? "chevron-down" : "chevron-right");
-					tg.onToggle(open);
-				});
-			}
 		}
 		if (reorder) {
 			const r = reorder;
@@ -737,11 +720,6 @@ export class TasksView extends ItemView {
 		});
 		if (idx.built) {
 			const tree = idx.projectTree();
-			// opening a project unfolds the ones above it, once, so it is visible in the tree
-			const key = navKey(this.nav);
-			if (this.nav.type === "project" && key !== this.revealedKey) for (const a of idx.ancestorsOf(this.nav.name)) this.openProjects.add(a);
-			this.revealedKey = key;
-			const anyChildren = tree.some((n) => n.children.length > 0);
 			const namesUnder = (node: ProjectNode): Set<string> => {
 				const out = new Set<string>([node.name]);
 				for (const c of node.children) for (const n of namesUnder(c)) out.add(n);
@@ -752,7 +730,6 @@ export class TasksView extends ItemView {
 				for (const node of nodes) {
 					const name = node.name;
 					const scope = namesUnder(node);
-					const hasKids = node.children.length > 0;
 					this.navItem(
 						into,
 						"hash",
@@ -761,20 +738,11 @@ export class TasksView extends ItemView {
 						countOpen(idx.all, (x) => !!x.project && scope.has(x.project) && !x.parent),
 						idx.projectColor(name) ? `tdt-fcolor-${idx.projectColor(name)}` : "",
 						this.projectFile(name) ? (at) => this.projectMenu(name, at, siblings) : undefined,
-						{
-							depth: node.depth,
-							toggle: hasKids
-								? { open: this.openProjects.has(name), onToggle: (o) => { if (o) this.openProjects.add(name); else this.openProjects.delete(name); kids?.toggleClass("is-collapsed", !o); } }
-								: anyChildren
-									? "spacer"
-									: undefined,
-						},
+						{ depth: node.depth },
 						{ group, key: name, onDrop: (from, where) => void this.reorderNav("project", siblings, from, name, where) },
 					);
-					let kids: HTMLElement | undefined;
-					if (hasKids) {
-						kids = into.createDiv({ cls: "tdt-nav-children" });
-						kids.toggleClass("is-collapsed", !this.openProjects.has(name));
+					if (node.children.length) {
+						const kids = into.createDiv({ cls: "tdt-nav-children" });
 						renderNodes(node.children, kids, `projects:${name}`);
 					}
 				}
@@ -1316,7 +1284,6 @@ export class TasksView extends ItemView {
 		if (clean === name) return;
 		const next = await this.plugin.editor.run(() => this.plugin.editor.renameProject(name, clean));
 		if (!next || next === name) return;
-		if (this.openProjects.delete(name)) this.openProjects.add(next);
 		if (followProjectRename(this.plugin.settings, name, next)) await this.plugin.saveSettings();
 		await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${next}.md`);
 		await this.plugin.index.refreshHabits();
@@ -1330,7 +1297,6 @@ export class TasksView extends ItemView {
 		if (!r) return;
 		const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name, parent));
 		if (!name) return;
-		this.openProjects.add(parent);
 		await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
 		this.go({ type: "project", name });
 	}
