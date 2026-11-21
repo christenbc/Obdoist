@@ -18,6 +18,7 @@ import { parseRecurrence } from "../recurrence";
 import { TaskEditor, type SectionRef } from "../editor";
 import { anchorOrder, structuralDrag, tasksForDrag } from "./dragset";
 import { confirmTaskDelete } from "./DeleteTask";
+import { openTaskSource } from "./openSource";
 import { relocateTask } from "./relocate";
 import type ObdoistPlugin from "../main";
 
@@ -470,7 +471,7 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 		i
 			.setTitle(t("task.openSource"))
 			.setIcon("file-text")
-			.onClick(() => void ctx.app.workspace.openLinkText(task.path, "", false)),
+			.onClick(() => void openTaskSource(ctx.app, task)),
 	);
 	menu.addItem((i) =>
 		i

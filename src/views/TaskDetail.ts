@@ -19,6 +19,7 @@ import { bindTitleField } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 import { closeActivePopover } from "./Popover";
 import { confirmTaskDelete } from "./DeleteTask";
+import { openTaskSource } from "./openSource";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
 import { drawTaskProps, parseLabels, type NoteAttach } from "./TaskProps";
 
@@ -772,7 +773,7 @@ export class TaskDetailModal extends Modal {
 				.setTitle(t("task.openSource"))
 				.setIcon("file-text")
 				.onClick(() => {
-					void this.app.workspace.openLinkText(task.path, "", false);
+					void openTaskSource(this.app, task);
 					this.close();
 				}),
 		);
