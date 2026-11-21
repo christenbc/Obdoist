@@ -9,6 +9,7 @@ import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
 import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
+import { startDeliverSync } from "./deliverSync";
 import { startReminderWatch } from "./reminderwatch";
 import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, inboxFileOf, ObdoistSettingTab, portSetting, type Settings } from "./settings";
@@ -67,6 +68,12 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
 		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
 		this.settings.fundingSeen = this.settings.fundingSeen === true;
+		this.settings.deliverToken = typeof this.settings.deliverToken === "string" ? this.settings.deliverToken : "";
+		const hadVaultKey = typeof this.settings.deliverVaultKey === "string" && this.settings.deliverVaultKey !== "";
+		if (!hadVaultKey) this.settings.deliverVaultKey = crypto.randomUUID();
+		this.settings.deliverHour = clockSetting(this.settings.deliverHour, DEFAULT_SETTINGS.deliverHour);
+		this.settings.deliverLastError = typeof this.settings.deliverLastError === "string" ? this.settings.deliverLastError : "";
+		this.settings.deliverLastOk = typeof this.settings.deliverLastOk === "string" ? this.settings.deliverLastOk : "";
 		this.settings.reminded = pruneReminded(
 			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
 			new Date(),
@@ -74,7 +81,7 @@ export default class ObdoistPlugin extends Plugin {
 		const language = languageSetting(this.settings.language);
 		const languageFixed = language !== this.settings.language;
 		this.settings.language = language;
-		if (upgraded || droppedInboxScope || languageFixed) void this.saveSettings();
+		if (upgraded || droppedInboxScope || languageFixed || !hadVaultKey) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 
@@ -101,9 +108,26 @@ export default class ObdoistPlugin extends Plugin {
 				callback: () => void this.activateView(nav),
 			});
 		}
-		this.addSettingTab(new ObdoistSettingTab(this.app, this));
+		const settingTab = new ObdoistSettingTab(this.app, this);
+		this.addSettingTab(settingTab);
 		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
 		startReminderWatch(this);
+		startDeliverSync(this);
+		// The server ends sign-in with obsidian://obdoist?action=deliver&token=…
+		// Obsidian itself sets `action` to the handler name, so the query's action=deliver is not reliable here.
+		const connect = (params: Record<string, string>) => {
+			const token = params.token;
+			if (!token || token.length < 20) return;
+			// The link names the vault it was made for. Another open vault ignores it.
+			if (params.vault && params.vault !== this.app.vault.getName()) return;
+			this.settings.deliverToken = token;
+			this.settings.deliverLastError = "";
+			void this.saveSettings();
+			if (settingTab.containerEl.isShown()) settingTab.display();
+			new Notice(t("deliver.connected"));
+		};
+		this.registerObsidianProtocolHandler("obdoist", connect);
+		this.registerObsidianProtocolHandler("deliver", connect);
 	}
 
 	onunload(): void {

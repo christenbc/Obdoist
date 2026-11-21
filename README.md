@@ -7,6 +7,8 @@ Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone,
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
 
 After a habit reaches a streak of 7 expected days, or after 50 tasks are completed, Obdoist shows one funding note inside the view, with links to [GitHub Sponsors](https://github.com/sponsors/christenbc) and [Buy Me a Coffee](https://buymeacoffee.com/christen.bc). Closing it, or following either link, removes the note and it does not come back. Settings always shows the same note at the bottom.
+
+Reminders while Obsidian is open stay on the device. Obdoist Pro, 36 € a year through Paddle, is optional: with a signed-in account the plugin can upload a 48-hour schedule of titles, times, and projects so a separate server can email them when the app is closed. File paths, note text, comments, and member addresses stay in the vault. The monthly price is not offered until Paddle confirms a rate under $10. One account can be connected from several vaults: each vault keeps a random id in its own settings and the server replaces only that vault's reminders, so opening a second vault does not erase the first.
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
 
 ## Requirements

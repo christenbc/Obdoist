@@ -1,10 +1,11 @@
 import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
 import type { CustomFilter, ReminderOffset, ViewState } from "./model";
-import { t, type LanguagePref } from "./i18n";
+import { locale, t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
+import { deliverAccountUrl, openExternal } from "./deliverSync";
 import { appendFundingNote } from "./views/FundingNote";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
@@ -71,6 +72,16 @@ export interface Settings {
 	reminded: string[];
 	/** The funding note was closed or a link was followed. It is not shown again. */
 	fundingSeen: boolean;
+	/** Device token from the server. Empty means the paid path is off. */
+	deliverToken: string;
+	/** Random id for this vault, sent with every upload so the server keeps each vault's reminders apart on a shared account. Not a secret. */
+	deliverVaultKey: string;
+	/** Local clock for the morning email. `HH:mm`. */
+	deliverHour: string;
+	/** HTTP status or "network" from the last failed upload. Empty when the last one worked. */
+	deliverLastError: string;
+	/** ISO time of the last accepted upload. */
+	deliverLastOk: string;
 	/** port the server last bound. 0 picks one from the vault path. Not a secret. */
 	aiPort: number;
 }
@@ -238,6 +249,11 @@ export const DEFAULT_SETTINGS: Settings = {
 	defaultReminders: [],
 	reminded: [],
 	fundingSeen: false,
+	deliverToken: "",
+	deliverVaultKey: "",
+	deliverHour: "09:00",
+	deliverLastError: "",
+	deliverLastOk: "",
 };
 
 /** A saved listen port. Anything else means "pick one". */
@@ -537,6 +553,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
+			this.renderDeliver();
 			this.mountFunding();
 			return;
 		}
@@ -572,7 +589,46 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				}),
 			);
 		}
+		this.renderDeliver();
 		this.mountFunding();
+	}
+
+	/** Account for the morning email. The local reminder watch does not read this. */
+	private renderDeliver(): void {
+		const s = this.plugin.settings;
+		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
+		group.addSetting((setting) => setting.setName(t("deliver.title")).setDesc(t("deliver.desc")));
+		group.addSetting((setting) =>
+			setting.setName(t("deliver.hour")).addText((x) => {
+				x.inputEl.type = "time";
+				x.setValue(s.deliverHour).onChange(async (v) => {
+					const next = clockSetting(v, DEFAULT_SETTINGS.deliverHour);
+					if (next !== v) x.setValue(next);
+					s.deliverHour = next;
+					await this.plugin.saveSettings();
+				});
+			}),
+		);
+		const connected = !!s.deliverToken;
+		group.addSetting((setting) => {
+			setting.setName(connected ? t("deliver.connected") : t("deliver.signIn"));
+			if (s.deliverLastError) setting.setDesc(t("deliver.failed", s.deliverLastError));
+			setting.addButton((b) =>
+				b.setButtonText(connected ? t("deliver.manage") : t("deliver.signIn")).onClick(() => {
+					openExternal(deliverAccountUrl(locale(), this.app.vault.getName()));
+				}),
+			);
+			if (connected) {
+				setting.addButton((b) =>
+					b.setButtonText(t("deliver.disconnect")).onClick(async () => {
+						s.deliverToken = "";
+						s.deliverLastError = "";
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+				);
+			}
+		});
 	}
 
 	/** Last block in the settings list. It stays; only the task-view note can be dismissed. */

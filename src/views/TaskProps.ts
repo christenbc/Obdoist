@@ -1,4 +1,5 @@
 import { setIcon, type App } from "obsidian";
+import { deliverAccountUrl, openExternal } from "../deliverSync";
 import { addDays, nextWeekday, parseYmd, today } from "../dates";
 import { locale, t } from "../i18n";
 import type ObdoistPlugin from "../main";
@@ -143,6 +144,10 @@ function openDatePicker(host: PropHost, anchor: HTMLElement): void {
 				syncTime();
 				host.onChange();
 			});
+			if (!host.plugin.settings.deliverToken) {
+				const offer = timeRow.createEl("button", { text: t("deliver.offer"), cls: "tdt-deliver-offer", type: "button" });
+				offer.addEventListener("click", () => openExternal(deliverAccountUrl(locale(), host.plugin.app.vault.getName())));
+			}
 			clear.addEventListener("click", () => {
 				time.value = "";
 				d.time = "";
