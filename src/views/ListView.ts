@@ -5,6 +5,7 @@ import type { Group } from "../filters";
 import { t } from "../i18n";
 import { navKey } from "../model";
 import { renderInline } from "../inline";
+import { linkExistingButton } from "./LinkGoalTasks";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
 import { anchorOrder, structuralDrag } from "./dragset";
@@ -23,6 +24,8 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 	const inProject = ctx.nav.type === "project" && !!ctx.projectPath;
 	const hasSections = inProject && (ctx.sections?.length ?? 0) > 0;
 	const ed = ctx.plugin.editor;
+	const goal = ctx.nav.type === "goal" ? ctx.plugin.index.goalByName(ctx.nav.name) : undefined;
+	let linkedExisting = false;
 
 	for (const g of groups) {
 		const isSectionGroup = g.id.startsWith("sec:");
@@ -187,10 +190,16 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 		for (const task of g.tasks) renderTaskTree(body, task, ctx, 0, { draggable: ctx.nav.type !== "completed" });
 
 		if (g.id !== "done" && g.id !== "cancelled" && g.id !== "overdue" && ctx.nav.type !== "completed") {
-			const add = body.createEl("button", { cls: "tdt-add-inline", type: "button" });
+			const pair = !!goal && !linkedExisting;
+			const host = pair ? body.createDiv({ cls: "tdt-add-pair" }) : body;
+			const add = host.createEl("button", { cls: "tdt-add-inline", type: "button" });
 			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
 			add.createSpan({ text: t("addTask") });
 			ctx.owner.registerDomEvent(add, "click", addTask);
+			if (pair && goal) {
+				linkedExisting = true;
+				linkExistingButton(host, ctx.owner, ctx.plugin, goal);
+			}
 		}
 
 		// drag a sub-task onto empty space to promote it to a top-level task
@@ -262,6 +271,8 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 			});
 		}
 	}
+
+	if (goal && !linkedExisting) linkExistingButton(list, ctx.owner, ctx.plugin, goal);
 
 	if (inProject && ctx.nav.type === "project") {
 		const project = ctx.nav.name;

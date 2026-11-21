@@ -27,6 +27,7 @@ import { renderHabits } from "./HabitsView";
 import { plainTitle } from "../parentmatch";
 import { renderGoalsGantt } from "./GoalsGanttView";
 import { openGoalsLayoutMenu } from "./GoalsLayoutMenu";
+import { linkExistingButton } from "./LinkGoalTasks";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
@@ -1451,6 +1452,7 @@ export class TasksView extends ItemView {
 			return;
 		}
 		if (calendar) {
+			this.renderLinkExisting(el);
 			renderCalendar(el, tasks, ctx, () => this.renderContent());
 			return;
 		}
@@ -1463,6 +1465,7 @@ export class TasksView extends ItemView {
 		// projects: headings of the note are sections (like Todoist), unless the user groups by something else
 		const useSections = nav.type === "project" && view.groupBy === "none" && sections.length > 0;
 		if (view.mode === "board" && nav.type !== "completed") {
+			this.renderLinkExisting(el);
 			if (useSections) {
 				renderBoard(el, narrow(sectionGroups(nav, tasks, sections, todayS, view)), ctx, "section");
 				return;
@@ -1473,6 +1476,7 @@ export class TasksView extends ItemView {
 			return;
 		}
 		if (view.mode === "gantt" && nav.type !== "completed") {
+			this.renderLinkExisting(el);
 			// Today/Upcoming would group by date; a Gantt reads better grouped by project
 			const gv = (nav.type === "today" || nav.type === "upcoming") && view.groupBy === "none" ? { ...view, groupBy: "project" as const } : view;
 			renderGantt(el, narrow(useSections ? sectionGroups(nav, tasks, sections, todayS, view) : groupTasks(nav, tasks, todayS, gv, { members: this.plugin.index.members, goals: this.plugin.index.goals })), ctx);
@@ -1512,6 +1516,13 @@ export class TasksView extends ItemView {
 		this.registerDomEvent(b, "click", () => this.setViewState({ ...view, [kind === "completed" ? "showCompleted" : "showCancelled"]: !on }));
 	}
 
+	/** Board, Gantt and calendar have no single "Add task" row, so the link control sits above them. */
+	private renderLinkExisting(el: HTMLElement): void {
+		if (this.nav.type !== "goal") return;
+		const goal = this.plugin.index.goalByName(this.nav.name);
+		if (goal) linkExistingButton(el, this, this.plugin, goal);
+	}
+
 	private renderEmpty(el: HTMLElement, nav: NavTarget): void {
 		const box = el.createDiv({ cls: "tdt-empty" });
 		box.innerHTML =
@@ -1520,10 +1531,15 @@ export class TasksView extends ItemView {
 		box.createEl("h3", { text: t(`empty.${key}.title`) });
 		box.createEl("p", { text: t(`empty.${key}.desc`) });
 		if (nav.type !== "filter" && nav.type !== "completed" && nav.type !== "custom") {
-			const b = box.createEl("button", { cls: "tdt-add-task is-inline", type: "button" });
+			const actions = box.createDiv({ cls: "tdt-empty-actions" });
+			const b = actions.createEl("button", { cls: "tdt-add-task is-inline", type: "button" });
 			setIcon(b.createSpan({ cls: "tdt-add-ico" }), "plus");
 			b.createSpan({ text: t("addTask") });
 			this.registerDomEvent(b, "click", () => this.plugin.openQuickAdd(this.contextPrefill()));
+			if (nav.type === "goal") {
+				const goal = this.plugin.index.goalByName(nav.name);
+				if (goal) linkExistingButton(actions, this, this.plugin, goal, "tdt-empty-link");
+			}
 		}
 	}
 
