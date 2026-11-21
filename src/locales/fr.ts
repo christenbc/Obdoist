@@ -511,6 +511,7 @@ export const fr: Dict = {
 	"deliver.hour": "Heure de l'e-mail",
 	"deliver.signIn": "Connexion",
 	"deliver.connected": "Connecté",
+	"deliver.linkGone": "La tâche de ce lien n'est plus dans ce coffre.",
 	"deliver.manage": "Gérer le compte",
 	"deliver.disconnect": "Déconnecter",
 	"deliver.failed": "Le dernier envoi a échoué ({0})",

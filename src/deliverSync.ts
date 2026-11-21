@@ -60,6 +60,7 @@ async function upload(plugin: ObdoistPlugin): Promise<void> {
 		timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
 		vaultKey: plugin.settings.deliverVaultKey,
 		vaultName: plugin.app.vault.getName(),
+		refSalt: plugin.settings.deliverRefSalt,
 	});
 	try {
 		const res = await requestUrl({

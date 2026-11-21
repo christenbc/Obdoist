@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { bellsForSchedule, buildSchedule, type DeliverTask } from "../src/deliver";
+import { bellsForSchedule, buildSchedule, taskRef, type DeliverTask } from "../src/deliver";
+import { findByRef, landing, parseDeliverLink } from "../src/deliverLink";
+import type { Task } from "../src/model";
 import { deliverAccountUrl } from "../src/deliverSync";
 import { reminderKey, taskReminderIdentity } from "../src/reminders";
 import type { HabitLog } from "../src/habitlog";
@@ -124,5 +126,68 @@ describe("one account, several vaults", () => {
 	it("opens the account page for this vault so the sign-in link comes back to it", () => {
 		expect(deliverAccountUrl("es", "Work & Home")).toBe("https://deliver.obdoist.com/es/account?vault=Work%20%26%20Home");
 		expect(deliverAccountUrl("es")).toBe("https://deliver.obdoist.com/es/account");
+	});
+});
+
+describe("links back from an email", () => {
+	const base = {
+		habits: [],
+		todayS: "2026-11-21",
+		now: new Date("2026-11-21T08:00:00Z"),
+		reminderTime: "09:00",
+		digestHour: "09:00",
+		weekStart: 1,
+		me: "christen",
+		seen: [],
+		timezone: "UTC",
+	};
+
+	it("gives a task a handle that is stable, salted, and short", () => {
+		const a = task({ title: "Call Ana", titleRaw: "Call Ana", path: "Obdoist/projects/Home.md" });
+		const ref = taskRef("salt-1", a);
+		expect(ref).toBe(taskRef("salt-1", { ...a }));
+		expect(ref).not.toBe(taskRef("salt-2", a));
+		expect(ref).not.toBe(taskRef("salt-1", { ...a, titleRaw: "Call Bea" }));
+		expect(ref).toMatch(/^[a-z0-9]{6,24}$/);
+		expect(ref).not.toContain("Home");
+	});
+
+	it("uses the task id when there is one, so a moved line keeps its handle", () => {
+		const a = task({ id: "abc123", path: "Obdoist/inbox.md" });
+		expect(taskRef("s", a)).toBe(taskRef("s", { ...a, path: "Obdoist/projects/Home.md", titleRaw: "Renamed" }));
+	});
+
+	it("puts the handle on digest rows and bells only when there is a salt", () => {
+		const dueToday = task({ id: "t1", title: "Today", due: "2026-11-21", time: "10:00", reminders: [{ n: 0, unit: "m" }] });
+		const withSalt = buildSchedule({ ...base, tasks: [dueToday], refSalt: "s" });
+		expect(withSalt.digest.today[0].ref).toBe(taskRef("s", dueToday));
+		expect(withSalt.bells[0].ref).toBe(taskRef("s", dueToday));
+		const without = buildSchedule({ ...base, tasks: [dueToday] });
+		expect(without.digest.today[0].ref).toBeUndefined();
+		expect(withSalt.links).toBe(true);
+		expect(without.links).toBeUndefined();
+		expect(JSON.stringify(withSalt)).not.toContain("inbox.md");
+	});
+
+	it("shows a wikilink as its text", () => {
+		const schedule = buildSchedule({
+			...base,
+			tasks: [task({ title: "[[Review the planters]]", due: "2026-11-20" }), task({ title: "See [[Plan|the plan]] now", due: "2026-11-20" })],
+		});
+		expect(schedule.digest.overdue.map((row) => row.title)).toEqual(["Review the planters", "See the plan now"]);
+	});
+
+	it("reads a link and lands on the task, then the project, then the inbox", () => {
+		const open = { ...task({ id: "t1", title: "Call Ana" }), project: "Home", key: "k1", line: 0 } as unknown as Task;
+		const done = { ...open, key: "k2", id: "t2", done: true } as unknown as Task;
+		const ref = taskRef("s", open);
+		expect(findByRef([done, open], "s", ref)).toBe(open);
+		expect(findByRef([done], "s", taskRef("s", done))).toBeNull();
+		expect(findByRef([open], "other", ref)).toBeNull();
+		expect(landing(open, "Elsewhere")).toEqual({ nav: { type: "project", name: "Home" }, task: open });
+		expect(landing(null, "Garden")).toEqual({ nav: { type: "project", name: "Garden" }, task: null });
+		expect(landing(null)).toEqual({ nav: { type: "inbox" }, task: null });
+		expect(parseDeliverLink({ vault: " Tasks ", ref: "abc", project: "" })).toEqual({ vault: "Tasks", ref: "abc", project: undefined });
+		expect(parseDeliverLink({ ref: "x".repeat(40) }).ref).toBeUndefined();
 	});
 });

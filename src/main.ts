@@ -9,10 +9,12 @@ import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
 import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
+import { findByRef, landing, parseDeliverLink } from "./deliverLink";
 import { startDeliverSync } from "./deliverSync";
 import { startReminderWatch } from "./reminderwatch";
 import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, inboxFileOf, ObdoistSettingTab, portSetting, type Settings } from "./settings";
+import { TaskDetailModal } from "./views/TaskDetail";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
@@ -71,6 +73,8 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.deliverToken = typeof this.settings.deliverToken === "string" ? this.settings.deliverToken : "";
 		const hadVaultKey = typeof this.settings.deliverVaultKey === "string" && this.settings.deliverVaultKey !== "";
 		if (!hadVaultKey) this.settings.deliverVaultKey = crypto.randomUUID();
+		const hadRefSalt = typeof this.settings.deliverRefSalt === "string" && this.settings.deliverRefSalt !== "";
+		if (!hadRefSalt) this.settings.deliverRefSalt = crypto.randomUUID();
 		this.settings.deliverHour = clockSetting(this.settings.deliverHour, DEFAULT_SETTINGS.deliverHour);
 		this.settings.deliverLastError = typeof this.settings.deliverLastError === "string" ? this.settings.deliverLastError : "";
 		this.settings.deliverLastOk = typeof this.settings.deliverLastOk === "string" ? this.settings.deliverLastOk : "";
@@ -81,7 +85,7 @@ export default class ObdoistPlugin extends Plugin {
 		const language = languageSetting(this.settings.language);
 		const languageFixed = language !== this.settings.language;
 		this.settings.language = language;
-		if (upgraded || droppedInboxScope || languageFixed || !hadVaultKey) void this.saveSettings();
+		if (upgraded || droppedInboxScope || languageFixed || !hadVaultKey || !hadRefSalt) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 
@@ -128,6 +132,23 @@ export default class ObdoistPlugin extends Plugin {
 		};
 		this.registerObsidianProtocolHandler("obdoist", connect);
 		this.registerObsidianProtocolHandler("deliver", connect);
+		// A task or project link from an email: obsidian://obdoist-open?vault=…&ref=…&project=…
+		this.registerObsidianProtocolHandler("obdoist-open", (params) => {
+			this.app.workspace.onLayoutReady(() => void this.openFromLink(params));
+		});
+	}
+
+	/** Open the project the link names, then the task on top of it. Falls back to the project, then the inbox. */
+	async openFromLink(params: Record<string, string>): Promise<void> {
+		const link = parseDeliverLink(params);
+		// The link names the vault it was made for. Another open vault ignores it.
+		if (link.vault && link.vault !== this.app.vault.getName()) return;
+		await this.index.ensureBuilt();
+		const task = link.ref ? findByRef(this.index.activeTasks, this.settings.deliverRefSalt, link.ref) : null;
+		const where = landing(task, link.project);
+		this.openTasks(where.nav);
+		if (where.task) new TaskDetailModal(this.app, this, where.task).open();
+		else if (link.ref) new Notice(t("deliver.linkGone"));
 	}
 
 	onunload(): void {

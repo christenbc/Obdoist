@@ -511,6 +511,7 @@ export const de: Dict = {
 	"deliver.hour": "Uhrzeit der E-Mail",
 	"deliver.signIn": "Anmelden",
 	"deliver.connected": "Verbunden",
+	"deliver.linkGone": "Die Aufgabe aus diesem Link ist nicht mehr in diesem Vault.",
 	"deliver.manage": "Konto verwalten",
 	"deliver.disconnect": "Trennen",
 	"deliver.failed": "Das letzte Senden ist fehlgeschlagen ({0})",

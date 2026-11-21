@@ -76,6 +76,8 @@ export interface Settings {
 	deliverToken: string;
 	/** Random id for this vault, sent with every upload so the server keeps each vault's reminders apart on a shared account. Not a secret. */
 	deliverVaultKey: string;
+	/** Random salt kept in this vault and never sent. It turns a task's identity into the opaque `ref` in an email link, so the server cannot test a guessed path against it. */
+	deliverRefSalt: string;
 	/** Local clock for the morning email. `HH:mm`. */
 	deliverHour: string;
 	/** HTTP status or "network" from the last failed upload. Empty when the last one worked. */
@@ -251,6 +253,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	fundingSeen: false,
 	deliverToken: "",
 	deliverVaultKey: "",
+	deliverRefSalt: "",
 	deliverHour: "09:00",
 	deliverLastError: "",
 	deliverLastOk: "",

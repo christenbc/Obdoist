@@ -511,6 +511,7 @@ export const ptBR: Dict = {
 	"deliver.hour": "Hora do e-mail",
 	"deliver.signIn": "Entrar",
 	"deliver.connected": "Conectado",
+	"deliver.linkGone": "A tarefa deste link não está mais neste vault.",
 	"deliver.manage": "Gerenciar conta",
 	"deliver.disconnect": "Desconectar",
 	"deliver.failed": "O último envio falhou ({0})",
