@@ -5,6 +5,7 @@ import { t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
+import { appendFundingNote } from "./views/FundingNote";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
 import { rewriteLabelQuery, rewriteProjectQuery } from "./query";
@@ -68,6 +69,8 @@ export interface Settings {
 	defaultReminders: ReminderOffset[];
 	/** `${identity}|${fireMs}` of reminders already announced. Not shown in settings. */
 	reminded: string[];
+	/** The funding note was closed or a link was followed. It is not shown again. */
+	fundingSeen: boolean;
 	/** port the server last bound. 0 picks one from the vault path. Not a secret. */
 	aiPort: number;
 }
@@ -234,6 +237,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	reminderTime: "09:00",
 	defaultReminders: [],
 	reminded: [],
+	fundingSeen: false,
 };
 
 /** A saved listen port. Anything else means "pick one". */
@@ -533,6 +537,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
+			this.mountFunding();
 			return;
 		}
 		const address = this.plugin.mcpPort ? `http://127.0.0.1:${this.plugin.mcpPort}/mcp` : "";
@@ -567,6 +572,22 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				}),
 			);
 		}
+		this.mountFunding();
+	}
+
+	/** Last block in the settings list. It stays; only the task-view note can be dismissed. */
+	private mountFunding(): void {
+		const funding = this.containerEl.createDiv({ cls: "tdt-setting-funding" });
+		appendFundingNote(funding, {
+			onLinkFollow: () => void this.dismissFundingFromSettings(),
+		});
+	}
+
+	private async dismissFundingFromSettings(): Promise<void> {
+		if (this.plugin.settings.fundingSeen) return;
+		this.plugin.settings.fundingSeen = true;
+		await this.plugin.saveSettings();
+		this.plugin.refreshViews();
 	}
 }
 

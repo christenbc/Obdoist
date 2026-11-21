@@ -6,7 +6,7 @@ Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone,
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
 
-After a habit reaches a streak of 7 expected days, or after 50 tasks are completed, Obdoist shows one funding note inside the view, with links to [GitHub Sponsors](https://github.com/sponsors/christenbc) and [Buy Me a Coffee](https://buymeacoffee.com/christen.bc). Closing it, or following either link, removes the note and it does not come back.
+After a habit reaches a streak of 7 expected days, or after 50 tasks are completed, Obdoist shows one funding note inside the view, with links to [GitHub Sponsors](https://github.com/sponsors/christenbc) and [Buy Me a Coffee](https://buymeacoffee.com/christen.bc). Closing it, or following either link, removes the note and it does not come back. Settings always shows the same note at the bottom.
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
 
 ## Requirements

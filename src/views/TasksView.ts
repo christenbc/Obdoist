@@ -1,5 +1,6 @@
 import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import { today } from "../dates";
+import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
@@ -26,6 +27,7 @@ import { renderGantt } from "./GanttView";
 import { renderHabits } from "./HabitsView";
 import { plainTitle } from "../parentmatch";
 import { renderGoalsGantt } from "./GoalsGanttView";
+import { appendFundingNote } from "./FundingNote";
 import { openGoalsLayoutMenu } from "./GoalsLayoutMenu";
 import { linkExistingButton } from "./LinkGoalTasks";
 import { openLayoutMenu } from "./LayoutMenu";
@@ -67,6 +69,7 @@ export class TasksView extends ItemView {
 	private sidebarEl!: HTMLElement;
 	private mainEl!: HTMLElement;
 	private topEl!: HTMLElement;
+	private fundingEl!: HTMLElement;
 	private contentEl2!: HTMLElement;
 	private compact = false;
 	private backBtn?: HTMLButtonElement;
@@ -148,6 +151,7 @@ export class TasksView extends ItemView {
 		const backdrop = this.rootEl.createDiv({ cls: "tdt-drawer-backdrop" });
 		this.mainEl = this.rootEl.createDiv({ cls: "tdt-main" });
 		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
+		this.fundingEl = this.mainEl.createDiv({ cls: "tdt-funding" });
 		this.contentEl2 = this.mainEl.createDiv({ cls: "tdt-content" });
 		this.bulkEl = this.mainEl.createDiv({ cls: "tdt-bulkbar" });
 
@@ -292,6 +296,7 @@ export class TasksView extends ItemView {
 		this.selection.prune(this.plugin.index.all);
 		this.renderSidebar();
 		this.renderTop();
+		this.renderFunding();
 		this.renderContent();
 		this.syncSelection();
 	}
@@ -751,6 +756,26 @@ export class TasksView extends ItemView {
 			renderNodes(tree, list, "projects:");
 		}
 		sb.scrollTop = scroll;
+	}
+
+	private renderFunding(): void {
+		const el = this.fundingEl;
+		el.empty();
+		if (this.plugin.settings.fundingSeen || !this.plugin.index.built) return;
+		const habits = this.plugin.index.habits.values();
+		const done = doneCount(this.plugin.index.all, habits);
+		const streak = bestDayStreak(this.plugin.index.habits.values(), today(), this.plugin.settings.weekStart);
+		if (!fundingDue(done, streak)) return;
+		const follow = () => void this.dismissFunding();
+		appendFundingNote(el, { onDismiss: () => void this.dismissFunding(), onLinkFollow: follow });
+	}
+
+	/** Remember that the funding note was closed, and take it off every open view. */
+	private async dismissFunding(): Promise<void> {
+		if (this.plugin.settings.fundingSeen) return;
+		this.plugin.settings.fundingSeen = true;
+		await this.plugin.saveSettings();
+		this.plugin.refreshViews();
 	}
 
 	private renderTop(): void {

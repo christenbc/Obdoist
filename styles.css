@@ -167,6 +167,36 @@ button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }
 	padding: 8px 28px 4px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box;
 }
 .tdt-toprow { display: flex; align-items: center; gap: 2px; min-height: 34px; }
+.tdt-funding:empty { display: none; }
+.tdt-funding {
+	padding: 0 28px 8px; max-width: 860px; width: 100%; margin: 0 auto; box-sizing: border-box;
+}
+.tdt-root.is-compact .tdt-funding { padding: 0 12px 6px; }
+.tdt-funding-note {
+	display: flex; align-items: flex-start; gap: 8px;
+	padding: 12px 12px 12px 14px; border-radius: 10px;
+	background: var(--background-secondary); color: var(--text-muted);
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.92em; line-height: 1.4;
+}
+.tdt-funding-body { flex: 1; min-width: 0; }
+.tdt-funding-title { color: var(--text-normal); font-weight: 650; margin-bottom: 2px; }
+.tdt-funding-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+a.tdt-funding-badge {
+	display: inline-flex; align-items: center; gap: 6px;
+	padding: 5px 10px; border-radius: 6px;
+	font-size: 12px; font-weight: 650; line-height: 1; text-decoration: none;
+}
+a.tdt-funding-badge svg { width: 14px; height: 14px; }
+a.tdt-funding-badge.is-sponsor { background: #ea4aaa; color: #fff; }
+a.tdt-funding-badge.is-coffee { background: #ffdd00; color: #0d0d0d; }
+a.tdt-funding-badge:hover { text-decoration: none; filter: brightness(0.96); }
+a.tdt-funding-badge:focus-visible { outline: 2px solid var(--background-modifier-border-focus); outline-offset: 2px; }
+button.tdt-funding-close {
+	flex: none; background: transparent; box-shadow: none; border: 0;
+	color: var(--text-faint); padding: 0; height: auto;
+}
+.tdt-setting-funding { margin-top: 18px; }
 .tdt-toprow-spacer { flex: 1; }
 .tdt-hist-btn.is-disabled { opacity: 0.35; pointer-events: none; }
 .tdt-page-title { min-width: 0; margin-top: 6px; }

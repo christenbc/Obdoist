@@ -66,6 +66,7 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.remindersOn = this.settings.remindersOn !== false;
 		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
 		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
+		this.settings.fundingSeen = this.settings.fundingSeen === true;
 		this.settings.reminded = pruneReminded(
 			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
 			new Date(),
