@@ -103,7 +103,7 @@ function item(task: DeliverTask, refSalt?: string): DeliverItem {
 	const title = clip(task.title || task.titleRaw || "—");
 	const project = task.project ? clip(task.project) : undefined;
 	const who = task.assignee && !task.assignee.includes("@") ? clip(task.assignee) : undefined;
-	const ref = refSalt && !task.habitId ? taskRef(refSalt, task) : undefined;
+	const ref = refSalt ? taskRef(refSalt, task) : undefined;
 	return { title, ...(project ? { project } : {}), ...(who ? { who } : {}), ...(ref ? { ref } : {}) };
 }
 
@@ -154,7 +154,7 @@ export function bellsForSchedule(
 				fireAt: fire.toISOString(),
 				title: clip(task.title || task.titleRaw || "—"),
 				...(task.project ? { project: clip(task.project) } : {}),
-				...(refSalt && !task.habitId ? { ref: taskRef(refSalt, task) } : {}),
+				...(refSalt ? { ref: taskRef(refSalt, task) } : {}),
 			});
 		}
 	}

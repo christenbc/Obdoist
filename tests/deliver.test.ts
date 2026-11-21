@@ -169,6 +169,14 @@ describe("links back from an email", () => {
 		expect(JSON.stringify(withSalt)).not.toContain("inbox.md");
 	});
 
+	it("also gives a recurring task a handle, and finds it again", () => {
+		const water = { ...task({ title: "Water the plants", titleRaw: "Water the plants #home", due: "2026-11-21", time: "22:04", reminders: [{ n: 0, unit: "m" }] }), habitId: "hb-plant1", key: "k", line: 12 } as unknown as Task & DeliverTask;
+		const schedule = buildSchedule({ ...base, tasks: [water], refSalt: "s", now: new Date("2026-11-21T21:00:00Z") });
+		expect(schedule.digest.today[0].ref).toBe(taskRef("s", water));
+		expect(schedule.bells[0].ref).toBe(taskRef("s", water));
+		expect(findByRef([water], "s", schedule.bells[0].ref!)).toBe(water);
+	});
+
 	it("shows a wikilink as its text", () => {
 		const schedule = buildSchedule({
 			...base,
