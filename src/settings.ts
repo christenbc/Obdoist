@@ -7,6 +7,8 @@ import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { connectAccountUrl, openExternal } from "./connect/client";
 import { FEED_COLORS, feedRequestUrl, type CalendarFeed } from "./ics";
+import type { CalendarLink } from "./connect/calendarSync";
+import type { CalendarProviderId } from "./connect/calendarPlan";
 import { appendFundingNote } from "./views/FundingNote";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
@@ -63,6 +65,22 @@ export interface Settings {
 	labelColors: Record<string, string>;
 	/** Subscribed calendars (ICS URLs), shown read only in the Calendar view. */
 	calendarFeeds: CalendarFeed[];
+	/** Pro: keep a calendar named Obdoist in Google or Outlook with the tasks that have a date and a time, and take its moves back. */
+	calendarSync: boolean;
+	/** id of the saved filter that picks the tasks. Empty means every task with a date and a time. */
+	calendarFilter: string;
+	calendarTitle: "task" | "generic";
+	/** minutes, for a task with no ⏱️ */
+	calendarDuration: number;
+	/** who reminds for a synced task: the calendar and Obdoist, the calendar only, or Obdoist only */
+	calendarReminders: "both" | "calendar" | "obdoist";
+	/** the last connections the server reported. Not secret. */
+	calendarLinks: CalendarLink[];
+	calendarOffered: CalendarProviderId[];
+	/** the server may hold events from this vault */
+	calendarUploaded: boolean;
+	calendarLastOk: string;
+	calendarLastError: string;
 	/** desktop: let an AI client call the loopback MCP server. Off until the user turns it on. */
 	aiAccess: boolean;
 	/** Notice and system notification when a reminder is due. */
@@ -248,6 +266,16 @@ export const DEFAULT_SETTINGS: Settings = {
 	pinnedLabels: [],
 	labelColors: {},
 	calendarFeeds: [],
+	calendarSync: false,
+	calendarFilter: "",
+	calendarTitle: "task",
+	calendarDuration: 30,
+	calendarReminders: "both",
+	calendarLinks: [],
+	calendarOffered: [],
+	calendarUploaded: false,
+	calendarLastOk: "",
+	calendarLastError: "",
 	aiAccess: false,
 	aiPort: 0,
 	remindersOn: true,
@@ -561,6 +589,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
 			this.renderCalendars();
+			this.renderCalendarSync();
 			this.renderConnect();
 			this.mountFunding();
 			return;
@@ -598,6 +627,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			);
 		}
 		this.renderCalendars();
+		this.renderCalendarSync();
 		this.renderConnect();
 		this.mountFunding();
 	}
@@ -695,6 +725,125 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					s.calendarFeeds = [...s.calendarFeeds, feed];
 					await persist();
 					void this.plugin.ics.refresh(true).then(() => { this.plugin.refreshViews(); this.display(); });
+					this.display();
+				}),
+			);
+		});
+	}
+
+	/** Pro: tasks with a date and a time on a calendar named Obdoist in Google or Outlook, and its moves back into the tasks. */
+	private renderCalendarSync(): void {
+		const s = this.plugin.settings;
+		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
+		group.addSetting((setting) => setting.setName(t("cal.sync.title")).setDesc(t("cal.sync.desc")));
+		if (!s.accountToken) {
+			group.addSetting((setting) => {
+				setting.setDesc(t("cal.sync.needAccount"));
+				setting.addButton((b) => b.setButtonText(t("connect.signIn")).onClick(() => openExternal(connectAccountUrl(locale(), this.app.vault.getName()))));
+			});
+			return;
+		}
+		const sync = this.plugin.calendarSync;
+		// what the server says now: a connection made in the browser shows up when the tab is opened
+		const before = JSON.stringify([s.calendarLinks, s.calendarOffered]);
+		void sync?.loadLinks().then(() => {
+			if (JSON.stringify([s.calendarLinks, s.calendarOffered]) !== before) this.display();
+		});
+		const save = async () => {
+			await this.plugin.saveSettings();
+			void sync?.run();
+		};
+		const providers: Array<{ id: CalendarProviderId; name: string }> = [
+			{ id: "google", name: t("cal.sync.google") },
+			{ id: "microsoft", name: t("cal.sync.microsoft") },
+		];
+		let shown = 0;
+		for (const p of providers) {
+			const link = s.calendarLinks.find((l) => l.provider === p.id);
+			if (!link && !s.calendarOffered.includes(p.id)) continue;
+			shown++;
+			group.addSetting((setting) => {
+				setting.setName(p.name);
+				setting.setDesc(!link ? t("cal.sync.none") : link.status === "reauth" ? t("cal.sync.reauth") : t("cal.sync.connectedAs", link.email || "—", link.calendarName));
+				setting.addButton((b) => {
+					b.setButtonText(!link ? t("cal.sync.connect") : link.status === "reauth" ? t("cal.sync.reconnect") : t("cal.sync.manage"));
+					if (!link || link.status === "reauth") b.setCta();
+					b.onClick(() => openExternal(connectAccountUrl(locale(), this.app.vault.getName())));
+				});
+			});
+		}
+		if (!shown) {
+			group.addSetting((setting) => setting.setDesc(t("cal.sync.unavailable")));
+			return;
+		}
+		if (!s.calendarLinks.length) return;
+		group.addSetting((setting) =>
+			setting.setName(t("cal.sync.on")).setDesc(t("cal.sync.on.desc")).addToggle((tg) =>
+				tg.setValue(s.calendarSync).onChange(async (v) => {
+					s.calendarSync = v;
+					await save();
+					this.display();
+				}),
+			),
+		);
+		if (!s.calendarSync) return;
+		group.addSetting((setting) =>
+			setting.setName(t("cal.sync.filter")).setDesc(t("cal.sync.filter.desc")).addDropdown((d) => {
+				d.addOption("", t("cal.sync.filter.all"));
+				for (const f of s.filters) d.addOption(f.id, f.name);
+				if (s.calendarFilter && !s.filters.some((f) => f.id === s.calendarFilter)) d.addOption(s.calendarFilter, t("cal.sync.filter.gone"));
+				d.setValue(s.calendarFilter).onChange(async (v) => {
+					s.calendarFilter = v;
+					await save();
+				});
+			}),
+		);
+		group.addSetting((setting) =>
+			setting.setName(t("cal.sync.titleMode")).setDesc(t("cal.sync.titleMode.desc")).addDropdown((d) =>
+				d
+					.addOption("task", t("cal.sync.titleMode.task"))
+					.addOption("generic", t("cal.sync.titleMode.generic"))
+					.setValue(s.calendarTitle)
+					.onChange(async (v) => {
+						s.calendarTitle = v === "generic" ? "generic" : "task";
+						await save();
+					}),
+			),
+		);
+		group.addSetting((setting) =>
+			setting.setName(t("cal.sync.duration")).setDesc(t("cal.sync.duration.desc")).addText((x) => {
+				x.inputEl.type = "number";
+				x.inputEl.min = "5";
+				x.inputEl.max = "480";
+				x.setValue(String(s.calendarDuration)).onChange(async (v) => {
+					const n = Number(v);
+					if (!Number.isInteger(n) || n < 5 || n > 480) return;
+					s.calendarDuration = n;
+					await save();
+				});
+			}),
+		);
+		group.addSetting((setting) =>
+			setting.setName(t("cal.sync.reminders")).setDesc(t("cal.sync.reminders.desc")).addDropdown((d) =>
+				d
+					.addOption("both", t("cal.sync.reminders.both"))
+					.addOption("calendar", t("cal.sync.reminders.calendar"))
+					.addOption("obdoist", t("cal.sync.reminders.obdoist"))
+					.setValue(s.calendarReminders)
+					.onChange(async (v) => {
+						s.calendarReminders = v === "calendar" || v === "obdoist" ? v : "both";
+						await save();
+						// the email's bells and the local watch read this too
+						this.plugin.index.trigger("changed");
+					}),
+			),
+		);
+		group.addSetting((setting) => {
+			const when = s.calendarLastOk ? new Date(s.calendarLastOk).toLocaleString() : "";
+			setting.setName(t("cal.sync.status")).setDesc(s.calendarLastError ? t("cal.sync.failed", s.calendarLastError) : when ? t("cal.sync.last", when) : t("cal.sync.never"));
+			setting.addButton((b) =>
+				b.setButtonText(t("cal.sync.now")).onClick(async () => {
+					await sync?.run(true);
 					this.display();
 				}),
 			);

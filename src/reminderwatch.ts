@@ -44,7 +44,10 @@ async function pass(plugin: ObdoistPlugin): Promise<void> {
 	const kept = pruneReminded(plugin.settings.reminded, now);
 	const ledger = new Set(kept);
 	let changed = kept.length !== plugin.settings.reminded.length;
+	// "calendar only": the calendar carries these reminders, so Obdoist stays quiet about them
+	const covered = plugin.calendarSync?.covered() ?? new Set<string>();
 	for (const task of plugin.index.activeTasks) {
+		if (covered.size && covered.has(taskReminderIdentity(task))) continue;
 		for (const hit of dueReminders(task, taskDate(task), now, plugin.settings.reminderTime, ledger)) {
 			ledger.add(hit.key);
 			changed = true;

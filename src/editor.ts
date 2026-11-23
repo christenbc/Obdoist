@@ -262,6 +262,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	deleteSection: "undo.sectionUpdated",
 	addSection: "undo.sectionUpdated",
 	bulk: "undo.bulk",
+	applyCalendarChanges: "undo.calendar",
 };
 
 export class TaskEditor {
@@ -456,6 +457,27 @@ export class TaskEditor {
 		return this.mutate(task, (lines, i) => {
 			lines[i] = patchLine(lines[i], patch);
 		});
+	}
+
+	/**
+	 * Give each task a `🆔`, so its calendar event follows it through a rename or a move to another note.
+	 * Not an undo step: nobody asked for it, and a stray entry would make Undo of the user's own action fail.
+	 */
+	async assignIds(tasks: Task[]): Promise<void> {
+		const taken = new Set(this.index.byId.keys());
+		for (const task of tasks) {
+			if (task.id) continue;
+			const id = genId(taken);
+			taken.add(id);
+			await this.mutate(task, (lines, i) => {
+				lines[i] = patchLine(lines[i], { id });
+			});
+		}
+	}
+
+	/** Edits that came back from a calendar, one undo step for all of them. */
+	async applyCalendarChanges(list: Array<{ task: Task; patch: LinePatch }>): Promise<void> {
+		for (const { task, patch } of list) await this.update(task, patch);
 	}
 
 	setLabels(task: Task, labels: string[]): Promise<void> {

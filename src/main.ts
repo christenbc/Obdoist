@@ -13,6 +13,9 @@ import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
 import { findByRef, landing, parseOpenLink } from "./connect/link";
 import { startScheduleSync } from "./connect/scheduleSync";
+import { startCalendarSync } from "./connect/calendarWire";
+import { cleanCalendarSync } from "./connect/calendarState";
+import type { CalendarSync } from "./connect/calendarSync";
 import { startReminderWatch } from "./reminderwatch";
 import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, inboxFileOf, ObdoistSettingTab, portSetting, type Settings } from "./settings";
@@ -24,6 +27,8 @@ export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
 	index!: TaskIndex;
 	editor!: TaskEditor;
+	/** Calendar sync with Google and Outlook (Pro). Idle until it is switched on and a calendar is connected. */
+	calendarSync: CalendarSync | null = null;
 	/** Subscribed calendars, read only. Downloads only feeds the user added. */
 	ics!: IcsService;
 	/** Port the loopback MCP server is actually bound to, when AI access is on. */
@@ -63,6 +68,7 @@ export default class ObdoistPlugin extends Plugin {
 			}
 		}
 		this.settings.calendarFeeds = cleanFeeds(saved?.calendarFeeds);
+		Object.assign(this.settings, cleanCalendarSync(this.settings));
 		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
 		this.settings.shadeRest = this.settings.shadeRest !== false;
 		this.settings.restStart = hourSetting(this.settings.restStart, DEFAULT_SETTINGS.restStart);
@@ -141,6 +147,7 @@ export default class ObdoistPlugin extends Plugin {
 		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
 		startReminderWatch(this);
 		startScheduleSync(this);
+		this.calendarSync = startCalendarSync(this);
 		// The server ends sign-in with obsidian://obdoist-connect?token=…&vault=…
 		const connect = (params: Record<string, string>) => {
 			const token = params.token;

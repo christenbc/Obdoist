@@ -39,6 +39,7 @@ async function upload(plugin: ObdoistPlugin): Promise<void> {
 		vaultKey: plugin.settings.vaultKey,
 		vaultName: plugin.app.vault.getName(),
 		refSalt: plugin.settings.refSalt,
+		skipBells: plugin.calendarSync?.covered(),
 	});
 	try {
 		const res = await requestUrl({

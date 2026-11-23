@@ -132,12 +132,15 @@ export function bellsForSchedule(
 	reminderTime: string,
 	seen: ReadonlySet<string>,
 	refSalt?: string,
+	/** identities whose reminders a calendar carries ("calendar only"): no bell leaves for them */
+	skip?: ReadonlySet<string>,
 ): ScheduleBell[] {
 	const from = now.getTime() - SCHEDULE_HORIZON_MS;
 	const to = now.getTime() + SCHEDULE_HORIZON_MS;
 	const out: ScheduleBell[] = [];
 	for (const task of tasks) {
 		if (task.done || task.cancelled || !task.reminders.length) continue;
+		if (skip?.size && skip.has(taskReminderIdentity(task))) continue;
 		const date = taskDate(task);
 		const time = normalizeClock(task.time) ?? normalizeClock(reminderTime);
 		if (!date || !time) continue;
@@ -201,6 +204,8 @@ export function buildSchedule(input: {
 	vaultName?: string;
 	/** Salt for the link handle in each row. Without it rows carry no `ref`. */
 	refSalt?: string;
+	/** identities whose reminders a calendar carries; they get no bell */
+	skipBells?: ReadonlySet<string>;
 }): Schedule {
 	const seen = new Set(input.seen);
 	const open = input.tasks.filter((task) => !task.done && !task.cancelled);
@@ -225,7 +230,7 @@ export function buildSchedule(input: {
 			today,
 			habits: habitsForDigest(input.habits, input.todayS, input.weekStart),
 		},
-		bells: bellsForSchedule(input.tasks, input.now, input.reminderTime, seen, input.refSalt),
+		bells: bellsForSchedule(input.tasks, input.now, input.reminderTime, seen, input.refSalt, input.skipBells),
 		seen: input.seen.filter((key) => key.includes("|")).slice(0, 500),
 		assignments: input.vaultId ? assignmentsFor(open, input.me) : [],
 	};
