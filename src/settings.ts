@@ -5,7 +5,7 @@ import { locale, t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
-import { deliverAccountUrl, openExternal } from "./deliverSync";
+import { connectAccountUrl, openExternal } from "./connect/client";
 import { appendFundingNote } from "./views/FundingNote";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
@@ -73,17 +73,17 @@ export interface Settings {
 	/** The funding note was closed or a link was followed. It is not shown again. */
 	fundingSeen: boolean;
 	/** Device token from the server. Empty means the paid path is off. */
-	deliverToken: string;
+	accountToken: string;
 	/** Random id for this vault, sent with every upload so the server keeps each vault's reminders apart on a shared account. Not a secret. */
-	deliverVaultKey: string;
+	vaultKey: string;
 	/** Random salt kept in this vault and never sent. It turns a task's identity into the opaque `ref` in an email link, so the server cannot test a guessed path against it. */
-	deliverRefSalt: string;
+	refSalt: string;
 	/** Local clock for the morning email. `HH:mm`. */
-	deliverHour: string;
+	digestHour: string;
 	/** HTTP status or "network" from the last failed upload. Empty when the last one worked. */
-	deliverLastError: string;
+	connectLastError: string;
 	/** ISO time of the last accepted upload. */
-	deliverLastOk: string;
+	connectLastOk: string;
 	/** port the server last bound. 0 picks one from the vault path. Not a secret. */
 	aiPort: number;
 }
@@ -251,12 +251,12 @@ export const DEFAULT_SETTINGS: Settings = {
 	defaultReminders: [],
 	reminded: [],
 	fundingSeen: false,
-	deliverToken: "",
-	deliverVaultKey: "",
-	deliverRefSalt: "",
-	deliverHour: "09:00",
-	deliverLastError: "",
-	deliverLastOk: "",
+	accountToken: "",
+	vaultKey: "",
+	refSalt: "",
+	digestHour: "09:00",
+	connectLastError: "",
+	connectLastOk: "",
 };
 
 /** A saved listen port. Anything else means "pick one". */
@@ -556,7 +556,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
-			this.renderDeliver();
+			this.renderConnect();
 			this.mountFunding();
 			return;
 		}
@@ -592,40 +592,40 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				}),
 			);
 		}
-		this.renderDeliver();
+		this.renderConnect();
 		this.mountFunding();
 	}
 
 	/** Account for the morning email. The local reminder watch does not read this. */
-	private renderDeliver(): void {
+	private renderConnect(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
-		group.addSetting((setting) => setting.setName(t("deliver.title")).setDesc(t("deliver.desc")));
+		group.addSetting((setting) => setting.setName(t("connect.title")).setDesc(t("connect.desc")));
 		group.addSetting((setting) =>
-			setting.setName(t("deliver.hour")).addText((x) => {
+			setting.setName(t("connect.hour")).addText((x) => {
 				x.inputEl.type = "time";
-				x.setValue(s.deliverHour).onChange(async (v) => {
-					const next = clockSetting(v, DEFAULT_SETTINGS.deliverHour);
+				x.setValue(s.digestHour).onChange(async (v) => {
+					const next = clockSetting(v, DEFAULT_SETTINGS.digestHour);
 					if (next !== v) x.setValue(next);
-					s.deliverHour = next;
+					s.digestHour = next;
 					await this.plugin.saveSettings();
 				});
 			}),
 		);
-		const connected = !!s.deliverToken;
+		const connected = !!s.accountToken;
 		group.addSetting((setting) => {
-			setting.setName(connected ? t("deliver.connected") : t("deliver.signIn"));
-			if (s.deliverLastError) setting.setDesc(t("deliver.failed", s.deliverLastError));
+			setting.setName(connected ? t("connect.connected") : t("connect.signIn"));
+			if (s.connectLastError) setting.setDesc(t("connect.failed", s.connectLastError));
 			setting.addButton((b) =>
-				b.setButtonText(connected ? t("deliver.manage") : t("deliver.signIn")).onClick(() => {
-					openExternal(deliverAccountUrl(locale(), this.app.vault.getName()));
+				b.setButtonText(connected ? t("connect.manage") : t("connect.signIn")).onClick(() => {
+					openExternal(connectAccountUrl(locale(), this.app.vault.getName()));
 				}),
 			);
 			if (connected) {
 				setting.addButton((b) =>
-					b.setButtonText(t("deliver.disconnect")).onClick(async () => {
-						s.deliverToken = "";
-						s.deliverLastError = "";
+					b.setButtonText(t("connect.disconnect")).onClick(async () => {
+						s.accountToken = "";
+						s.connectLastError = "";
 						await this.plugin.saveSettings();
 						this.display();
 					}),

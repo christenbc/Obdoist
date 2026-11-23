@@ -9,8 +9,8 @@ import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
 import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
-import { findByRef, landing, parseDeliverLink } from "./deliverLink";
-import { startDeliverSync } from "./deliverSync";
+import { findByRef, landing, parseOpenLink } from "./connect/link";
+import { startScheduleSync } from "./connect/scheduleSync";
 import { startReminderWatch } from "./reminderwatch";
 import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, inboxFileOf, ObdoistSettingTab, portSetting, type Settings } from "./settings";
@@ -70,14 +70,14 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
 		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
 		this.settings.fundingSeen = this.settings.fundingSeen === true;
-		this.settings.deliverToken = typeof this.settings.deliverToken === "string" ? this.settings.deliverToken : "";
-		const hadVaultKey = typeof this.settings.deliverVaultKey === "string" && this.settings.deliverVaultKey !== "";
-		if (!hadVaultKey) this.settings.deliverVaultKey = crypto.randomUUID();
-		const hadRefSalt = typeof this.settings.deliverRefSalt === "string" && this.settings.deliverRefSalt !== "";
-		if (!hadRefSalt) this.settings.deliverRefSalt = crypto.randomUUID();
-		this.settings.deliverHour = clockSetting(this.settings.deliverHour, DEFAULT_SETTINGS.deliverHour);
-		this.settings.deliverLastError = typeof this.settings.deliverLastError === "string" ? this.settings.deliverLastError : "";
-		this.settings.deliverLastOk = typeof this.settings.deliverLastOk === "string" ? this.settings.deliverLastOk : "";
+		this.settings.accountToken = typeof this.settings.accountToken === "string" ? this.settings.accountToken : "";
+		const hadVaultKey = typeof this.settings.vaultKey === "string" && this.settings.vaultKey !== "";
+		if (!hadVaultKey) this.settings.vaultKey = crypto.randomUUID();
+		const hadRefSalt = typeof this.settings.refSalt === "string" && this.settings.refSalt !== "";
+		if (!hadRefSalt) this.settings.refSalt = crypto.randomUUID();
+		this.settings.digestHour = clockSetting(this.settings.digestHour, DEFAULT_SETTINGS.digestHour);
+		this.settings.connectLastError = typeof this.settings.connectLastError === "string" ? this.settings.connectLastError : "";
+		this.settings.connectLastOk = typeof this.settings.connectLastOk === "string" ? this.settings.connectLastOk : "";
 		this.settings.reminded = pruneReminded(
 			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
 			new Date(),
@@ -116,22 +116,20 @@ export default class ObdoistPlugin extends Plugin {
 		this.addSettingTab(settingTab);
 		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
 		startReminderWatch(this);
-		startDeliverSync(this);
-		// The server ends sign-in with obsidian://obdoist?action=deliver&token=…
-		// Obsidian itself sets `action` to the handler name, so the query's action=deliver is not reliable here.
+		startScheduleSync(this);
+		// The server ends sign-in with obsidian://obdoist-connect?token=…&vault=…
 		const connect = (params: Record<string, string>) => {
 			const token = params.token;
 			if (!token || token.length < 20) return;
 			// The link names the vault it was made for. Another open vault ignores it.
 			if (params.vault && params.vault !== this.app.vault.getName()) return;
-			this.settings.deliverToken = token;
-			this.settings.deliverLastError = "";
+			this.settings.accountToken = token;
+			this.settings.connectLastError = "";
 			void this.saveSettings();
 			if (settingTab.containerEl.isShown()) settingTab.display();
-			new Notice(t("deliver.connected"));
+			new Notice(t("connect.connected"));
 		};
-		this.registerObsidianProtocolHandler("obdoist", connect);
-		this.registerObsidianProtocolHandler("deliver", connect);
+		this.registerObsidianProtocolHandler("obdoist-connect", connect);
 		// A task or project link from an email: obsidian://obdoist-open?vault=…&ref=…&project=…
 		this.registerObsidianProtocolHandler("obdoist-open", (params) => {
 			this.app.workspace.onLayoutReady(() => void this.openFromLink(params));
@@ -140,15 +138,15 @@ export default class ObdoistPlugin extends Plugin {
 
 	/** Open the project the link names, then the task on top of it. Falls back to the project, then the inbox. */
 	async openFromLink(params: Record<string, string>): Promise<void> {
-		const link = parseDeliverLink(params);
+		const link = parseOpenLink(params);
 		// The link names the vault it was made for. Another open vault ignores it.
 		if (link.vault && link.vault !== this.app.vault.getName()) return;
 		await this.index.ensureBuilt();
-		const task = link.ref ? findByRef(this.index.activeTasks, this.settings.deliverRefSalt, link.ref) : null;
+		const task = link.ref ? findByRef(this.index.activeTasks, this.settings.refSalt, link.ref) : null;
 		const where = landing(task, link.project);
 		this.openTasks(where.nav);
 		if (where.task) new TaskDetailModal(this.app, this, where.task).open();
-		else if (link.ref) new Notice(t("deliver.linkGone"));
+		else if (link.ref) new Notice(t("connect.linkGone"));
 	}
 
 	onunload(): void {

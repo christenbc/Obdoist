@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { bellsForSchedule, buildSchedule, taskRef, type DeliverTask } from "../src/deliver";
-import { findByRef, landing, parseDeliverLink } from "../src/deliverLink";
-import type { Task } from "../src/model";
-import { deliverAccountUrl } from "../src/deliverSync";
-import { reminderKey, taskReminderIdentity } from "../src/reminders";
-import type { HabitLog } from "../src/habitlog";
-import { fireAt } from "../src/reminders";
+import { bellsForSchedule, buildSchedule, taskRef, type ScheduleTask } from "../../src/connect/schedule";
+import { findByRef, landing, parseOpenLink } from "../../src/connect/link";
+import type { Task } from "../../src/model";
+import { connectAccountUrl } from "../../src/connect/client";
+import { reminderKey, taskReminderIdentity } from "../../src/reminders";
+import type { HabitLog } from "../../src/habitlog";
+import { fireAt } from "../../src/reminders";
 
-const task = (patch: Partial<DeliverTask> = {}): DeliverTask => ({
+const task = (patch: Partial<ScheduleTask> = {}): ScheduleTask => ({
 	done: false,
 	cancelled: false,
 	reminders: [],
@@ -124,8 +124,8 @@ describe("one account, several vaults", () => {
 	});
 
 	it("opens the account page for this vault so the sign-in link comes back to it", () => {
-		expect(deliverAccountUrl("es", "Work & Home")).toBe("https://deliver.obdoist.com/es/account?vault=Work%20%26%20Home");
-		expect(deliverAccountUrl("es")).toBe("https://deliver.obdoist.com/es/account");
+		expect(connectAccountUrl("es", "Work & Home")).toBe("https://connect.obdoist.com/es/account?vault=Work%20%26%20Home");
+		expect(connectAccountUrl("es")).toBe("https://connect.obdoist.com/es/account");
 	});
 });
 
@@ -170,7 +170,7 @@ describe("links back from an email", () => {
 	});
 
 	it("also gives a recurring task a handle, and finds it again", () => {
-		const water = { ...task({ title: "Water the plants", titleRaw: "Water the plants #home", due: "2026-11-21", time: "22:04", reminders: [{ n: 0, unit: "m" }] }), habitId: "hb-plant1", key: "k", line: 12 } as unknown as Task & DeliverTask;
+		const water = { ...task({ title: "Water the plants", titleRaw: "Water the plants #home", due: "2026-11-21", time: "22:04", reminders: [{ n: 0, unit: "m" }] }), habitId: "hb-plant1", key: "k", line: 12 } as unknown as Task & ScheduleTask;
 		const schedule = buildSchedule({ ...base, tasks: [water], refSalt: "s", now: new Date("2026-11-21T21:00:00Z") });
 		expect(schedule.digest.today[0].ref).toBe(taskRef("s", water));
 		expect(schedule.bells[0].ref).toBe(taskRef("s", water));
@@ -195,7 +195,7 @@ describe("links back from an email", () => {
 		expect(landing(open, "Elsewhere")).toEqual({ nav: { type: "project", name: "Home" }, task: open });
 		expect(landing(null, "Garden")).toEqual({ nav: { type: "project", name: "Garden" }, task: null });
 		expect(landing(null)).toEqual({ nav: { type: "inbox" }, task: null });
-		expect(parseDeliverLink({ vault: " Tasks ", ref: "abc", project: "" })).toEqual({ vault: "Tasks", ref: "abc", project: undefined });
-		expect(parseDeliverLink({ ref: "x".repeat(40) }).ref).toBeUndefined();
+		expect(parseOpenLink({ vault: " Tasks ", ref: "abc", project: "" })).toEqual({ vault: "Tasks", ref: "abc", project: undefined });
+		expect(parseOpenLink({ ref: "x".repeat(40) }).ref).toBeUndefined();
 	});
 });

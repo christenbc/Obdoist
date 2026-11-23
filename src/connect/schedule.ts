@@ -1,19 +1,19 @@
 /**
- * What may leave the vault for the paid delivery server: titles, times, projects, a reminder key, and a salted `ref` per task.
+ * What may leave the vault for the paid Connect server: titles, times, projects, a reminder key, and a salted `ref` per task.
  * Paths, note bodies, comments, and member emails stay here. The local reminder watch does not use this.
  */
-import { habitUnits } from "./habits";
-import type { HabitLog } from "./habitlog";
-import { memberKey } from "./members";
-import { fireAt, normalizeClock, normalizeReminders, reminderKey, taskReminderIdentity } from "./reminders";
-import { taskDate } from "./taskdates";
+import { habitUnits } from "../habits";
+import type { HabitLog } from "../habitlog";
+import { memberKey } from "../members";
+import { fireAt, normalizeClock, normalizeReminders, reminderKey, taskReminderIdentity } from "../reminders";
+import { taskDate } from "../taskdates";
 
-export const DELIVER_HORIZON_MS = 48 * 60 * 60 * 1000;
-export const DELIVER_MAX_BELLS = 100;
-export const DELIVER_MAX_LINES = 40;
+export const SCHEDULE_HORIZON_MS = 48 * 60 * 60 * 1000;
+export const SCHEDULE_MAX_BELLS = 100;
+export const SCHEDULE_MAX_LINES = 40;
 const TITLE_MAX = 140;
 
-export interface DeliverItem {
+export interface ScheduleItem {
 	title: string;
 	project?: string;
 	/** Opaque handle the email link carries back to this vault. See `taskRef`. */
@@ -22,7 +22,7 @@ export interface DeliverItem {
 	who?: string;
 }
 
-export interface DeliverBell {
+export interface ScheduleBell {
 	key: string;
 	fireAt: string;
 	title: string;
@@ -30,7 +30,7 @@ export interface DeliverBell {
 	ref?: string;
 }
 
-export interface DeliverAssignment {
+export interface ScheduleAssignment {
 	key: string;
 	memberKey: string;
 	title: string;
@@ -38,7 +38,7 @@ export interface DeliverAssignment {
 	when?: string;
 }
 
-export interface DeliverSchedule {
+export interface Schedule {
 	timezone: string;
 	digestHour: string;
 	vaultId?: string;
@@ -47,13 +47,13 @@ export interface DeliverSchedule {
 	vaultName?: string;
 	/** This plugin handles `obsidian://obdoist-open`, so the server may link rows back to it. */
 	links?: boolean;
-	digest: { overdue: DeliverItem[]; today: DeliverItem[]; habits: DeliverItem[] };
-	bells: DeliverBell[];
+	digest: { overdue: ScheduleItem[]; today: ScheduleItem[]; habits: ScheduleItem[] };
+	bells: ScheduleBell[];
 	seen: string[];
-	assignments: DeliverAssignment[];
+	assignments: ScheduleAssignment[];
 }
 
-export interface DeliverTask {
+export interface ScheduleTask {
 	done: boolean;
 	cancelled: boolean;
 	reminders: readonly { n: number; unit: "m" | "h" | "d" | "w" }[];
@@ -85,7 +85,7 @@ function clip(text: string): string {
  * its own tasks the same way and finds the match, so no path is sent. Not a security hash: it only has to
  * be stable, short, and useless to anyone who lacks the salt. 53 bits is far more than one vault needs.
  */
-export function taskRef(salt: string, task: Pick<DeliverTask, "id" | "habitId" | "path" | "titleRaw">): string {
+export function taskRef(salt: string, task: Pick<ScheduleTask, "id" | "habitId" | "path" | "titleRaw">): string {
 	const text = `${salt}\u0000${taskReminderIdentity(task)}`;
 	let h1 = 0xdeadbeef;
 	let h2 = 0x41c6ce57;
@@ -99,7 +99,7 @@ export function taskRef(salt: string, task: Pick<DeliverTask, "id" | "habitId" |
 	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-function item(task: DeliverTask, refSalt?: string): DeliverItem {
+function item(task: ScheduleTask, refSalt?: string): ScheduleItem {
 	const title = clip(task.title || task.titleRaw || "—");
 	const project = task.project ? clip(task.project) : undefined;
 	const who = task.assignee && !task.assignee.includes("@") ? clip(task.assignee) : undefined;
@@ -108,8 +108,8 @@ function item(task: DeliverTask, refSalt?: string): DeliverItem {
 }
 
 /** Habits still pending for today, using the same unit the habit view judges. */
-export function habitsForDigest(logs: Iterable<HabitLog>, todayS: string, weekStart: number): DeliverItem[] {
-	const out: DeliverItem[] = [];
+export function habitsForDigest(logs: Iterable<HabitLog>, todayS: string, weekStart: number): ScheduleItem[] {
+	const out: ScheduleItem[] = [];
 	for (const log of logs) {
 		const units = habitUnits(log, todayS, weekStart);
 		const last = units[units.length - 1];
@@ -117,7 +117,7 @@ export function habitsForDigest(logs: Iterable<HabitLog>, todayS: string, weekSt
 		const title = clip(log.title);
 		if (!title) continue;
 		out.push({ title, ...(log.project ? { project: clip(log.project) } : {}) });
-		if (out.length >= DELIVER_MAX_LINES) break;
+		if (out.length >= SCHEDULE_MAX_LINES) break;
 	}
 	return out;
 }
@@ -127,15 +127,15 @@ export function habitsForDigest(logs: Iterable<HabitLog>, todayS: string, weekSt
  * The key is the same one the local watch records, so `seen` suppresses a second send.
  */
 export function bellsForSchedule(
-	tasks: readonly DeliverTask[],
+	tasks: readonly ScheduleTask[],
 	now: Date,
 	reminderTime: string,
 	seen: ReadonlySet<string>,
 	refSalt?: string,
-): DeliverBell[] {
-	const from = now.getTime() - DELIVER_HORIZON_MS;
-	const to = now.getTime() + DELIVER_HORIZON_MS;
-	const out: DeliverBell[] = [];
+): ScheduleBell[] {
+	const from = now.getTime() - SCHEDULE_HORIZON_MS;
+	const to = now.getTime() + SCHEDULE_HORIZON_MS;
+	const out: ScheduleBell[] = [];
 	for (const task of tasks) {
 		if (task.done || task.cancelled || !task.reminders.length) continue;
 		const date = taskDate(task);
@@ -159,11 +159,11 @@ export function bellsForSchedule(
 		}
 	}
 	out.sort((a, b) => a.fireAt.localeCompare(b.fireAt) || a.key.localeCompare(b.key));
-	return out.slice(0, DELIVER_MAX_BELLS);
+	return out.slice(0, SCHEDULE_MAX_BELLS);
 }
 
-function assignmentsFor(tasks: readonly DeliverTask[], me: string): DeliverAssignment[] {
-	const out: DeliverAssignment[] = [];
+function assignmentsFor(tasks: readonly ScheduleTask[], me: string): ScheduleAssignment[] {
+	const out: ScheduleAssignment[] = [];
 	const seen = new Set<string>();
 	for (const task of tasks) {
 		if (task.done || task.cancelled || !task.assignee || task.assignee.includes("@")) continue;
@@ -180,13 +180,13 @@ function assignmentsFor(tasks: readonly DeliverTask[], me: string): DeliverAssig
 			...(task.project ? { project: clip(task.project) } : {}),
 			...(when ? { when } : {}),
 		});
-		if (out.length >= DELIVER_MAX_LINES) break;
+		if (out.length >= SCHEDULE_MAX_LINES) break;
 	}
 	return out;
 }
 
 export function buildSchedule(input: {
-	tasks: readonly DeliverTask[];
+	tasks: readonly ScheduleTask[];
 	habits: Iterable<HabitLog>;
 	todayS: string;
 	now: Date;
@@ -201,16 +201,16 @@ export function buildSchedule(input: {
 	vaultName?: string;
 	/** Salt for the link handle in each row. Without it rows carry no `ref`. */
 	refSalt?: string;
-}): DeliverSchedule {
+}): Schedule {
 	const seen = new Set(input.seen);
 	const open = input.tasks.filter((task) => !task.done && !task.cancelled);
-	const overdue: DeliverItem[] = [];
-	const today: DeliverItem[] = [];
+	const overdue: ScheduleItem[] = [];
+	const today: ScheduleItem[] = [];
 	for (const task of open) {
 		const date = taskDate(task);
 		if (!date) continue;
-		if (date < input.todayS && overdue.length < DELIVER_MAX_LINES) overdue.push(item(task, input.refSalt));
-		else if (date === input.todayS && today.length < DELIVER_MAX_LINES) today.push(item(task, input.refSalt));
+		if (date < input.todayS && overdue.length < SCHEDULE_MAX_LINES) overdue.push(item(task, input.refSalt));
+		else if (date === input.todayS && today.length < SCHEDULE_MAX_LINES) today.push(item(task, input.refSalt));
 	}
 	const hour = normalizeClock(input.digestHour) ?? "09:00";
 	return {

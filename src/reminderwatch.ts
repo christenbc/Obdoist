@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 /**
  * While Obsidian is open, announce reminders that are due.
  * One Notice and, when the platform allows it, one system notification per occurrence.
- * This stays free and never calls the delivery server. A closed app is the paid path.
+ * This stays free and never calls the Connect server. A closed app is the paid path.
  */
 export function startReminderWatch(plugin: ObdoistPlugin): void {
 	let busy = false;

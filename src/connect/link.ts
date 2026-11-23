@@ -1,14 +1,14 @@
-import { taskRef } from "./deliver";
-import type { NavTarget, Task } from "./model";
+import { taskRef } from "./schedule";
+import type { NavTarget, Task } from "../model";
 
 /** What an email link carries: the vault it was made for, the task handle, and the project name. All optional but the vault. */
-export interface DeliverLink {
+export interface OpenLink {
 	vault?: string;
 	ref?: string;
 	project?: string;
 }
 
-export function parseDeliverLink(params: Record<string, string>): DeliverLink {
+export function parseOpenLink(params: Record<string, string>): OpenLink {
 	const text = (value: string | undefined, max: number) => {
 		const s = (value ?? "").trim();
 		return s && s.length <= max ? s : undefined;
