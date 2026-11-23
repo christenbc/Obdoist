@@ -1751,3 +1751,22 @@ button.tdt-graph-chip:focus-visible, button.tdt-graph-btn:focus-visible, .tdt-gr
 }
 .tdt-graph.is-full .tdt-graph-stage { flex: 1; height: auto; min-height: 0; }
 .tdt-graph.is-full .tdt-graph-canvas { touch-action: none; }
+
+/* subscribed calendars (read only): coloured by feed through --tdt-ext */
+.tdt-cal-chip.tdt-cal-ext { border-left-color: var(--tdt-ext); background: color-mix(in srgb, var(--tdt-ext) 10%, transparent); color: var(--text-muted); cursor: pointer; }
+.tdt-dot.tdt-dot-ext { background: transparent; border: 1.5px solid var(--tdt-ext); box-sizing: border-box; }
+.tdt-tg-ext {
+	position: absolute; z-index: 0; overflow: hidden; border-radius: 6px; padding: 2px 5px; font-size: 11px; line-height: 1.25; cursor: pointer;
+	background: color-mix(in srgb, var(--tdt-ext) 14%, transparent); border-left: 3px solid var(--tdt-ext); color: var(--text-muted);
+}
+.tdt-tg-ext:hover { background: color-mix(in srgb, var(--tdt-ext) 22%, transparent); }
+.tdt-tg-ext-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-tg-adchip.tdt-tg-adext { background: color-mix(in srgb, var(--tdt-ext) 12%, var(--background-primary)); border-color: color-mix(in srgb, var(--tdt-ext) 40%, transparent); color: var(--text-muted); }
+.tdt-ext-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tdt-ext); display: inline-block; }
+.tdt-ext-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 6px; cursor: pointer; color: var(--text-muted); }
+.tdt-ext-row:hover, .tdt-ext-row:focus-visible { background: var(--background-modifier-hover); }
+.tdt-ext-time { flex: none; font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; min-width: 84px; }
+.tdt-ext-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--text-normal); }
+.tdt-ext-modal .tdt-ext-meta { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--text-muted); }
+.tdt-ext-modal .tdt-ext-feed { display: flex; align-items: center; gap: 6px; }
+.tdt-ext-modal .tdt-ext-desc { white-space: pre-wrap; margin-bottom: 12px; max-height: 40vh; overflow: auto; }

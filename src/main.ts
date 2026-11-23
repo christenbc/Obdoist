@@ -1,8 +1,10 @@
-import { Notice, Platform, Plugin, WorkspaceLeaf } from "obsidian";
+import { Notice, Platform, Plugin, requestUrl, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
 import { languageSetting, setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
 import { cleanLabelColors } from "./codec";
+import { cleanFeeds, feedSecretId, type CalendarFeed } from "./ics";
+import { IcsService, type CacheMap } from "./icsService";
 import { isBuiltinFilterId, navKey, type NavTarget } from "./model";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
@@ -22,6 +24,8 @@ export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
 	index!: TaskIndex;
 	editor!: TaskEditor;
+	/** Subscribed calendars, read only. Downloads only feeds the user added. */
+	ics!: IcsService;
 	/** Port the loopback MCP server is actually bound to, when AI access is on. */
 	mcpPort: number | null = null;
 	mcpError: string | null = null;
@@ -58,6 +62,7 @@ export default class ObdoistPlugin extends Plugin {
 				upgraded = true;
 			}
 		}
+		this.settings.calendarFeeds = cleanFeeds(saved?.calendarFeeds);
 		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
 		this.settings.shadeRest = this.settings.shadeRest !== false;
 		this.settings.restStart = hourSetting(this.settings.restStart, DEFAULT_SETTINGS.restStart);
@@ -88,6 +93,25 @@ export default class ObdoistPlugin extends Plugin {
 		if (upgraded || droppedInboxScope || languageFixed || !hadVaultKey || !hadRefSalt) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
+
+		const cachePath = `${this.manifest.dir}/ics-cache.json`;
+		this.ics = new IcsService({
+			feeds: () => this.settings.calendarFeeds,
+			urlOf: (feed) => this.feedUrl(feed),
+			fetchText: async (url) => {
+				const res = await requestUrl({ url, method: "GET", throw: false });
+				return { status: res.status, text: res.text };
+			},
+			now: () => Date.now(),
+			tz: () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+			load: async () => {
+				const adapter = this.app.vault.adapter;
+				if (!(await adapter.exists(cachePath))) return {};
+				return JSON.parse(await adapter.read(cachePath)) as CacheMap;
+			},
+			save: (cache) => this.app.vault.adapter.write(cachePath, JSON.stringify(cache)),
+		});
+		void this.ics.init();
 
 		this.index = new TaskIndex(this.app, () => this.settings);
 		this.index.attach(this);
@@ -188,6 +212,39 @@ export default class ObdoistPlugin extends Plugin {
 	mcpClientConfig(): string | null {
 		if (!this.mcpPort) return null;
 		return clientConfig(this.app.vault.getName(), this.mcpPort, mcpToken(this));
+	}
+
+	/** URL of a feed: from the secret storage when the feed lives there, else from `data.json`. */
+	feedUrl(feed: CalendarFeed): string {
+		if (!feed.secret) return feed.url;
+		return this.app.secretStorage?.getSecret(feedSecretId(feed.id)) ?? "";
+	}
+
+	/** Keep a feed's URL in the secret storage when this Obsidian has one, else in `data.json`. */
+	setFeedUrl(feed: CalendarFeed, url: string): void {
+		const storage = this.app.secretStorage;
+		if (storage && typeof storage.setSecret === "function") {
+			try {
+				storage.setSecret(feedSecretId(feed.id), url);
+				feed.secret = true;
+				feed.url = "";
+				return;
+			} catch {
+				/* fall back to data.json */
+			}
+		}
+		delete feed.secret;
+		feed.url = url;
+	}
+
+	dropFeedUrl(feed: CalendarFeed): void {
+		if (feed.secret) {
+			try {
+				this.app.secretStorage?.setSecret(feedSecretId(feed.id), "");
+			} catch {
+				/* nothing to clear */
+			}
+		}
 	}
 
 	async saveSettings(): Promise<void> {

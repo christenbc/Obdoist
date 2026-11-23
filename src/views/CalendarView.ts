@@ -6,6 +6,9 @@ import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
 import { plainTitle } from "../parentmatch";
 import { navKey, showsAsInProgress, type CalRange, type Task } from "../model";
+import type { CalendarFeed, ExtEvent } from "../ics";
+import { packLanes } from "../extlayout";
+import { ExtEventModal } from "./ExtEventModal";
 import { applyToDragged, beginTaskDrag, droppedTasks, endTaskDrag, renderRow, toggleTask, type UICtx } from "./TaskRow";
 
 const HOUR_PX = 48;
@@ -77,8 +80,46 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 	}
 	const wrap = parent.createDiv({ cls: `tdt-cal tdt-cal-${range}` });
 	renderHeader(wrap, ctx, range, weekStart, rerender);
-	if (range === "month") renderMonth(wrap, byDate, deadlines, ctx, weekStart, rerender);
-	else renderTimeGrid(wrap, byDate, deadlines, ctx, visibleDays(range, focus, weekStart));
+	const shown = range === "month" ? monthGridDays(focus, weekStart) : visibleDays(range, focus, weekStart);
+	const ext = externalByDate(ctx, shown[0], shown[shown.length - 1]);
+	// subscribed calendars: draw what is cached now, then once more if a download brought something new
+	void ctx.plugin.ics.refresh().then((changed) => {
+		if (changed && wrap.isConnected) rerender();
+	});
+	if (range === "month") renderMonth(wrap, byDate, deadlines, ext, ctx, weekStart, rerender);
+	else renderTimeGrid(wrap, byDate, deadlines, ext, ctx, shown);
+}
+
+/** The days the month grid draws, other months' edge days included. */
+function monthGridDays(f: string, weekStart: number): string[] {
+	const monthFirst = f.slice(0, 8) + "01";
+	const first = startOfWeek(monthFirst, weekStart);
+	const offset = (parseYmd(monthFirst).getDay() - weekStart + 7) % 7;
+	const weeks = Math.ceil((offset + diffDays(addMonths(monthFirst, 1), monthFirst)) / 7);
+	return Array.from({ length: weeks * 7 }, (_, i) => addDays(first, i));
+}
+
+function externalByDate(ctx: UICtx, from: string, to: string): Map<string, ExtEvent[]> {
+	const out = new Map<string, ExtEvent[]>();
+	for (const ev of ctx.plugin.ics.eventsBetween(from, to)) {
+		let l = out.get(ev.date);
+		if (!l) out.set(ev.date, (l = []));
+		l.push(ev);
+	}
+	return out;
+}
+
+const feedOf = (ctx: UICtx, id: string): CalendarFeed | undefined => ctx.plugin.settings.calendarFeeds.find((f) => f.id === id);
+
+const extTime = (ev: ExtEvent) => (ev.allDay ? "" : fmtMin(ev.start));
+
+function openExt(ctx: UICtx, ev: ExtEvent): void {
+	new ExtEventModal(ctx.app, ev, feedOf(ctx, ev.feedId)).open();
+}
+
+/** A calendar-coloured marker. The colour comes from the feed, so the CSS only reads `--tdt-ext`. */
+function tint(el: HTMLElement, ctx: UICtx, ev: ExtEvent): void {
+	el.style.setProperty("--tdt-ext", feedOf(ctx, ev.feedId)?.color ?? "var(--text-muted)");
 }
 
 function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart: number, rerender: () => void): void {
@@ -143,6 +184,7 @@ function renderMonth(
 	wrap: HTMLElement,
 	byDate: Map<string, Task[]>,
 	deadlines: Map<string, Task[]>,
+	ext: Map<string, ExtEvent[]>,
 	ctx: UICtx,
 	weekStart: number,
 	rerender: () => void,
@@ -193,9 +235,23 @@ function renderMonth(
 			ctx.owner.registerDomEvent(c, "dragstart", (e) => beginTaskDrag(ctx, task, c, e));
 			ctx.owner.registerDomEvent(c, "dragend", () => endTaskDrag());
 		});
-		if (entries.length > 3) chips.createDiv({ cls: "tdt-cal-more", text: `+${entries.length - 3}` });
+		const extList = ext.get(date) ?? [];
+		extList.slice(0, Math.max(0, 3 - entries.length)).forEach((ev) => {
+			const c = chips.createDiv({ cls: "tdt-cal-chip tdt-cal-ext", attr: { "aria-label": ev.title } });
+			tint(c, ctx, ev);
+			c.createSpan({ cls: "tdt-cal-chip-text", text: ev.allDay ? ev.title : `${extTime(ev)} ${ev.title}` });
+			ctx.owner.registerDomEvent(c, "click", (e) => {
+				e.stopPropagation();
+				openExt(ctx, ev);
+			});
+		});
+		if (entries.length + extList.length > 3) chips.createDiv({ cls: "tdt-cal-more", text: `+${entries.length + extList.length - 3}` });
 		const dots = cell.createDiv({ cls: "tdt-cal-dots" });
 		entries.slice(0, 4).forEach(({ task, deadline }) => dots.createSpan({ cls: `tdt-dot p${task.priority}${deadline ? " is-deadline" : ""}` }));
+		extList.slice(0, Math.max(0, 4 - entries.length)).forEach((ev) => {
+			const dot = dots.createSpan({ cls: "tdt-dot tdt-dot-ext" });
+			tint(dot, ctx, ev);
+		});
 
 		ctx.owner.registerDomEvent(cell, "click", () => {
 			selected = date;
@@ -228,14 +284,34 @@ function renderMonth(
 	});
 	const dayTasks = byDate.get(selected!) ?? [];
 	const dayDeadlines = deadlines.get(selected!) ?? [];
-	day.createSpan({ cls: "tdt-group-count", text: String(dayTasks.length + dayDeadlines.length) });
-	if (!dayTasks.length && !dayDeadlines.length) agenda.createDiv({ cls: "tdt-muted", text: t("cal.empty") });
+	const dayExt = ext.get(selected!) ?? [];
+	day.createSpan({ cls: "tdt-group-count", text: String(dayTasks.length + dayDeadlines.length + dayExt.length) });
+	if (!dayTasks.length && !dayDeadlines.length && !dayExt.length) agenda.createDiv({ cls: "tdt-muted", text: t("cal.empty") });
 	for (const task of dayTasks) renderRow(agenda, task, ctx);
 	if (dayDeadlines.length) {
 		const sub = agenda.createDiv({ cls: "tdt-agenda-sub" });
 		setIcon(sub.createSpan({ cls: "tdt-ico" }), "target");
 		sub.createSpan({ text: t("task.deadline") });
 		for (const task of dayDeadlines) renderRow(agenda, task, ctx);
+	}
+	if (dayExt.length) {
+		const sub = agenda.createDiv({ cls: "tdt-agenda-sub" });
+		setIcon(sub.createSpan({ cls: "tdt-ico" }), "calendar-days");
+		sub.createSpan({ text: t("cal.ext.title") });
+		for (const ev of dayExt) {
+			const row = agenda.createDiv({ cls: "tdt-ext-row", attr: { role: "button", tabindex: "0" } });
+			tint(row, ctx, ev);
+			row.createSpan({ cls: "tdt-ext-dot" });
+			row.createSpan({ cls: "tdt-ext-time", text: ev.allDay ? t("cal.allday") : `${fmtMin(ev.start)}–${fmtMin(ev.end >= 1440 ? 1440 : ev.end)}` });
+			row.createSpan({ cls: "tdt-ext-title", text: ev.title });
+			ctx.owner.registerDomEvent(row, "click", () => openExt(ctx, ev));
+			ctx.owner.registerDomEvent(row, "keydown", (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					openExt(ctx, ev);
+				}
+			});
+		}
 	}
 	const add = agenda.createEl("button", { cls: "tdt-add-inline", type: "button" });
 	setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
@@ -293,6 +369,7 @@ function renderTimeGrid(
 	wrap: HTMLElement,
 	byDate: Map<string, Task[]>,
 	deadlines: Map<string, Task[]>,
+	ext: Map<string, ExtEvent[]>,
 	ctx: UICtx,
 	days: string[],
 ): void {
@@ -358,17 +435,26 @@ function renderTimeGrid(
 		ctx.owner.registerDomEvent(chip, "dragend", () => endTaskDrag());
 		return chip;
 	};
+	const renderAllDayExt = (parent: HTMLElement, ev: ExtEvent): HTMLElement => {
+		const chip = parent.createDiv({ cls: "tdt-tg-adchip tdt-tg-adext", attr: { role: "button" } });
+		tint(chip, ctx, ev);
+		chip.createSpan({ cls: "tdt-ext-dot" });
+		chip.createSpan({ cls: "tdt-tg-title", text: ev.title });
+		ctx.owner.registerDomEvent(chip, "click", () => openExt(ctx, ev));
+		return chip;
+	};
 	for (const d of days) {
-		const entries = [
-			...(byDate.get(d) ?? []).filter((x) => !x.time).map((task) => ({ task, deadline: false })),
-			...(deadlines.get(d) ?? []).map((task) => ({ task, deadline: true })),
+		const entries: Array<(parent: HTMLElement) => HTMLElement> = [
+			...(byDate.get(d) ?? []).filter((x) => !x.time).map((task) => (parent: HTMLElement) => renderAllDayEntry(parent, task, d, false)),
+			...(deadlines.get(d) ?? []).map((task) => (parent: HTMLElement) => renderAllDayEntry(parent, task, d, true)),
+			...(ext.get(d) ?? []).filter((ev) => ev.allDay).map((ev) => (parent: HTMLElement) => renderAllDayExt(parent, ev)),
 		];
 		const limit = ctx.plugin.settings.allDayLimit;
 		const open = entries.length > limit && (allDayOpenOverride.get(d) ?? ctx.plugin.settings.allDayOpen);
 		const cell = allday.createDiv({ cls: `tdt-tg-adcell${open ? " is-open" : ""}` });
 		const list = cell.createDiv({ cls: "tdt-tg-adlist" });
-		entries.forEach(({ task, deadline }, i) => {
-			const chip = renderAllDayEntry(list, task, d, deadline);
+		entries.forEach((draw, i) => {
+			const chip = draw(list);
 			if (i >= limit) chip.addClass("is-extra");
 		});
 		if (entries.length > limit) {
@@ -427,6 +513,23 @@ function renderTimeGrid(
 		const col = body.createDiv({ cls: `tdt-tg-col${d === ctx.todayS ? " is-today" : ""}` });
 		col.style.height = `${24 * HOUR_PX}px`;
 		paintRest(col);
+		// subscribed calendars sit under the tasks, translucent, read only
+		const outside = (ext.get(d) ?? []).filter((ev) => !ev.allDay).map((ev) => ({ ev, start: ev.start, end: Math.max(ev.end, ev.start + SNAP_MIN) }));
+		for (const p of packLanes(outside)) {
+			const block = col.createDiv({ cls: "tdt-tg-ext", attr: { role: "button", "aria-label": p.ev.title } });
+			tint(block, ctx, p.ev);
+			block.style.top = `${(p.start / 60) * HOUR_PX}px`;
+			block.style.height = `${Math.max(16, ((Math.min(1440, p.end) - p.start) / 60) * HOUR_PX - 2)}px`;
+			block.style.left = `calc(${(p.lane / p.lanes) * 100}% + 1px)`;
+			block.style.width = `calc(${100 / p.lanes}% - 3px)`;
+			block.createDiv({ cls: "tdt-tg-ext-title", text: p.ev.title });
+			if (p.end - p.start >= 45) block.createDiv({ cls: "tdt-tg-ev-time", text: `${fmtMin(p.start)}–${fmtMin(p.ev.end >= 1440 ? 1440 : p.ev.end)}` });
+			ctx.owner.registerDomEvent(block, "click", () => openExt(ctx, p.ev));
+			ctx.owner.registerDomEvent(block, "dblclick", (e) => {
+				e.stopPropagation();
+				ctx.quickAdd({ due: d, time: fmtMin(minutesAt(col, e.clientY)) });
+			});
+		}
 		const timed = (byDate.get(d) ?? []).filter((x) => !!x.time);
 		for (const p of layout(timed)) {
 			earliest = Math.min(earliest, p.start);

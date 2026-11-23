@@ -6,6 +6,7 @@ import { clockSetting } from "./reminders";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { connectAccountUrl, openExternal } from "./connect/client";
+import { FEED_COLORS, feedRequestUrl, type CalendarFeed } from "./ics";
 import { appendFundingNote } from "./views/FundingNote";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
@@ -60,6 +61,8 @@ export interface Settings {
 	pinnedLabels: string[];
 	/** label name -> palette colour (accent, p1, p2, p3, gray) */
 	labelColors: Record<string, string>;
+	/** Subscribed calendars (ICS URLs), shown read only in the Calendar view. */
+	calendarFeeds: CalendarFeed[];
 	/** desktop: let an AI client call the loopback MCP server. Off until the user turns it on. */
 	aiAccess: boolean;
 	/** Notice and system notification when a reminder is due. */
@@ -244,6 +247,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	pinnedFilters: [],
 	pinnedLabels: [],
 	labelColors: {},
+	calendarFeeds: [],
 	aiAccess: false,
 	aiPort: 0,
 	remindersOn: true,
@@ -556,6 +560,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
+			this.renderCalendars();
 			this.renderConnect();
 			this.mountFunding();
 			return;
@@ -592,8 +597,108 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				}),
 			);
 		}
+		this.renderCalendars();
 		this.renderConnect();
 		this.mountFunding();
+	}
+
+	/** Subscribed calendars. The URL is a secret: it goes to the device's secret storage when Obsidian has one. */
+	private renderCalendars(): void {
+		const s = this.plugin.settings;
+		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
+		group.addSetting((setting) => setting.setName(t("set.cal.title")).setDesc(t("set.cal.desc")));
+		const persist = async () => {
+			await this.plugin.saveSettings();
+			this.plugin.refreshViews();
+		};
+		for (const feed of s.calendarFeeds) {
+			const missing = !!feed.secret && !this.plugin.feedUrl(feed);
+			const err = this.plugin.ics.errorOf(feed.id);
+			group.addSetting((setting) => {
+				setting.settingEl.addClass("tdt-feed-row");
+				setting.setName(feed.name || t("cal.ext.feed"));
+				setting.setDesc(missing ? t("set.cal.missing") : err ? t("set.cal.failed", err) : feed.secret ? t("set.cal.secret") : t("set.cal.plain"));
+				// the URL stays hidden once saved. Only a feed whose secret is missing on this device asks for it again.
+				if (missing) {
+					setting.addText((x) => {
+						x.setPlaceholder(t("set.cal.url")).setValue("");
+						x.inputEl.type = "password";
+						x.inputEl.autocomplete = "off";
+						x.inputEl.addEventListener("change", async () => {
+							const url = x.inputEl.value.trim();
+							if (!url) return;
+							if (!feedRequestUrl(url)) {
+								new Notice(t("set.cal.badUrl"));
+								return;
+							}
+							this.plugin.setFeedUrl(feed, url);
+							x.setValue("");
+							await persist();
+							void this.plugin.ics.refresh(true).then(() => this.plugin.refreshViews());
+							this.display();
+						});
+					});
+				}
+				setting.addExtraButton((b) =>
+					b
+						.setIcon("refresh-cw")
+						.setTooltip(t("set.cal.refresh"))
+						.onClick(() => void this.plugin.ics.refresh(true).then(() => { this.plugin.refreshViews(); this.display(); })),
+				);
+				setting.addText((x) => {
+					x.setValue(feed.name).onChange(async (v) => { feed.name = v; await this.plugin.saveSettings(); });
+					x.inputEl.setAttr("aria-label", t("set.cal.name"));
+				});
+				setting.addColorPicker((c) => c.setValue(feed.color).onChange(async (v) => { feed.color = v; await persist(); }));
+				setting.addToggle((tg) => tg.setValue(feed.enabled).onChange(async (v) => { feed.enabled = v; await persist(); void this.plugin.ics.refresh().then(() => this.plugin.refreshViews()); }));
+				setting.addExtraButton((b) =>
+					b
+						.setIcon("trash")
+						.setTooltip(t("set.cal.remove"))
+						.onClick(async () => {
+							this.plugin.dropFeedUrl(feed);
+							s.calendarFeeds = s.calendarFeeds.filter((f) => f.id !== feed.id);
+							await persist();
+							void this.plugin.ics.refresh().then(() => this.plugin.refreshViews());
+							this.display();
+						}),
+				);
+			});
+		}
+		let name = "";
+		let url = "";
+		group.addSetting((setting) => {
+			setting.setName(t("set.cal.add"));
+			setting.addText((x) => {
+				x.setPlaceholder(t("set.cal.name")).onChange((v) => { name = v; });
+			});
+			setting.addText((x) => {
+				x.setPlaceholder(t("set.cal.url")).onChange((v) => { url = v; });
+				x.inputEl.type = "password";
+				x.inputEl.autocomplete = "off";
+			});
+			setting.addButton((b) =>
+				b.setButtonText(t("set.cal.addBtn")).setCta().onClick(async () => {
+					const clean = url.trim();
+					if (!feedRequestUrl(clean)) {
+						new Notice(t("set.cal.badUrl"));
+						return;
+					}
+					const feed: CalendarFeed = {
+						id: crypto.randomUUID().slice(0, 8),
+						name: name.trim() || t("cal.ext.feed"),
+						url: "",
+						color: FEED_COLORS[s.calendarFeeds.length % FEED_COLORS.length],
+						enabled: true,
+					};
+					this.plugin.setFeedUrl(feed, clean);
+					s.calendarFeeds = [...s.calendarFeeds, feed];
+					await persist();
+					void this.plugin.ics.refresh(true).then(() => { this.plugin.refreshViews(); this.display(); });
+					this.display();
+				}),
+			);
+		});
 	}
 
 	/** Account for the morning email. The local reminder watch does not read this. */

@@ -8,6 +8,8 @@ Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone,
 
 After a habit reaches a streak of 7 expected days, or after 50 tasks are completed, Obdoist shows one funding note inside the view, with links to [GitHub Sponsors](https://github.com/sponsors/christenbc) and [Buy Me a Coffee](https://buymeacoffee.com/christen.bc). Closing it, or following either link, removes the note and it does not come back. Settings always shows the same note at the bottom.
 
+**Network.** Obdoist contacts the internet in two cases, both optional and off until you set them up: the ICS links you add under **Settings → Calendars**, which are downloaded from the address you gave, and `https://connect.obdoist.com` once you sign in to an Obdoist Pro account. Nothing else leaves the device.
+
 Reminders while Obsidian is open stay on the device. Obdoist Pro, 36 € a year through Paddle, is optional: with a signed-in account the plugin can upload a 48-hour schedule of titles, times, and projects so a separate server can email them when the app is closed. File paths, note text, comments, and member addresses stay in the vault. The monthly price is not offered until Paddle confirms a rate under $10. One account can be connected from several vaults: each vault keeps a random id in its own settings and the server replaces only that vault's reminders, so opening a second vault does not erase the first.
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
 
@@ -53,6 +55,8 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 **Board.** Columns follow the grouping. In a project that has sections and no grouping of its own, the columns are the sections. With the mouse, drag a card onto a column to give it that date, priority, project, assignee or section. A label column adds that label.
 
 **Calendar.** Month, week, 3 days or day. In the week, 3-day and day views, a task with `⏰` sits at that time, and one without is all day. Those timed views shade **Settings → Rest hours** (the window can cross midnight; **Shade rest hours** turns the shading off). All-day tasks fold after **Settings → All-day tasks**, and the rest open with +N, unless **Expanded by default** is on.
+
+**Subscribed calendars (read only).** **Settings → Calendars** takes the ICS link of a Google, Outlook, Apple or any other calendar. Its events appear in the Calendar view under your tasks: translucent blocks in the week, 3-day and day views, muted chips in the month, and a list in the agenda of the selected day. Click one for its detail. Nothing is written back and nothing goes through a server: Obdoist downloads the link directly, at most every 15 minutes while Obsidian is open, and keeps the last copy if the link goes down. Recurring events, exceptions, deleted occurrences and time zones are expanded for the days on screen. The link is a secret, since anyone who has it can read that calendar. It is kept in Obsidian's secret storage on this device when Obsidian offers one (1.11.4 and later), and in this plugin's `data.json` otherwise; a vault synced to another device asks for the link again. The downloaded copy is stored in `ics-cache.json` in the plugin folder. In Google Calendar the link is **Settings → your calendar → Secret address in iCal format**; in Outlook, **Settings → Calendar → Shared calendars → Publish a calendar** (some work accounts block publishing); in Apple Calendar, share the calendar publicly and copy the `webcal` link.
 
 **Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left edge to set `🛫` or its right edge to set `📅`, click it to open the task. A repeating task has no deadline, so its bar does not run out to `📅` and it has no right edge. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
 
@@ -284,6 +288,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins
 Obdoist is an independent project. It is inspired by the way Todoist organizes tasks, but it is not affiliated with, endorsed by or sponsored by Doist or Todoist. "Todoist" is a trademark of its respective owner and is mentioned here only to describe the inspiration. This plugin contains no Todoist code, logos or other assets.
 
 ## License
+
+The bundled `main.js` includes [ical.js](https://github.com/kewisch/ical.js) (MPL-2.0), which reads the ICS files; its source is available at that address.
 
 [PolyForm Shield 1.0.0](LICENSE). You may use Obdoist, including at work, and you may read it, change it, and propose changes. You may not offer a product that competes with Obdoist, or with a product offered using it, whether paid or free.
 
