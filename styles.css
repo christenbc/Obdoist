@@ -317,6 +317,7 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-date.is-tomorrow { color: var(--tdt-orange); }
 .tdt-date.is-week { color: var(--tdt-purple); }
 .tdt-blocked { color: var(--tdt-orange); }
+.tdt-blocking { color: var(--tdt-p2, var(--tdt-orange)); }
 .tdt-deadline { color: var(--text-muted); }
 .tdt-deadline.is-overdue { color: var(--tdt-red); }
 .tdt-label { color: var(--text-muted); }

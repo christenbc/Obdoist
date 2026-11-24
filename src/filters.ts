@@ -1,4 +1,5 @@
-import { formatDateLabel } from "./dates";
+import { addDays, formatDateLabel } from "./dates";
+import { blocksSoon } from "./dashboard";
 import { locale, t } from "./i18n";
 import { compileFilter, norm } from "./query";
 import { goalKey, type Goal } from "./goals";
@@ -141,6 +142,10 @@ export function selectTasks(
 						return x.inProgress;
 					case "nodate":
 						return !taskDate(x);
+					case "started":
+						return !!x.start && x.start < todayS;
+					case "blocking":
+						return blocksSoon(x, addDays(todayS, 6));
 				}
 			});
 			break;

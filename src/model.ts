@@ -150,7 +150,7 @@ export interface ViewState {
 }
 
 /** Built-in filters on the Filters & Labels page, in display order. */
-export const BUILTIN_FILTER_IDS = ["p1", "p2", "p3", "p4", "overdue", "deadline", "mine", "blocked", "inprogress", "nodate", "cancelled"] as const;
+export const BUILTIN_FILTER_IDS = ["p1", "p2", "p3", "p4", "overdue", "deadline", "mine", "blocked", "inprogress", "nodate", "started", "blocking", "cancelled"] as const;
 
 export type BuiltinFilterId = (typeof BUILTIN_FILTER_IDS)[number];
 

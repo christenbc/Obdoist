@@ -431,6 +431,8 @@ export const de: Dict = {
 	"filters.blocked": "Blockiert",
 	"filters.inProgress": "In Arbeit",
 	"filters.noDate": "Ohne Datum",
+	"filters.started": "Hätten schon beginnen sollen",
+	"filters.blocking": "Blockieren eine nahe Frist",
 	"filters.cancelled": "Abgebrochen",
 	"search.ph": "Aufgaben suchen…",
 	"search.empty": "Keine passende Aufgabe",

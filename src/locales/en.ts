@@ -431,6 +431,8 @@ export const en: Dict = {
 	"filters.blocked": "Blocked",
 	"filters.inProgress": "In progress",
 	"filters.noDate": "No date",
+	"filters.started": "Should have started",
+	"filters.blocking": "Blocking a near deadline",
 	"filters.cancelled": "Cancelled",
 	"search.ph": "Search tasks…",
 	"search.empty": "No matching tasks",

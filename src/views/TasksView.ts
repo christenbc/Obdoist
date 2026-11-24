@@ -1,5 +1,6 @@
 import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
-import { today } from "../dates";
+import { blocksSoon } from "../dashboard";
+import { addDays, today } from "../dates";
 import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
@@ -477,6 +478,10 @@ export class TasksView extends ItemView {
 				return { icon: "play", cls: "is-progress" };
 			case "nodate":
 				return { icon: "calendar-x", cls: "" };
+			case "started":
+				return { icon: "calendar-clock", cls: "" };
+			case "blocking":
+				return { icon: "octagon-alert", cls: "" };
 			case "cancelled":
 				return { icon: "ban", cls: "is-cancelled" };
 		}
@@ -506,6 +511,10 @@ export class TasksView extends ItemView {
 				return countOpen(tasks, (x) => x.inProgress);
 			case "nodate":
 				return countOpen(tasks, (x) => !taskDate(x));
+			case "started":
+				return countOpen(tasks, (x) => !!x.start && x.start < todayS);
+			case "blocking":
+				return countOpen(tasks, (x) => blocksSoon(x, addDays(todayS, 6)));
 			case "cancelled":
 				return tasks.filter((x) => x.cancelled).length;
 		}
@@ -1019,6 +1028,8 @@ export class TasksView extends ItemView {
 					blocked: "filters.blocked",
 					inprogress: "filters.inProgress",
 					nodate: "filters.noDate",
+					started: "filters.started",
+					blocking: "filters.blocking",
 					cancelled: "filters.cancelled",
 				};
 				return t(titles[n.id] ?? `filters.${n.id}`);

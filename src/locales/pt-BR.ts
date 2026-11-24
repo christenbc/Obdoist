@@ -431,6 +431,8 @@ export const ptBR: Dict = {
 	"filters.blocked": "Bloqueadas",
 	"filters.inProgress": "Em andamento",
 	"filters.noDate": "Sem data",
+	"filters.started": "Deveriam ter começado",
+	"filters.blocking": "Bloqueiam um prazo próximo",
 	"filters.cancelled": "Canceladas",
 	"search.ph": "Buscar tarefas…",
 	"search.empty": "Nenhuma tarefa coincide",

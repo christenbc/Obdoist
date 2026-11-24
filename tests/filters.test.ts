@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, selectTasks, taskMatchesQuery } from "../src/filters";
+import { linkDependencies } from "../src/deps";
 import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
 
@@ -298,5 +299,28 @@ describe("project views with sub-projects", () => {
 	it("a parent project shows only its own tasks, never those of its sub-projects", () => {
 		const titles = selectTasks({ type: "project", name: "Web" }, all, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title).sort();
 		expect(titles).toEqual(["intro", "plan it"]);
+	});
+});
+
+describe("dashboard alert filters", () => {
+	const t = parseFileTasks(
+		"p.md",
+		[
+			"- [ ] started 🛫 2026-11-01 ⏳ 2026-11-20",
+			"- [ ] starts today 🛫 2026-11-11",
+			"- [x] done started 🛫 2026-11-01 ✅ 2026-11-05",
+			"- [ ] a 🆔 a",
+			"- [ ] b ⛔ a 🆔 b",
+			"- [ ] c ⛔ b ⏳ 2026-11-11 📅 2026-11-15",
+			"- [ ] far ⛔ c ⏳ 2026-11-11 📅 2027-01-01",
+		].join("\n"),
+	);
+	linkDependencies(t);
+	const by = (id: "started" | "blocking") => selectTasks({ type: "filter", id }, t, TODAY, DEFAULT_SETTINGS, DEFAULT_VIEW).map((x) => x.title);
+	it("started lists open tasks whose start date has passed", () => {
+		expect(by("started")).toEqual(["started"]);
+	});
+	it("blocking lists blockers, through the chain, of a deadline within the week", () => {
+		expect(by("blocking")).toEqual(["a", "b"]);
 	});
 });

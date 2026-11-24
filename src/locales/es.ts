@@ -431,6 +431,8 @@ export const es: Dict = {
 	"filters.blocked": "Bloqueadas",
 	"filters.inProgress": "En curso",
 	"filters.noDate": "Sin fecha",
+	"filters.started": "Deberían haber empezado",
+	"filters.blocking": "Bloquean una fecha límite cercana",
 	"filters.cancelled": "Canceladas",
 	"search.ph": "Buscar tareas…",
 	"search.empty": "Ninguna tarea coincide",

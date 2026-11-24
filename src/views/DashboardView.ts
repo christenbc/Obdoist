@@ -109,8 +109,12 @@ function renderAlerts(root: HTMLElement, now: NowStats, go: (nav: NavTarget) => 
 		const pill = alerts.createEl("button", { cls: "tdt-dash-alert", type: "button", text });
 		pill.addEventListener("click", () => go({ type: "inbox" }));
 	}
-	if (now.shouldHaveStarted) alerts.createDiv({ cls: "tdt-dash-alert", text: t("dash.alert.started", now.shouldHaveStarted) });
-	if (now.blockingPath) alerts.createDiv({ cls: "tdt-dash-alert", text: t("dash.alert.blocking", now.blockingPath) });
+	const chip = (n: number, text: string, nav: NavTarget) => {
+		if (!n) return;
+		alerts.createEl("button", { cls: "tdt-dash-alert", type: "button", text }).addEventListener("click", () => go(nav));
+	};
+	chip(now.shouldHaveStarted, t("dash.alert.started", now.shouldHaveStarted), { type: "filter", id: "started" });
+	chip(now.blockingPath, t("dash.alert.blocking", now.blockingPath), { type: "filter", id: "blocking" });
 	if (!alerts.childElementCount) alerts.remove();
 }
 

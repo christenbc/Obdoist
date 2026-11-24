@@ -706,6 +706,12 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		const chip = meta.createSpan({ cls: "tdt-chip tdt-blocked", attr: { "aria-label": `${t("task.blocked")}: ${names}` } });
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "lock");
 	}
+	const holding = task.done ? [] : task.blocks.filter((b) => !b.done && !b.cancelled);
+	if (holding.length) {
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-blocking", attr: { "aria-label": `${t("task.blocks")}: ${holding.map((b) => b.title).join(", ")}` } });
+		setIcon(chip.createSpan({ cls: "tdt-ico" }), "octagon-alert");
+		if (holding.length > 1) chip.createSpan({ text: String(holding.length) });
+	}
 	if (task.description.length) {
 		setIcon(meta.createSpan({ cls: "tdt-chip tdt-ico-only", attr: { "aria-label": task.description.join(" ") } }), "align-left");
 	}

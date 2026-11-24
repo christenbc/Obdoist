@@ -241,7 +241,7 @@ function leavesOf(t: Task): Task[] {
 }
 
 /** An open task that blocks something whose deadline is due this week or already past, directly or further down the chain. */
-function blocksSoon(t: Task, horizon: string): boolean {
+export function blocksSoon(t: Task, horizon: string): boolean {
 	const seen = new Set<Task>();
 	const stack = [...t.blocks];
 	while (stack.length) {
