@@ -2,10 +2,13 @@ import { Notice, Platform, Plugin, requestUrl, WorkspaceLeaf } from "obsidian";
 import { TaskEditor } from "./editor";
 import { languageSetting, setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
-import { cleanLabelColors } from "./codec";
+import { cleanLabelColors, isDoneStatus, parseLine } from "./codec";
+import { canSkipOccurrence, taskCovering } from "./cursor";
+import { addDays, today } from "./dates";
+import { datePatch, taskDate } from "./taskdates";
 import { cleanFeeds, feedSecretId, type CalendarFeed } from "./ics";
 import { IcsService, type CacheMap } from "./icsService";
-import { isBuiltinFilterId, navKey, type NavTarget } from "./model";
+import { isBuiltinFilterId, navKey, type NavTarget, type Task } from "./model";
 import { translateLegacyQuery } from "./query";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
@@ -135,6 +138,12 @@ export default class ObdoistPlugin extends Plugin {
 			["go-inbox", "inbox"],
 			["go-today", "today"],
 			["go-upcoming", "upcoming"],
+			["go-dashboard", "dashboard"],
+			["go-goals", "goals"],
+			["go-habits", "habits"],
+			["go-filters", "filters"],
+			["go-members", "members"],
+			["go-completed", "completed"],
 		] as const) {
 			this.addCommand({
 				id,
@@ -142,6 +151,7 @@ export default class ObdoistPlugin extends Plugin {
 				callback: () => void this.activateView(nav),
 			});
 		}
+		this.addCursorCommands();
 		const settingTab = new ObdoistSettingTab(this.app, this);
 		this.addSettingTab(settingTab);
 		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
@@ -304,6 +314,73 @@ export default class ObdoistPlugin extends Plugin {
 
 	openQuickAdd(prefill?: QuickAddPrefill): void {
 		new QuickAddModal(this.app, this, prefill).open();
+	}
+
+	/** Commands that edit the task under the cursor in a note. They stay disabled on any other line. */
+	private addCursorCommands(): void {
+		const taskLine = (line: string) => parseLine(line) !== null;
+		const skipLine = (line: string) => {
+			const parsed = parseLine(line);
+			return !!parsed?.recurrence && !isDoneStatus(parsed.status);
+		};
+		this.addCursorCommand("toggle-task", t("cmd.toggle"), taskLine, () => true, (task) => {
+			void this.editor.run(() => this.editor.toggle(task));
+		});
+		this.addCursorCommand("schedule-today", t("cmd.today"), taskLine, () => true, (task) => this.scheduleCursor(task, today()));
+		this.addCursorCommand("schedule-tomorrow", t("cmd.tomorrow"), taskLine, () => true, (task) => this.scheduleCursor(task, addDays(today(), 1)));
+		this.addCursorCommand("open-task", t("cmd.open"), taskLine, () => true, (task) => this.openCursorTask(task));
+		this.addCursorCommand("skip-task", t("cmd.skip"), skipLine, canSkipOccurrence, (task) => {
+			void this.editor.run(() => this.editor.skipHabit(task));
+		});
+	}
+
+	private addCursorCommand(
+		id: string,
+		name: string,
+		pending: (line: string) => boolean,
+		ready: (task: Task) => boolean,
+		run: (task: Task) => void,
+	): void {
+		this.addCommand({
+			id,
+			name,
+			editorCheckCallback: (checking, editor, ctx) => {
+				const path = ctx.file?.path;
+				if (!path) return false;
+				const line = editor.getCursor().line;
+				if (!this.index.built) {
+					// The index builds at startup. Until then, the line itself decides if the command shows.
+					if (!pending(editor.getLine(line))) return false;
+					if (!checking) void this.withCursorTask(path, line, ready, run);
+					return true;
+				}
+				const task = taskCovering(this.index.all, path, line);
+				if (!task || !ready(task)) return false;
+				if (!checking) run(task);
+				return true;
+			},
+		});
+	}
+
+	/** The index was still building when the command ran. Find the task now, or say this line is not one Obdoist reads. */
+	private async withCursorTask(path: string, line: number, ready: (task: Task) => boolean, run: (task: Task) => void): Promise<void> {
+		await this.index.ensureBuilt();
+		const task = taskCovering(this.index.all, path, line);
+		if (!task) {
+			new Notice(t("cmd.notHere"));
+			return;
+		}
+		if (ready(task)) run(task);
+	}
+
+	private scheduleCursor(task: Task, date: string): void {
+		if (taskDate(task) === date) return;
+		void this.editor.run(() => this.editor.update(task, datePatch(task, date)));
+	}
+
+	private openCursorTask(task: Task): void {
+		this.openTasks(landing(task).nav);
+		new TaskDetailModal(this.app, this, task).open();
 	}
 
 	refreshViews(): void {
