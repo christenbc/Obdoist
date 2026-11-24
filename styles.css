@@ -450,20 +450,38 @@ button.tdt-empty-link:hover { color: var(--tdt-accent); border-color: var(--tdt-
 /* ---------------------------------------------------------------- board */
 .tdt-board {
 	display: flex; gap: 12px; align-items: flex-start;
-	overflow-x: auto; padding: 4px 2px 16px; margin: 0 -28px; padding-inline: 28px;
+	overflow-x: auto; padding: 0 2px 16px; margin: 0 -28px; padding-inline: 28px;
 }
+/* the board is its own scroller (both axes) so column headers can stay pinned while the cards scroll */
+.tdt-content:has(> .tdt-board) { display: flex; flex-direction: column; overflow-y: hidden; padding-bottom: 0; }
+.tdt-content > .tdt-board { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .tdt-col {
 	flex: 0 0 280px;
-	background: var(--background-secondary); border-radius: 10px; padding: 8px; min-height: 120px;
-	border: 1px solid transparent;
+	background: var(--background-secondary); border-radius: 10px; padding: 0 8px 8px; min-height: 120px;
 }
-.tdt-col.is-drop { border-color: var(--tdt-accent); background: var(--tdt-accent-soft); }
+.tdt-col.is-drop { box-shadow: 0 0 0 1px var(--tdt-accent); background-image: linear-gradient(var(--tdt-accent-soft), var(--tdt-accent-soft)); }
 .tdt-col.is-dragging { opacity: 0.45; }
 .tdt-col.is-drop-before { box-shadow: -4px 0 0 var(--tdt-accent); }
 .tdt-col.is-drop-after { box-shadow: 4px 0 0 var(--tdt-accent); }
 .tdt-col-head:hover .tdt-section-more, .tdt-col-head .tdt-section-more:focus-visible { opacity: 1; }
 .tdt-col.is-overdue .tdt-group-title { color: var(--tdt-red); }
-.tdt-col-head { display: flex; gap: 6px; align-items: center; padding: 4px 4px 8px; font-weight: 600; }
+/* pinned block (title + description): opaque, full column width, flush with the column's top edge so no card peeks above it */
+.tdt-col-top {
+	position: sticky; top: 0; z-index: 2;
+	margin: 0 -8px; padding: 0 8px;
+	background: var(--background-secondary); border-radius: 10px 10px 0 0;
+}
+/* while pinned, the rest of the column (and the cards) sit behind the block's rounded corners, so the corners are
+   painted in the page colour rather than relying on border-radius alone */
+.tdt-col-top::before, .tdt-col-top::after {
+	content: ""; position: absolute; top: 0; width: 10px; height: 10px; pointer-events: none;
+}
+.tdt-col-top::before { left: 0; background: radial-gradient(circle at 100% 100%, transparent 9.5px, var(--background-primary) 10px); }
+.tdt-col-top::after { right: 0; background: radial-gradient(circle at 0 100%, transparent 9.5px, var(--background-primary) 10px); }
+.tdt-col.is-drop .tdt-col-top { background-image: linear-gradient(var(--tdt-accent-soft), var(--tdt-accent-soft)); }
+.tdt-col-head { display: flex; gap: 6px; align-items: center; padding: 12px 4px 8px; font-weight: 600; }
+/* a long description must not eat the viewport while pinned */
+.tdt-col-top .tdt-section-desc { max-height: 6em; overflow-y: auto; }
 .tdt-col-body { display: flex; flex-direction: column; gap: 8px; }
 .tdt-row.is-card {
 	background: var(--background-primary); border: 1px solid var(--background-modifier-border);

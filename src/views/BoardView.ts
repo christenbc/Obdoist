@@ -24,7 +24,9 @@ export function renderBoard(
 	for (const g of groups) {
 		const col = board.createDiv({ cls: "tdt-col" });
 		if (g.overdue) col.addClass("is-overdue");
-		const head = col.createDiv({ cls: "tdt-col-head" });
+		// header + description live in one block so both stay pinned while the cards scroll
+		const top = col.createDiv({ cls: "tdt-col-top" });
+		const head = top.createDiv({ cls: "tdt-col-head" });
 		const title = head.createSpan({ cls: "tdt-group-title", text: g.label || (groupBy === "section" ? t("section.none") : t("board.noGroup")) });
 		if (groupBy === "label") {
 			const color = labelColorClass(ctx.plugin.settings.labelColors, g.id);
@@ -97,7 +99,7 @@ export function renderBoard(
 				void ed.run(() => ed.moveSection(sec.path, from, ref, placement(e)));
 			});
 		}
-		if (g.section?.description?.length) col.createDiv({ cls: "tdt-section-desc is-readonly", text: g.section.description.join(" ") });
+		if (g.section?.description?.length) top.createDiv({ cls: "tdt-section-desc is-readonly", text: g.section.description.join(" ") });
 		const body = col.createDiv({ cls: "tdt-col-body" });
 		for (const task of g.tasks) renderRow(body, task, ctx, { card: true, draggable: true, showProject: groupBy !== "project" });
 

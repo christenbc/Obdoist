@@ -52,7 +52,7 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 
 **Reordering (list):** drag a task onto the middle of another to make it a sub-task, or onto its top/bottom edge to place it before/after (same note; it takes that row's level). On touch, long-press a row to pick it up. Reordering switches **Layout → Sort** to **Manual**, which shows the tasks in the order of the lines in the notes.
 
-**Board.** Columns follow the grouping. In a project that has sections and no grouping of its own, the columns are the sections. With the mouse, drag a card onto a column to give it that date, priority, project, assignee or section. A label column adds that label.
+**Board.** Columns follow the grouping. In a project that has sections and no grouping of its own, the columns are the sections. With the mouse, drag a card onto a column to give it that date, priority, project, assignee or section. A label column adds that label. Each column's title and description stay pinned while its cards scroll.
 
 **Calendar.** Year, month, week, 3 days or day. The year shows twelve small months, each day shaded by how much is on it, and a click opens that day in the month view. In the week, 3-day and day views, a task with `⏰` sits at that time, and one without is all day. Those timed views shade **Settings → Rest hours** (the window can cross midnight; **Shade rest hours** turns the shading off). All-day tasks fold after **Settings → All-day tasks**, and the rest open with +N, unless **Expanded by default** is on.
 
