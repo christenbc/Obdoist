@@ -1,0 +1,5 @@
+# Confirm the quarter's goals
+
+Reference note for a task in Web launch.
+
+Constraints and the option we rejected are worth a line each.

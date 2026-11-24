@@ -1,0 +1,149 @@
+- [x] [[Review the budget proposal]] 🔺 ⏰ 10:00 ⏱️ 1h 🧭 [[Close the books for 2026 📒]] 👤 [[Ana López]] ➕ 2026-11-09 ⏳ 2026-11-11 📅 2026-11-13 ✅ 2026-11-20
+	- > Compare it with last year's budget and mark the lines that changed.
+	- 2026-11-10T18:20:00+01:00: 👤 [[Carlos Ruiz]] Ana already sent the final version; the annex still needs a review.
+	- [x] Talk through open questions with Ana ✅ 2026-11-20
+	- [x] Review the home insurance #home 👤 [[Marta Vidal]] 🔺 🛫 2026-10-22 ➕ 2026-10-20 ⏳ 2026-10-26 📅 2026-10-31 ✅ 2026-11-20
+- [/] Review the cost annex
+- [ ] Call Ana to wrap up the meeting #work ⏫ ⏰ 12:30 ⏱️ 30m 👤 [[Carlos Ruiz]] ➕ 2026-11-10 ⏳ 2026-10-28
+- [ ] Design meeting ⏰ 11:00 ⏱️ 1h30m 👤 [[Marta Vidal]] #work 🔼 ➕ 2026-11-08 ⏳ 2026-11-11
+- [ ] [[Review the website pull request]] ⏰ 11:00 ⏱️ 3h 👤 [[Carlos Ruiz]] #work ➕ 2026-11-10 ⏳ 2026-11-11
+- [ ] Daily stand-up ⏰ 09:30 ⏱️ 15m 👤 [[Ana López]] 🔁 every weekday ➕ 2026-10-12 ⏳ 2026-11-16 ^hb-stand1
+	- [ ] Pay the internet bill #home 🔼 ➕ 2026-11-05 ⏳ 2026-11-10
+- [ ] Reply to the accountant's email 👤 [[Pérez Accounting]] ⏫ ➕ 2026-11-03 ⏳ 2026-11-09 📅 2026-11-10
+- [ ] Water the plants #home ⏰ 22:04 🧭 [[A terrace that feeds the kitchen 🌱]] 🔔 0m 🔁 every 3 days ➕ 2026-10-22 ⏳ 2026-11-21 ^hb-plant1
+- [ ] [[Go to the gym]] #health ⏰ 19:00 ⏱️ 15m 🧭 [[A sustainable training habit 💪]] 🔁 every monday, wednesday, friday ➕ 2026-10-02 ⏳ 2026-11-16 ^hb-gym001
+- [ ] Go for a run #health 🧭 [[A sustainable training habit 💪]] 🎯 3 🔁 every week ➕ 2026-02-02 ⏳ 2026-11-16 ^hb-run001
+- [ ] Buy fruit and vegetables #shopping 🔼 ➕ 2026-11-10 ⏳ 2026-11-12
+- [ ] Dentist appointment #health ⏫ ⏰ 17:00 ⏱️ 30m 🧭 [[A sustainable training habit 💪]] ➕ 2026-11-01 ⏳ 2026-11-15
+- [ ] Send the weekly report #work ⏰ 09:00 ⏱️ 30m 🔁 every monday ➕ 2026-10-28 ⏳ 2026-11-16 ^hb-report
+- [ ] Prepare the trip to Lisbon ✈️ #travel 👤 [[Marta Vidal]] ⏫ ➕ 2026-11-06 ⏳ 2026-11-18 📅 2026-11-20
+	- > A long weekend. Check flights, lodging, and a relaxed plan for what to see.
+	- 2026-11-07T20:05:00+01:00: 👤 [[Marta Vidal]] Look at direct flights from Valencia; they leave in the morning.
+	- 2026-11-10T09:15:00+01:00: 👤 [[Ana López]] Better to book before Friday; prices go up.
+	- [ ] [[Book the flights]] 👤 [[Marta Vidal]] 🆔 lisbvuelos 🔺 ➕ 2026-11-06 ⏳ 2026-11-13
+	- [ ] Book the hotel 👤 [[Carlos Ruiz]] ⛔ lisbvuelos ➕ 2026-11-06 ⏳ 2026-11-14
+	- [ ] Make the list of places to visit 🔼 ➕ 2026-11-06 ⏳ 2026-11-16
+	- [x] Renew the passport ➕ 2026-11-02 ✅ 2026-11-10
+	- [ ] Pack the suitcase ➕ 2026-11-06 ⏳ 2026-11-17
+- [ ] [[Publish the new version]] #work 🧭 [[Ship the public beta 🚀]] 👤 [[Carlos Ruiz]] 🔺 🆔 publicar01 ➕ 2026-11-07 ⏳ 2026-11-14 🔁 every week on Tuesday, Wednesday, Saturday ⛔ hz27lxby,uhp10lbf
+- [ ] Announce the release on the blog and social media 🧭 [[Ship the public beta 🚀]] 👤 [[Ana López]] #work 🔼 ➕ 2026-11-07 ⏳ 2026-11-15
+- [ ] [[Design meeting notes]] ⏫ ➕ 2026-11-10 ⏳ 2026-11-12
+	- [ ] Test ➕ 2026-11-12
+	- [ ] OK ➕ 2026-11-12
+- [ ] Idea: write an article about productivity with Obsidian ➕ 2026-10-30
+- [ ] Morning pages 🧭 [[Daily journaling 📓]] ➕ 2026-11-20
+- [ ] Tidy the desk and the downloads folder ➕ 2026-11-08
+- [x] Send the HOA receipt ➕ 2026-11-05 ✅ 2026-11-10 ⏳ 2026-11-10
+- [x] [[Book a table for Saturday]] ➕ 2026-11-06 ✅ 2026-11-11 ⏳ 2026-11-11
+- [x] Buy the birthday gift ➕ 2026-11-02 ✅ 2026-11-09 ⏳ 2026-11-09
+- [x] Update the résumé 🧭 [[The 2026 plan is written 📝]] ➕ 2026-10-27 ✅ 2026-11-07
+
+- [x] Review the dentist appointment #health ➕ 2026-11-06 ✅ 2026-11-11
+- [ ] Prepare the eye exam #health 🔺 🛫 2026-11-11 ➕ 2026-11-04 ⏳ 2026-11-13 📅 2026-11-23
+	- 2026-11-04T10:20:00+01:00: 👤 [[Carlos Ruiz]] Writing it down so it doesn't get lost.
+	- [ ] [[Confirm the annual blood test]] #health 🔼 ➕ 2026-10-19
+- [ ] Update the prescription that is still open #health 🔼 ➕ 2026-10-27 ⏳ 2026-10-31
+	- [ ] Wrap up the health plan #health 🧭 [[A sustainable training habit 💪]] ➕ 2026-11-09 ⏳ 2026-11-19
+- [ ] Document the physio session #health 👤 [[Ana López]] ➕ 2026-11-12 ⏳ 2026-12-28
+- [ ] Review the dental insurance #health 🔼 ➕ 2026-11-12 ⏳ 2026-11-23
+- [ ] [[Prepare the dermatologist appointment]] #health ⏫ ➕ 2026-11-12 ⏳ 2026-12-26 📅 2026-12-31
+- [x] Confirm the medication schedule #health ⏰ 18:30 ⏱️ 1h30m ➕ 2026-10-23 ⏳ 2026-10-27 ✅ 2026-10-28
+- [ ] Update the gynecology checkup #health 🔼 ➕ 2026-10-24 ⏳ 2026-11-05
+- [ ] Wrap up the blood pressure check #health 🔼 ➕ 2026-11-08
+- [ ] Document the new glasses #health ⏫ ➕ 2026-10-20
+	- > It doesn't block the rest, but it shouldn't go cold either.
+- [ ] [[Review the dental cleaning]] #health 🔼 ➕ 2026-11-03 ⏳ 2026-11-12 📅 2026-11-24
+- [ ] Prepare the lab results #health ⏱️ 1h30m 🔼 ➕ 2026-11-04
+- [ ] Confirm the vaccination record #health 🛫 2026-12-11 ➕ 2026-11-12 ⏳ 2026-12-14 📅 2026-12-21
+- [-] Prepare the eye exam that is still open #health ➕ 2026-10-24 ⏳ 2026-10-27 ❌ 2026-10-27
+- [-] Prepare the annual blood test for this week #health ⏰ 18:30 ➕ 2026-10-18 ⏳ 2026-10-25 ❌ 2026-10-25
+- [ ] [[Update the pending prescription for this week]] #health ⏰ 17:00 ➕ 2026-11-03 ⏳ 2026-11-14 📅 2026-11-22
+	- 2026-11-03T10:20:00+01:00: 👤 [[Marta Vidal]] We talked it through and agreed to keep going this way.
+- [ ] Document the blood pressure check for this week #health 🔼 ➕ 2026-11-12 ⏳ 2026-11-25 📅 2026-11-29
+	- 2026-11-12T09:20:00+01:00: 👤 [[Ana López]] We talked it through and agreed to keep going this way.
+- [ ] Wrap up the dental cleaning that is still open #health ➕ 2026-11-04 ⏳ 2026-11-13
+	- > One small decision is missing; the rest is already together.
+- [ ] Confirm the vaccination record that is still open #health ⏰ 18:30 🔼 🛫 2026-12-22 ➕ 2026-11-12 ⏳ 2026-12-25 📅 2026-12-31 🆔 kyx651s7
+	- 2026-11-12T11:20:00+01:00: 👤 [[Ana López]] Writing it down so it doesn't get lost.
+- [ ] Update the study light bulb #home ⏫ ➕ 2026-11-12 ⏳ 2026-11-26 📅 2026-12-02
+- [ ] [[Wrap up the air filter]] #home ⏱️ 1h30m 👤 [[Carlos Ruiz]] 🔼 ➕ 2026-11-12 ⏳ 2026-12-28
+	- 2026-11-12T18:20:00+01:00: 👤 [[Carlos Ruiz]] I looked at the previous version and little has changed.
+- [ ] Document the boiler service #home ➕ 2026-11-12 ⏳ 2026-11-24 📅 2026-11-27
+- [ ] Prepare the spare keys #home ➕ 2026-10-16 ⏳ 2026-10-28
+- [ ] Confirm the kitchen drain #home 🧭 [[Pause the kitchen until spring 🚧]] ⏫ ➕ 2026-11-12 ⏳ 2026-11-24
+- [x] [[Update the hallway shelf]] #home 👤 [[Marta Vidal]] ➕ 2026-11-05 ✅ 2026-11-05
+	- > Write down the next step before ending the day.
+- [ ] Wrap up the storage-room papers #home 👤 [[Marta Vidal]] 🔼 ➕ 2026-11-12 ⏳ 2026-11-27
+	- > One small decision is missing; the rest is already together.
+- [ ] Document the homeowners' association #home ➕ 2026-10-25 ⏳ 2026-10-27
+- [ ] Review the insurance claim #home ⏰ 21:15 ➕ 2026-10-29 ⏳ 2026-11-21 🆔 4r1u3sko
+- [ ] Prepare the bedroom paint #home ⏰ 21:14 🔔 0m ➕ 2026-10-18 ⏳ 2026-11-21 🆔 9gzhae69
+- [ ] Confirm the dripping tap #home 🔺 ➕ 2026-11-12 ⏳ 2027-01-08 📅 2027-01-19
+- [ ] [[Update the home alarm]] #home ⏱️ 45m ➕ 2026-11-12 ⏳ 2026-12-11
+- [x] Wrap up the sofa cushions #home ⏰ 08:30 ➕ 2026-10-22 ⏳ 2026-10-30 ✅ 2026-11-01
+- [ ] Document the living-room lamp #home 👤 [[Marta Vidal]] ➕ 2026-10-31 ⏳ 2026-11-11
+- [ ] Confirm the spare keys for this week #home 👤 [[Carlos Ruiz]] ⏫ ➕ 2026-11-12 ⏳ 2026-11-21 📅 2026-11-29
+	- > It doesn't block the rest, but it shouldn't go cold either.
+- [ ] Document the homeowners' association that is still open #home 🔁 every 2 weeks ➕ 2026-11-12 ⏳ 2026-12-03
+	- > It doesn't block the rest, but it shouldn't go cold either.
+- [-] [[Prepare the insurance claim that is still open]] #home 👤 [[Ana López]] ➕ 2026-10-30 ⏳ 2026-11-09 ❌ 2026-11-09
+	- > There's starting material in the project note.
+- [ ] Review the home alarm for this week #home 👤 [[Carlos Ruiz]] ➕ 2026-10-19
+	- > Write down the next step before ending the day.
+- [ ] Review this week's coffee #shopping ⏱️ 15m ➕ 2026-11-12 ⏳ 2026-11-26
+- [-] Prepare the detergent #shopping ➕ 2026-10-04 ⏳ 2026-10-16 ❌ 2026-10-16
+- [ ] Confirm the remote batteries #shopping 👤 [[Ana López]] 🔼 ➕ 2026-11-03 ⏳ 2026-11-17 📅 2026-11-19
+- [ ] [[Update the printer paper]] #shopping ➕ 2026-11-12 ⏳ 2026-12-18
+- [ ] Wrap up the olive oil #shopping 👤 [[Marta Vidal]] 🔼 ➕ 2026-11-12 ⏳ 2026-11-19
+- [x] Document the market fruit #shopping 👤 [[Ana López]] ➕ 2026-10-29 ⏳ 2026-11-02 ✅ 2026-11-03
+- [ ] Review the Epiphany gift #shopping ⏰ 18:30 👤 [[Ana López]] ➕ 2026-11-12 ⏳ 2026-12-25 🆔 l5di6lch
+- [ ] Prepare the missing food containers #shopping ⏰ 12:30 ➕ 2026-11-12 ⏳ 2027-01-20 🆔 no4koi6s
+- [ ] [[Confirm the hand soap]] #shopping ⏱️ 15m 🔼 ➕ 2026-11-06 ⏳ 2026-11-17 📅 2026-11-28
+	- > It doesn't block the rest, but it shouldn't go cold either.
+- [ ] Update the LED bulbs #shopping 👤 [[Ana López]] ➕ 2026-11-12 ⏳ 2027-01-05
+- [ ] Wrap up Sunday's bread #shopping ⏱️ 1h ➕ 2026-10-20
+- [ ] Document the big shopping list #shopping ⏱️ 30m 👤 [[Carlos Ruiz]] 🔺 🔁 every day ➕ 2026-11-11 ⏳ 2026-11-23
+	- 2026-11-11T17:20:00+01:00: 👤 [[Carlos Ruiz]] Writing it down so it doesn't get lost.
+- [ ] Review a spare umbrella #shopping ➕ 2026-11-07 ⏳ 2026-11-15
+- [ ] [[Prepare the new socks]] #shopping ➕ 2026-11-01 ⏳ 2026-11-12
+- [ ] Confirm the wine for dinner #shopping ⏰ 09:30 👤 [[Carlos Ruiz]] ➕ 2026-11-12 ⏳ 2027-01-12 📅 2027-01-17 🆔 slvcwrwu
+- [ ] Confirm the market fruit that is still open #shopping ➕ 2026-11-12 ⏳ 2026-12-30
+	- 2026-11-12T17:20:00+01:00: 👤 [[Carlos Ruiz]] Sign-off is still missing; the rest is ready.
+- [ ] Document the missing food containers for this week #shopping 👤 [[Carlos Ruiz]] ➕ 2026-11-12 ⏳ 2027-01-03
+	- 2026-11-12T12:20:00+01:00: 👤 [[Carlos Ruiz]] Better not to leave it until Friday.
+- [ ] Update Monday's report #work 👤 [[Ana López]] ➕ 2026-11-09 ⏳ 2026-11-15
+	- > One small decision is missing; the rest is already together.
+- [ ] [[Wrap up the meeting notes]] #work ⏰ 17:00 ⏫ ➕ 2026-11-11 ⏳ 2026-11-16 🆔 n2i0m2u8
+- [ ] Document the overdue email #work ⏰ 09:30 🔼 ➕ 2026-11-07 ⏳ 2026-11-20 📅 2026-11-25 🆔 5s4dvrxn
+- [x] Review the invoice still to send #work ➕ 2026-10-08 ⏳ 2026-10-15 ✅ 2026-10-15
+- [ ] Prepare the week's calendar #work ➕ 2026-11-12 ⏳ 2026-11-26 📅 2026-12-02
+- [ ] Confirm the short presentation #work 🔼 ➕ 2026-11-12 ⏳ 2026-12-28
+- [ ] [[Update the notes from the last call]] #work ⏱️ 2h 🔼 ➕ 2026-11-12 ⏳ 2027-01-15
+- [x] Wrap up the client's access #work ⏱️ 30m ➕ 2026-11-04 ✅ 2026-11-12
+- [ ] Document the budget draft #work ⏰ 19:15 🔼 ➕ 2026-11-12 ⏳ 2026-11-26 📅 2026-11-29 🆔 g83209gb
+- [ ] Review the shared folder #work ➕ 2026-10-22 ⏳ 2026-10-25
+- [ ] Prepare the order follow-up #work 👤 [[Marta Vidal]] ➕ 2026-10-20 ⏳ 2026-10-25
+- [ ] [[Confirm tomorrow's agenda]] #work ➕ 2026-11-12 ⏳ 2026-12-09 📅 2026-12-16
+- [ ] Update the summary for the team #work ➕ 2026-11-12 ⏳ 2027-01-11
+	- [x] Wrap up the task left half done #work ➕ 2026-10-11 ⏳ 2026-10-13 ✅ 2026-10-14
+- [ ] Document the contracts archive #work ⏰ 22:08 🔔 0m ➕ 2026-11-12 ⏳ 2026-11-21 🆔 kdbyqyy7
+- [ ] Wrap up the short presentation for this week #work ⏰ 22:09 🔔 0m 🔼 ➕ 2026-11-11 ⏳ 2026-11-21 📅 2026-11-29 🆔 x75hgxlj
+	- 2026-11-11T16:20:00+01:00: 👤 [[Marta Vidal]] Better not to leave it until Friday.
+- [ ] [[Document tomorrow's agenda that is still open]] #work ➕ 2026-11-04 ⏳ 2026-11-16 📅 2026-11-23
+	- > Compare it with the last time and note what changes.
+- [ ] Review the December flight #travel ⏰ 18:30 ⏱️ 30m 👤 [[Marta Vidal]] 🔼 ➕ 2026-11-12 ⏳ 2026-11-23 🆔 h2qosazn
+- [ ] Prepare lodging for the long weekend #travel ⏰ 08:30 ⏱️ 45m 👤 [[Marta Vidal]] ➕ 2026-10-24 ⏳ 2026-11-03 📅 2026-11-06
+	- [ ] Confirm the travel insurance #travel ⏰ 18:30 ➕ 2026-11-12 ⏳ 2026-12-24 🆔 2nk1hgqm
+- [ ] Update the carry-on suitcase #travel ⏱️ 1h30m 🔼 🛫 2026-11-09 ➕ 2026-11-11 ⏳ 2026-11-12
+- [x] [[Wrap up the train tickets]] #travel ➕ 2026-11-04 ⏳ 2026-11-08 ✅ 2026-11-08
+- [ ] Document the weekend itinerary #travel ➕ 2026-10-31
+	- [ ] Review the car booking #travel 🔼 ➕ 2026-11-06 ⏳ 2026-11-07
+- [ ] Prepare the plug adapter #travel 🔼 🔁 every friday 🛫 2026-11-16 ➕ 2026-11-12 ⏳ 2026-11-19 📅 2026-11-22
+- [ ] Confirm the city guide #travel 🔼 ➕ 2026-11-12 ⏳ 2026-11-24
+- [x] [[Update the photos from the last trip]] #travel ⏱️ 3h ➕ 2026-11-03 ⏳ 2026-11-08 ✅ 2026-11-10
+- [ ] Wrap up tomorrow's check-in #travel ➕ 2026-11-12 ⏳ 2026-11-20
+	- > One small decision is missing; the rest is already together.
+- [ ] Document the ride to the airport #travel ➕ 2026-11-12 ⏳ 2026-11-30
+- [x] Review the list of what fits in the suitcase #travel ➕ 2026-10-07 ⏳ 2026-10-11 ✅ 2026-10-12
+- [ ] Prepare the visa, just in case #travel ➕ 2026-11-12 ⏳ 2026-11-30
+- [ ] Confirm the offline map #travel ➕ 2026-11-12 ⏳ 2026-11-23 📅 2026-11-28
