@@ -372,6 +372,79 @@ describe("TaskEditor against an in-memory vault", () => {
 		const t = ctx.find("one");
 		expect(t.subtasks.map((s) => s.title)).toEqual(["sub", "new sub"]);
 	});
+
+	describe("new task with sub-tasks and dependencies", () => {
+		it("writes sub-tasks under the new task, after its description", async () => {
+			await ctx.ed.addTask({ title: "with kids", description: "why", subtasks: ["first", "  second  ", " "] });
+			const lines = ctx.vault.files.get("tasks/active.md")!.split("\n");
+			expect(lines[1]).toMatch(/^- \[ \] with kids ➕ /);
+			expect(lines[2]).toBe("\t- > why");
+			expect(lines[3]).toMatch(/^\t- \[ \] first ➕ /);
+			expect(lines[4]).toMatch(/^\t- \[ \] second ➕ /);
+			expect(ctx.find("with kids").subtasks.map((s) => s.title)).toEqual(["first", "second"]);
+		});
+
+		it("nests the sub-tasks one level under a new task that is itself a sub-task", async () => {
+			await ctx.ed.addTask({ title: "mid", parent: ctx.find("two"), subtasks: ["leaf"] });
+			const two = ctx.find("two");
+			expect(two.subtasks.map((s) => s.title)).toEqual(["mid"]);
+			expect(two.subtasks[0].subtasks.map((s) => s.title)).toEqual(["leaf"]);
+		});
+
+		it("is blocked by existing tasks, giving each an id when it has none", async () => {
+			const [two, rec] = ctx.findMany("two", "rec");
+			await ctx.ed.addTask({ title: "waits", blockedBy: [two, rec] });
+			const waits = ctx.find("waits");
+			expect(waits.blockers.map((b) => b.title).sort()).toEqual(["rec", "two"]);
+			expect(waits.isBlocked).toBe(true);
+			expect(ctx.find("two").id).toBeTruthy();
+			expect(ctx.find("rec").id).toBe("keepme"); // an id that exists stays
+			expect(waits.blockedBy).toContain("keepme");
+		});
+
+		it("blocks existing tasks: the new task gets an id and they point at it", async () => {
+			const [two, three] = ctx.findMany("two", "three");
+			await ctx.ed.addTask({ title: "gate", blocks: [two, three] });
+			const gate = ctx.find("gate");
+			expect(gate.id).toBeTruthy();
+			expect(gate.blocks.map((b) => b.title).sort()).toEqual(["three", "two"]);
+			expect(ctx.find("two").isBlocked).toBe(true);
+			// one id on the line, not repeated
+			expect(ctx.vault.files.get("tasks/active.md")!.match(/🆔/g)).toHaveLength(1);
+		});
+
+		it("keeps the blockers a task already has when it is also blocked", async () => {
+			await ctx.ed.addDependency(ctx.find("three"), ctx.find("rec"));
+			const [two, three] = ctx.findMany("two", "three");
+			await ctx.ed.addTask({ title: "gate", blocks: [three], blockedBy: [two] });
+			const gate = ctx.find("gate");
+			expect(gate.blockers.map((b) => b.title)).toEqual(["two"]);
+			expect(ctx.find("three").blockers.map((b) => b.title).sort()).toEqual(["gate", "rec"]);
+		});
+
+		it("rejects a task that would wait on something it also blocks, writing nothing", async () => {
+			await ctx.ed.addDependency(ctx.find("two"), ctx.find("three")); // two waits on three
+			const before = new Map(ctx.vault.files);
+			const [two, three] = ctx.findMany("two", "three");
+			// new waits on two, new blocks three, and three blocks two: new -> three -> two -> new
+			await expect(ctx.ed.addTask({ title: "loop", blockedBy: [two], blocks: [three] })).rejects.toBeInstanceOf(CycleError);
+			expect([...ctx.vault.files]).toEqual([...before]);
+		});
+
+		it("works when the parent is also a blocker, and writes the sub-tasks too", async () => {
+			const one = ctx.find("one");
+			await ctx.ed.addTask({ title: "child", parent: one, blockedBy: [one], subtasks: ["leaf"] });
+			const child = ctx.find("one").subtasks.find((s) => s.title === "child")!;
+			expect(child.blockers.map((b) => b.title)).toEqual(["one"]);
+			expect(child.subtasks.map((s) => s.title)).toEqual(["leaf"]);
+		});
+
+		it("can make a sub-task block its own parent", async () => {
+			const one = ctx.find("one");
+			await ctx.ed.addTask({ title: "child", parent: one, blocks: [one] });
+			expect(ctx.find("one").blockers.map((b) => b.title)).toEqual(["child"]);
+		});
+	});
 });
 
 describe("project sections", () => {

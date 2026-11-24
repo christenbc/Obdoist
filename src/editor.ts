@@ -194,6 +194,12 @@ export interface NewTask {
 	attachments?: PendingFile[];
 	/** create the note even when `attachments` is empty, and point the title at it */
 	makeNote?: boolean;
+	/** titles of sub-tasks written under the new task */
+	subtasks?: string[];
+	/** existing tasks that must be completed before this one (`⛔`) */
+	blockedBy?: Task[];
+	/** existing tasks this one blocks: each gets this task's `🆔` in its `⛔` */
+	blocks?: Task[];
 }
 
 /** Find the current index of a task's line, tolerating shifts caused by other edits. */
@@ -1286,7 +1292,7 @@ export class TaskEditor {
 		return n ? { recurrence: rule, target: n } : { recurrence: rule };
 	}
 
-	private buildLine(n: NewTask, indent: string): string {
+	private buildLine(n: NewTask, indent: string, deps: LinePatch = {}): string {
 		let line = `${indent}- [ ] ${n.title.trim()}`;
 		// the default only makes sense with a date to count back from
 		const reminders = n.reminders === undefined ? (n.due ? this.settings().defaultReminders : []) : n.reminders;
@@ -1300,43 +1306,86 @@ export class TaskEditor {
 			priority: n.priority && n.priority < 4 ? n.priority : undefined,
 			created: today(),
 			reminders: reminders.length ? reminders : undefined,
+			...deps,
 		});
 		return line;
 	}
 
 	async addTask(n: NewTask): Promise<string> {
+		const blockers = [...new Set(n.blockedBy ?? [])];
+		const blocked = [...new Set(n.blocks ?? [])];
+		// a task cannot wait on one it also blocks, directly or through other tasks
+		for (const b of blockers) for (const c of blocked) if (wouldCycle(c, b)) throw new CycleError();
 		const title = await this.materializeNote(n.title, n.attachments ?? [], !!n.makeNote);
 		n = { ...n, title };
-		if (n.parent) {
-			const parent = n.parent;
-			await this.mutate(parent, (lines, i, end) => {
-				const ci = this.childIndent(lines, i, end);
-				const out = [this.buildLine(n, ci)];
-				if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`${ci}\t- > ${l}`);
-				lines.splice(end + 1, 0, ...out);
-			});
-			return parent.path;
+
+		// blockers need an id before the new line can point at it. Do that first, so a failure leaves nothing half written.
+		const taken = new Set(this.index.byId.keys());
+		const blockerIds: string[] = [];
+		let parent = n.parent;
+		for (const b of blockers) {
+			let id = b.id;
+			if (!id) {
+				id = genId(taken);
+				taken.add(id);
+				await this.update(b, { id });
+				// the parent's line just changed: write the new child under the line as it is now
+				if (parent && b === parent) parent = { ...parent, raw: patchLine(parent.raw, { id }) };
+			}
+			blockerIds.push(id);
 		}
-		const path = this.targetPath(n.project);
-		const file = await this.ensureFile(path);
-		const line = this.buildLine(n, "");
-		const out = [line];
-		if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`\t- > ${l}`);
-		if (n.project) {
-			await this.proc(file, (data) => {
-				const eol = data.includes("\r\n") ? "\r\n" : "\n";
-				const lines = data.split(/\r?\n/);
-				insertBlock(lines, sectionInsertionIndex(lines, n.section ?? null), out);
-				const joined = lines.join(eol);
-				return joined.endsWith(eol) ? joined : joined + eol;
+		const ownId = blocked.length ? genId(taken) : undefined;
+		const deps: LinePatch = {};
+		if (blockerIds.length) deps.blockedBy = blockerIds;
+		if (ownId) deps.id = ownId;
+		const subs = (n.subtasks ?? []).map((s) => s.trim()).filter(Boolean);
+
+		const block = (indent: string): string[] => {
+			const out = [this.buildLine(n, indent, deps)];
+			if (n.description) for (const l of n.description.split(/\r?\n/)) out.push(`${indent}\t- > ${l}`);
+			for (const s of subs) out.push(this.buildLine({ title: s }, `${indent}\t`));
+			return out;
+		};
+
+		let path: string;
+		if (parent) {
+			const host = parent;
+			await this.mutate(host, (lines, i, end) => {
+				lines.splice(end + 1, 0, ...block(this.childIndent(lines, i, end)));
 			});
-			return path;
+			path = host.path;
+		} else {
+			path = this.targetPath(n.project);
+			const file = await this.ensureFile(path);
+			const out = block("");
+			if (n.project) {
+				await this.proc(file, (data) => {
+					const eol = data.includes("\r\n") ? "\r\n" : "\n";
+					const lines = data.split(/\r?\n/);
+					insertBlock(lines, sectionInsertionIndex(lines, n.section ?? null), out);
+					const joined = lines.join(eol);
+					return joined.endsWith(eol) ? joined : joined + eol;
+				});
+			} else {
+				await this.proc(file, (data) => {
+					const eol = data.includes("\r\n") ? "\r\n" : "\n";
+					const base = data.length && !data.endsWith("\n") ? data + eol : data;
+					return base + out.join(eol) + eol;
+				});
+			}
 		}
-		await this.proc(file, (data) => {
-			const eol = data.includes("\r\n") ? "\r\n" : "\n";
-			const base = data.length && !data.endsWith("\n") ? data + eol : data;
-			return base + out.join(eol) + eol;
-		});
+
+		// the task exists now: point the tasks it blocks at its id. One that fails does not undo the rest.
+		let failed = 0;
+		for (const c of blocked) {
+			try {
+				await this.update(c, { blockedBy: [...new Set([...c.blockedBy, ownId!])] });
+			} catch (e) {
+				failed++;
+				if (!(e instanceof StaleError)) console.error("[obdoist]", e);
+			}
+		}
+		if (failed) new Notice(t("task.stale"));
 		return path;
 	}
 

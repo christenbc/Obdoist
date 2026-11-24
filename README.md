@@ -119,6 +119,8 @@ A project, a member and a parent match by prefix (`@web` finds Web launch, `+ana
 
 **Keep in the name**, under the field, puts the date phrase back; the date and the time stay. Editing a task keeps every word. Rewriting the name reads it again, and the date, time and repeat chips follow what it says. A chip you change by hand holds until the next rewrite.
 
+**Sub-tasks and dependencies, before you add it.** Next to the chips, quick add has **Sub-task**, **Blocked by** and **Blocks**. Type a sub-task and press Enter to add it (Enter again for the next one; Ctrl/Cmd+Enter adds the task). **Blocked by** picks open tasks that must be completed first; **Blocks** picks open tasks that must wait for the new one. Nothing is written until **Add task**: the sub-tasks go under the new task, and Obdoist gives the tasks involved a `🆔` when they have none and writes the `⛔` links. A pair that would wait on each other, directly or through other tasks, is refused.
+
 ## When a task outgrows the line
 
 A task is a line. A paragraph of context fits under it as a description (`- >`) or a comment. Some tasks outgrow that: a brief, a spec, a page of notes you want to link, embed and find on their own. That content is a note. Keep the dates, the priority and the assignee on the line, and point the title at the note:

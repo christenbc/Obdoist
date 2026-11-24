@@ -1840,3 +1840,7 @@ button.tdt-graph-chip:focus-visible, button.tdt-graph-btn:focus-visible, .tdt-gr
 .tdt-ext-modal .tdt-ext-meta { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--text-muted); }
 .tdt-ext-modal .tdt-ext-feed { display: flex; align-items: center; gap: 6px; }
 .tdt-ext-modal .tdt-ext-desc { white-space: pre-wrap; margin-bottom: 12px; max-height: 40vh; overflow: auto; }
+
+/* Quick add: sub-tasks, blocked-by and blocks sections under the chips */
+.tdt-qa-deps:empty { display: none; }
+.tdt-qa-deps { margin-top: 4px; }

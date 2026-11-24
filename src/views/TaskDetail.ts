@@ -1,5 +1,5 @@
 import { effectiveTarget, joinRule, splitRule } from "../habitlog";
-import { App, Component, FuzzySuggestModal, Menu, Modal, Notice, setIcon } from "obsidian";
+import { App, Component, Menu, Modal, Notice, setIcon } from "obsidian";
 import type { LinePatch } from "../codec";
 import { parseYmd } from "../dates";
 import { wouldCycle } from "../deps";
@@ -7,7 +7,6 @@ import type { DetailEdits } from "../editor";
 import type { PendingFile } from "../tasknotes";
 import { locale, t } from "../i18n";
 import { renderInline, titleNoteLink } from "../inline";
-import { plainTitle } from "../parentmatch";
 import type ObdoistPlugin from "../main";
 import { memberKey } from "../members";
 import { showsAsInProgress, type ChildLine, type Priority, type ReminderOffset, type Task } from "../model";
@@ -22,22 +21,7 @@ import { confirmTaskDelete } from "./DeleteTask";
 import { openTaskSource } from "./openSource";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
 import { drawTaskProps, parseLabels, type NoteAttach } from "./TaskProps";
-
-class TaskPicker extends FuzzySuggestModal<Task> {
-	constructor(app: App, private items: Task[], private onPick: (t: Task) => void) {
-		super(app);
-		this.setPlaceholder(t("task.dep.pick"));
-	}
-	getItems(): Task[] {
-		return this.items;
-	}
-	getItemText(x: Task): string {
-		return `${plainTitle(x.title)}${x.project ? `  ·  ${x.project}` : ""}`;
-	}
-	onChooseItem(x: Task): void {
-		this.onPick(x);
-	}
-}
+import { TaskPicker } from "./TaskPicker";
 
 function formatTs(ts: string | undefined): string {
 	if (!ts) return "";
@@ -754,7 +738,7 @@ export class TaskDetailModal extends Modal {
 	private pickBlocker(): void {
 		const task = this.task;
 		const items = this.plugin.index.all.filter((x) => !x.done && x !== task && !this.blockers.includes(x));
-		new TaskPicker(this.app, items, (picked) => {
+		new TaskPicker(this.app, items, t("task.dep.pick"), (picked) => {
 			if (wouldCycle(task, picked)) {
 				new Notice(t("task.dep.cycle"));
 				return;

@@ -10,12 +10,14 @@ import { findMember, type Member } from "./members";
 import type { Priority, ReminderOffset, Task } from "./model";
 import { remindersEqual } from "./reminders";
 import { matchParent, matchProject, plainTitle, type ParentCandidate } from "./parentmatch";
+import { wouldCycle } from "./deps";
 import { norm } from "./query";
 import { setParentInTitle } from "./projecttoken";
 import { attachLinkSuggest } from "./views/LinkSuggest";
 import { attachParentSuggest } from "./views/ParentSuggest";
 import { attachProjectSuggest } from "./views/ProjectSuggest";
 import { attachTagSuggest } from "./views/TagSuggest";
+import { TaskPicker } from "./views/TaskPicker";
 import { drawTaskProps, parseLabels, type NoteAttach, type PropDraft } from "./views/TaskProps";
 import { openPopover, popItem } from "./views/Popover";
 import { autosizeTextarea, bindTitleField } from "./views/titlefield";
@@ -143,6 +145,8 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 	};
 }
 
+type DepKind = "sub" | "blockedBy" | "blocks";
+
 export class QuickAddModal extends Modal {
 	private manual: Partial<Parsed> = {};
 	/** When set, the recognised date words stay in the saved name. The date still applies. */
@@ -159,6 +163,16 @@ export class QuickAddModal extends Modal {
 	private descLinks?: { busy(): boolean };
 	/** Task chosen from the `/` suggestions, when two tasks share a title. */
 	private parentPick?: string;
+	// -- sub-tasks and dependencies, written with the task on Add
+	private subtasks: string[] = [];
+	/** tasks the new one waits on (`⛔`) */
+	private blockers: Task[] = [];
+	/** tasks the new one blocks */
+	private blocks: Task[] = [];
+	/** sections the user opened before adding anything to them */
+	private openDeps = new Set<DepKind>();
+	private depsEl!: HTMLElement;
+	private subInput?: HTMLInputElement;
 	/** files and "create note" queued until Add */
 	private noteAttach: NoteAttach = {
 		files: [],
@@ -276,6 +290,7 @@ export class QuickAddModal extends Modal {
 		addDesc.addEventListener("click", openDesc);
 
 		this.propsEl = contentEl.createDiv({ cls: "tdt-props" });
+		this.depsEl = contentEl.createDiv({ cls: "tdt-qa-deps" });
 		this.input.addEventListener("input", () => this.sync());
 
 		const footer = contentEl.createDiv({ cls: "tdt-modal-footer" });
@@ -297,6 +312,7 @@ export class QuickAddModal extends Modal {
 		contentEl.addEventListener("keydown", onEnter);
 
 		this.sync();
+		this.drawDeps();
 		if (!this.plugin.index.built) {
 			void this.plugin.index.ensureBuilt().then(() => {
 				if (this.input?.isConnected) this.sync();
@@ -395,6 +411,151 @@ export class QuickAddModal extends Modal {
 			onPickParent: (anchor) => this.openParentPicker(anchor),
 			note: this.noteAttach,
 		});
+		this.drawDepAdders(this.propsEl);
+	}
+
+	// ------------------------------------------------- sub-tasks and dependencies
+
+	private depActive(kind: DepKind): boolean {
+		const items = kind === "sub" ? this.subtasks : kind === "blockedBy" ? this.blockers : this.blocks;
+		return items.length > 0 || this.openDeps.has(kind);
+	}
+
+	/** Next to the chips: one button for each section that is still empty. */
+	private drawDepAdders(box: HTMLElement): void {
+		const adder = (icon: string, text: string, go: () => void) => {
+			const b = box.createEl("button", { cls: "tdt-prop is-empty is-add", type: "button" });
+			setIcon(b.createSpan({ cls: "tdt-ico" }), icon);
+			b.createSpan({ cls: "tdt-prop-text", text });
+			b.addEventListener("click", go);
+		};
+		if (!this.depActive("sub")) {
+			adder("plus", t("detail.addSubtask"), () => {
+				this.openDeps.add("sub");
+				this.redrawDeps(true);
+			});
+		}
+		if (!this.depActive("blockedBy")) adder("plus", t("detail.addBlocker"), () => this.pickDep("blockedBy"));
+		if (!this.depActive("blocks")) adder("plus", t("detail.addBlocks"), () => this.pickDep("blocks"));
+	}
+
+	/** Something changed in the lists: redraw the chips' add buttons and the sections. */
+	private redrawDeps(focusSub = false): void {
+		this.sync();
+		this.drawDeps(focusSub);
+	}
+
+	private drawDeps(focusSub = false): void {
+		const box = this.depsEl;
+		if (!box) return;
+		box.empty();
+		this.subInput = undefined;
+
+		if (this.depActive("sub")) {
+			this.section(box, t("task.subtasks"), this.subtasks.length ? String(this.subtasks.length) : "", (body) => {
+				this.subtasks.forEach((title, idx) => {
+					const r = body.createDiv({ cls: "tdt-sub is-pending is-new" });
+					r.createSpan({ cls: "tdt-check is-new-mark" });
+					r.createDiv({ cls: "tdt-sub-title", text: title });
+					this.removeBtn(r, () => {
+						this.subtasks.splice(idx, 1);
+						this.redrawDeps();
+					});
+				});
+				const input = body.createEl("input", { cls: "tdt-inline-input", type: "text", attr: { placeholder: t("task.addSub.ph") } });
+				this.subInput = input;
+				const links = attachLinkSuggest(this.app, input);
+				input.addEventListener("keydown", (e) => {
+					// Enter adds the sub-task; only Ctrl/Cmd+Enter reaches the dialog and saves it
+					if (e.key !== "Enter" || e.metaKey || e.ctrlKey) return;
+					e.stopPropagation();
+					if (e.isComposing || links.busy()) return;
+					e.preventDefault();
+					if (this.takeSubtaskInput()) this.redrawDeps(true);
+				});
+				if (focusSub) setTimeout(() => input.focus(), 0);
+			});
+		}
+		if (this.depActive("blockedBy")) {
+			this.section(box, t("task.blockedBy"), this.blockers.length ? String(this.blockers.length) : "", (body) => {
+				for (const b of this.blockers) this.depRow(body, b, () => (this.blockers = this.blockers.filter((x) => x !== b)));
+				this.addDepButton(body, "blockedBy");
+			});
+		}
+		if (this.depActive("blocks")) {
+			this.section(box, t("task.blocks"), this.blocks.length ? String(this.blocks.length) : "", (body) => {
+				for (const b of this.blocks) this.depRow(body, b, () => (this.blocks = this.blocks.filter((x) => x !== b)));
+				this.addDepButton(body, "blocks");
+			});
+		}
+	}
+
+	/** Move what is typed in the sub-task field into the list. False when it was empty. */
+	private takeSubtaskInput(): boolean {
+		const v = this.subInput?.value.trim();
+		if (!v) return false;
+		this.subtasks.push(v);
+		if (this.subInput) this.subInput.value = "";
+		return true;
+	}
+
+	private section(parent: HTMLElement, title: string, count: string, build: (body: HTMLElement) => void): void {
+		const sec = parent.createDiv({ cls: "tdt-fold" });
+		const head = sec.createEl("button", { cls: "tdt-fold-head", type: "button", attr: { "aria-expanded": "true" } });
+		head.createSpan({ cls: "tdt-fold-title", text: title });
+		if (count) head.createSpan({ cls: "tdt-fold-count", text: count });
+		setIcon(head.createSpan({ cls: "tdt-fold-chev" }), "chevron-down");
+		build(sec.createDiv({ cls: "tdt-fold-body" }));
+		head.addEventListener("click", () => {
+			sec.toggleClass("is-collapsed", !sec.hasClass("is-collapsed"));
+			head.setAttr("aria-expanded", String(!sec.hasClass("is-collapsed")));
+		});
+	}
+
+	private removeBtn(row: HTMLElement, onRemove: () => void): void {
+		const x = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("task.dep.remove"), type: "button" } });
+		setIcon(x, "x");
+		x.addEventListener("click", onRemove);
+	}
+
+	private depRow(parent: HTMLElement, task: Task, onRemove: () => void): void {
+		const r = parent.createDiv({ cls: "tdt-dep" });
+		setIcon(r.createSpan({ cls: "tdt-ico" }), "circle");
+		r.createDiv({ cls: "tdt-dep-title", text: plainTitle(task.title) });
+		if (task.project) r.createSpan({ cls: "tdt-chip", text: task.project });
+		this.removeBtn(r, () => {
+			onRemove();
+			this.redrawDeps();
+		});
+	}
+
+	private addDepButton(parent: HTMLElement, kind: "blockedBy" | "blocks"): void {
+		const b = parent.createEl("button", { cls: "tdt-link-btn", type: "button" });
+		setIcon(b.createSpan({ cls: "tdt-ico" }), "plus");
+		b.createSpan({ text: t("task.dep.add") });
+		b.addEventListener("click", () => this.pickDep(kind));
+	}
+
+	/** Choose an open task this one waits on, or one it blocks. */
+	private pickDep(kind: "blockedBy" | "blocks"): void {
+		const taken = new Set<Task>([...this.blockers, ...this.blocks]);
+		const items = this.plugin.index.all.filter((x) => !x.done && !taken.has(x));
+		new TaskPicker(this.app, items, t(kind === "blockedBy" ? "task.dep.pick" : "task.blocks.pick"), (picked) => {
+			// A blocks B and B blocks A: neither could ever be completed
+			const cycle = kind === "blockedBy" ? this.blocks.some((c) => wouldCycle(c, picked)) : this.blockers.some((b) => wouldCycle(picked, b));
+			if (cycle) {
+				new Notice(t("task.dep.cycle"));
+				return;
+			}
+			(kind === "blockedBy" ? this.blockers : this.blocks).push(picked);
+			this.redrawDeps();
+		}).open();
+	}
+
+	/** The task as it is in the index now: the dialog may have stayed open while a note changed. */
+	private freshTask(task: Task): Task | undefined {
+		const all = this.plugin.index.all;
+		return all.find((x) => x.key === task.key && x.raw === task.raw) ?? all.find((x) => x.path === task.path && x.raw === task.raw);
 	}
 
 	private setParent(task: Task | null): void {
@@ -463,6 +624,13 @@ export class QuickAddModal extends Modal {
 			return;
 		}
 		const parent = this.resolveParent(e);
+		this.takeSubtaskInput(); // what is typed in the sub-task field counts, even without Enter
+		const blockedBy = this.blockers.map((b) => this.freshTask(b));
+		const blocks = this.blocks.map((b) => this.freshTask(b));
+		if (blockedBy.includes(undefined) || blocks.includes(undefined)) {
+			new Notice(t("task.stale"));
+			return;
+		}
 		const ed = this.plugin.editor;
 		const path = await ed.run(() =>
 			ed.addTask({
@@ -481,6 +649,9 @@ export class QuickAddModal extends Modal {
 				section: !parent && e.project && e.project === this.prefill.project ? this.prefill.section : undefined,
 				attachments,
 				makeNote: this.noteAttach.makeNote || undefined,
+				subtasks: this.subtasks.length ? [...this.subtasks] : undefined,
+				blockedBy: blockedBy.length ? (blockedBy as Task[]) : undefined,
+				blocks: blocks.length ? (blocks as Task[]) : undefined,
 			}),
 		);
 		if (path) {

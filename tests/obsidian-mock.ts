@@ -18,6 +18,10 @@ export class Setting {}
 export class SettingGroup {}
 export class Plugin {}
 export class Modal {}
+export class FuzzySuggestModal<T = unknown> extends Modal {
+	setPlaceholder(_text: string) {}
+	declare getItems: () => T[];
+}
 export const setIcon = () => {};
 export const Platform = { isMobile: false };
 export class AbstractInputSuggest<T = unknown> {
