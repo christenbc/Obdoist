@@ -589,7 +589,6 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		if (!Platform.isDesktopApp) {
 			new Setting(el).setName(t("set.ai")).setDesc(t("set.ai.desktop"));
 			this.renderCalendars();
-			this.renderCalendarSync();
 			this.renderConnect();
 			this.mountFunding();
 			return;
@@ -627,7 +626,6 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			);
 		}
 		this.renderCalendars();
-		this.renderCalendarSync();
 		this.renderConnect();
 		this.mountFunding();
 	}
@@ -731,11 +729,9 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		});
 	}
 
-	/** Pro: tasks with a date and a time on a calendar named Obdoist in Google or Outlook, and its moves back into the tasks. */
-	private renderCalendarSync(): void {
+	/** Tasks with a date and a time on a calendar named Obdoist in Google or Outlook, and its moves back into the tasks. */
+	private renderCalendarSync(group: SettingGroup): void {
 		const s = this.plugin.settings;
-		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
-		group.addSetting((setting) => setting.setName(t("cal.sync.title")).setDesc(t("cal.sync.desc")));
 		if (!s.accountToken) {
 			group.addSetting((setting) => {
 				setting.setDesc(t("cal.sync.needAccount"));
@@ -850,22 +846,11 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		});
 	}
 
-	/** Account for the morning email. The local reminder watch does not read this. */
+	/** One card for the Obdoist account: the sign-in and the calendar sync. The morning email hour is set on the account page. */
 	private renderConnect(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
-		group.addSetting((setting) => setting.setName(t("connect.title")).setDesc(t("connect.desc")));
-		group.addSetting((setting) =>
-			setting.setName(t("connect.hour")).addText((x) => {
-				x.inputEl.type = "time";
-				x.setValue(s.digestHour).onChange(async (v) => {
-					const next = clockSetting(v, DEFAULT_SETTINGS.digestHour);
-					if (next !== v) x.setValue(next);
-					s.digestHour = next;
-					await this.plugin.saveSettings();
-				});
-			}),
-		);
+		group.addSetting((setting) => setting.setName(t("connect.card.title")).setDesc(t("connect.card.desc")));
 		const connected = !!s.accountToken;
 		group.addSetting((setting) => {
 			setting.setName(connected ? t("connect.connected") : t("connect.signIn"));
@@ -886,6 +871,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				);
 			}
 		});
+		this.renderCalendarSync(group);
 	}
 
 	/** Last block in the settings list. It stays; only the task-view note can be dismissed. */
