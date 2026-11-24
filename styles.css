@@ -765,14 +765,17 @@ button.tdt-cal-seg-btn.is-active { background: var(--background-primary); color:
 .tdt-tg-x { overflow-x: auto; margin: 0 -2px; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .tdt-tg { --tdt-gutter: 52px; min-width: calc(var(--tdt-gutter) + var(--tdt-cols) * 92px); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .tdt-tg > .tdt-tg-row:not(.tdt-tg-body) { flex: none; }
-.tdt-tg-row { display: grid; grid-template-columns: var(--tdt-gutter) repeat(var(--tdt-cols), minmax(0, 1fr)); }
+.tdt-tg-row { display: grid; grid-template-columns: var(--tdt-gutter) minmax(0, 1fr); }
+/* the days of a row sit on a strip wider than the row (a few extra days each side) that a horizontal swipe slides */
+.tdt-tg-clip { min-width: 0; overflow-x: clip; }
+.tdt-tg-track { display: grid; grid-template-columns: repeat(var(--tdt-total), minmax(0, 1fr)); width: calc(100% * var(--tdt-total) / var(--tdt-cols)); will-change: transform; }
 .tdt-tg-gutter { font-size: 10px; color: var(--text-faint); padding: 4px 6px 0 0; text-align: right; }
 .tdt-tg-head { border-bottom: 1px solid var(--background-modifier-border); }
 .tdt-tg-dh { display: flex; align-items: baseline; justify-content: center; gap: 5px; padding: 6px 0; color: var(--text-muted); font-size: var(--font-ui-small); border-left: 1px solid var(--background-modifier-border); }
 .tdt-tg-dow { text-transform: capitalize; }
 .tdt-tg-dnum { font-weight: 600; color: var(--text-normal); min-width: 22px; text-align: center; line-height: 22px; border-radius: 12px; }
 .tdt-tg-dh.is-today .tdt-tg-dnum { background: var(--tdt-accent); color: var(--text-on-accent); padding: 0 5px; }
-.tdt-tg-allday { border-bottom: 1px solid var(--background-modifier-border); min-height: 28px; align-items: start; }
+.tdt-tg-allday { position: relative; z-index: 5; border-bottom: 1px solid var(--background-modifier-border); min-height: 28px; align-items: start; }
 .tdt-tg-adcell { position: relative; padding: 3px 2px; border-left: 1px solid var(--background-modifier-border); min-width: 0; align-self: stretch; }
 .tdt-tg-adbox { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tdt-tg-adlist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

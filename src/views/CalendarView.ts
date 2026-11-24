@@ -9,6 +9,7 @@ import { navKey, showsAsInProgress, type CalRange, type Task } from "../model";
 import type { CalendarFeed, ExtEvent } from "../ics";
 import { packLanes } from "../extlayout";
 import { ExtEventModal } from "./ExtEventModal";
+import { createDaySwipe } from "./dayswipe";
 import { applyToDragged, beginTaskDrag, droppedTasks, endTaskDrag, renderRow, toggleTask, type UICtx } from "./TaskRow";
 
 const HOUR_PX = 48;
@@ -19,6 +20,83 @@ let focus: string | undefined; // anchor date: month = its month, week/3days/day
 let selected: string | undefined; // selected day (month agenda)
 const tgScroll = new Map<string, { x: number; y: number }>(); // time-grid scroll of each screen
 let nowTimer: number | undefined;
+let weekFree = false; // a horizontal swipe moved the week by single days: it starts on the anchor day instead of the week start
+
+/** One drawn day of the time grid: its header, all-day cell and hour column. */
+interface DayCols {
+	date: string;
+	els: HTMLElement[];
+}
+
+/** The time grid on screen: what the horizontal swipe moves. Set on every draw. */
+interface LiveGrid {
+	wrap: HTMLElement;
+	clip: HTMLElement; // the visible part of a row, to measure a day by
+	scroll: HTMLElement;
+	tracks: HTMLElement[]; // the rows' strips of days, which slide
+	n: number; // days in view
+	range: CalRange;
+	anchor: string; // the first day in view when the swipe is at rest (offset 0)
+	firstDay: () => string; // the first day drawn
+	total: () => number; // days drawn
+	fit: (anchor: string, offset: number) => void; // draws the days an offset needs, drops the ones far away
+}
+let live: LiveGrid | undefined;
+let titleAt: ((first: string) => void) | undefined; // paints the header title for a grid whose first day in view is this one
+let snapFrame: number | undefined;
+
+/** Extra days drawn on each side of the time grid, so a swipe has something to reveal. */
+const bufferFor = (n: number) => Math.max(3, n);
+
+/** Slides the strips to `days` (fractions included) from the anchor day. */
+function paintOffset(days: number): void {
+	const g = live;
+	if (!g) return;
+	g.fit(g.anchor, days);
+	const x = (-(diffDays(g.anchor, g.firstDay()) + days) / g.total()) * 100;
+	for (const tr of g.tracks) tr.style.transform = `translateX(${x}%)`;
+	titleAt?.(addDays(g.anchor, Math.round(days)));
+}
+
+/** The swipe is over: the days landed on a whole day, which becomes the new rest position. No redraw. */
+function commitSwipe(days: number): void {
+	swipe.reset();
+	const g = live;
+	if (!g || !g.wrap.isConnected) return;
+	if (days !== 0) {
+		g.anchor = addDays(g.anchor, days);
+		focus = g.anchor;
+		if (g.range === "week") weekFree = true;
+	}
+	paintOffset(0);
+}
+
+const swipe = createDaySwipe({
+	width: () => (live ? live.clip.clientWidth / live.n : 0),
+	move: paintOffset,
+	settle: (from) => {
+		const to = Math.round(from);
+		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+		if (to === from || reduce) return commitSwipe(to);
+		const t0 = performance.now();
+		const ms = 140;
+		const step = (now: number) => {
+			const p = Math.min(1, (now - t0) / ms);
+			swipe.offset = from + (to - from) * (1 - (1 - p) ** 3);
+			paintOffset(swipe.offset);
+			if (p < 1) snapFrame = window.requestAnimationFrame(step);
+			else {
+				snapFrame = undefined;
+				commitSwipe(to);
+			}
+		};
+		snapFrame = window.requestAnimationFrame(step);
+	},
+	interrupt: () => {
+		if (snapFrame !== undefined) window.cancelAnimationFrame(snapFrame);
+		snapFrame = undefined;
+	},
+});
 const allDayOpenOverride = new Map<string, boolean>(); // per-day choice for this session
 let allDayOpenSetting: boolean | undefined;
 let adOutside: ((e: MouseEvent) => void) | undefined; // closes a floating all-day list on an outside click
@@ -45,9 +123,15 @@ function stepFor(range: CalRange): number {
 	return range === "week" ? 7 : range === "3days" ? 3 : 1;
 }
 
+/** Moves the anchor one page: a year, a month, a week, 3 days or a day. */
+function stepFocus(range: CalRange, dir: 1 | -1, days = stepFor(range)): void {
+	focus = range === "year" ? addMonths(focus!, dir * 12) : range === "month" ? addMonths(focus!, dir) : addDays(focus!, dir * days);
+	if (range === "month" || range === "year") selected = focus;
+}
+
 function visibleDays(range: CalRange, f: string, weekStart: number): string[] {
 	if (range === "week") {
-		const s = startOfWeek(f, weekStart);
+		const s = weekFree ? f : startOfWeek(f, weekStart);
 		return Array.from({ length: 7 }, (_, i) => addDays(s, i));
 	}
 	if (range === "3days") return Array.from({ length: 3 }, (_, i) => addDays(f, i));
@@ -97,14 +181,15 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 			: range === "month"
 				? monthGridDays(focus, weekStart)
 				: visibleDays(range, focus, weekStart);
-	const ext = externalByDate(ctx, shown[0], shown[shown.length - 1]);
+	const pad = range === "year" || range === "month" ? 0 : bufferFor(shown.length); // a time grid also draws days beyond the edges
+	const ext = externalByDate(ctx, addDays(shown[0], -pad), addDays(shown[shown.length - 1], pad));
 	// subscribed calendars: draw what is cached now, then once more if a download brought something new
 	void ctx.plugin.ics.refresh().then((changed) => {
 		if (changed && wrap.isConnected) rerender();
 	});
 	if (range === "year") renderYear(wrap, byDate, deadlines, ext, ctx, weekStart);
 	else if (range === "month") renderMonth(wrap, byDate, deadlines, ext, ctx, weekStart, rerender);
-	else renderTimeGrid(wrap, byDate, deadlines, ext, ctx, shown);
+	else renderTimeGrid(wrap, byDate, deadlines, ext, ctx, shown, range, rerender);
 }
 
 /** The days the month grid draws, other months' edge days included. */
@@ -143,20 +228,24 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 	const head = wrap.createDiv({ cls: "tdt-cal-head" });
 	const loc = locale();
 	let title: string;
+	titleAt = undefined;
 	if (range === "year") {
 		title = String(parseYmd(focus!).getFullYear());
 	} else if (range === "month") {
 		title = new Intl.DateTimeFormat(loc, { month: "long", year: "numeric" }).format(parseYmd(focus!));
 	} else {
-		const days = visibleDays(range, focus!, weekStart);
-		const a = parseYmd(days[0]);
-		const b = parseYmd(days[days.length - 1]);
-		title =
-			days.length === 1
+		const n = visibleDays(range, focus!, weekStart).length;
+		const paint = (first: string) => {
+			const a = parseYmd(first);
+			const b = parseYmd(addDays(first, n - 1));
+			return n === 1
 				? new Intl.DateTimeFormat(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(a)
 				: new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric" }).formatRange(a, b);
+		};
+		title = paint(visibleDays(range, focus!, weekStart)[0]);
+		titleAt = (first) => titleEl.setText(paint(first));
 	}
-	head.createDiv({ cls: "tdt-cal-title", text: title });
+	const titleEl = head.createDiv({ cls: "tdt-cal-title", text: title });
 
 	// range switcher: always visible (a native <select> got squeezed out on phones)
 	const seg = head.createDiv({ cls: "tdt-cal-seg", attr: { role: "tablist", "aria-label": t("cal.range") } });
@@ -165,6 +254,7 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 		ctx.owner.registerDomEvent(b, "click", () => {
 			if (r === range) return;
 			tgScroll.delete(navKey(ctx.nav));
+			weekFree = false;
 			ctx.setView({ calRange: r });
 		});
 	}
@@ -172,8 +262,7 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 	const right = head.createDiv({ cls: "tdt-cal-nav" });
 
 	const move = (dir: 1 | -1) => {
-		focus = range === "year" ? addMonths(focus!, dir * 12) : range === "month" ? addMonths(focus!, dir) : addDays(focus!, dir * stepFor(range));
-		if (range === "month" || range === "year") selected = focus;
+		stepFocus(range, dir);
 		rerender();
 	};
 	const mk = (icon: string, label: string, fn: () => void, text?: string) => {
@@ -190,6 +279,7 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 			focus = ctx.todayS;
 			selected = ctx.todayS;
 			tgScroll.delete(navKey(ctx.nav));
+			weekFree = false;
 			rerender();
 		},
 		t("cal.today"),
@@ -442,28 +532,29 @@ function renderTimeGrid(
 	ext: Map<string, ExtEvent[]>,
 	ctx: UICtx,
 	days: string[],
+	range: CalRange,
+	rerender: () => void,
 ): void {
 	const ed = ctx.plugin.editor;
 	syncAllDayDefault(ctx.plugin.settings.allDayOpen);
 	const n = days.length;
 	const scroller = wrap.createDiv({ cls: "tdt-tg-x" });
 	const tg = scroller.createDiv({ cls: "tdt-tg" });
+	const buffer = bufferFor(n);
+	const strip = (row: HTMLElement) => row.createDiv({ cls: "tdt-tg-clip" }).createDiv({ cls: "tdt-tg-track" });
 	tg.style.setProperty("--tdt-cols", String(n));
 	tg.style.setProperty("--tdt-hour", `${HOUR_PX}px`);
 
 	// day headers
 	const head = tg.createDiv({ cls: "tdt-tg-row tdt-tg-head" });
 	head.createDiv({ cls: "tdt-tg-gutter" });
+	const headTrack = strip(head);
 	const dow = new Intl.DateTimeFormat(locale(), { weekday: "short" });
-	for (const d of days) {
-		const h = head.createDiv({ cls: `tdt-tg-dh${d === ctx.todayS ? " is-today" : ""}` });
-		h.createSpan({ cls: "tdt-tg-dow", text: dow.format(parseYmd(d)) });
-		h.createSpan({ cls: "tdt-tg-dnum", text: String(parseYmd(d).getDate()) });
-	}
 
 	// all-day row (tasks with a date but no time)
 	const allday = tg.createDiv({ cls: "tdt-tg-row tdt-tg-allday" });
 	allday.createDiv({ cls: "tdt-tg-gutter", text: t("cal.allday") });
+	const adTrack = strip(allday);
 	const dropOnDay = (cell: HTMLElement, date: string, withTime: (e: DragEvent) => string | null) => {
 		ctx.owner.registerDomEvent(cell, "dragover", (e) => {
 			if (!e.dataTransfer?.types.includes("text/tdt-task")) return;
@@ -519,7 +610,49 @@ function renderTimeGrid(
 	allday.toggleClass("is-inline", inlineOpen);
 	const closers: Array<() => void> = [];
 	const pendingOpen: Array<() => void> = [];
-	for (const d of days) {
+	let ready = false; // the first days are in: days drawn from now on open their lists on the next frame
+
+	// hour grid (the whole day, rest hours shaded)
+	const scroll = tg.createDiv({ cls: "tdt-tg-scroll" });
+	const body = scroll.createDiv({ cls: "tdt-tg-row tdt-tg-body" });
+	const gutter = body.createDiv({ cls: "tdt-tg-gutter tdt-tg-hours" });
+	const bodyTrack = strip(body);
+	const bands = ctx.plugin.settings.shadeRest ? restBands(ctx.plugin.settings.restStart, ctx.plugin.settings.restEnd) : [];
+	const paintRest = (parent: HTMLElement) => {
+		for (const band of bands) {
+			const shade = parent.createDiv({ cls: "tdt-tg-rest", attr: { "aria-hidden": "true" } });
+			shade.style.top = `${(band.start / 60) * HOUR_PX}px`;
+			shade.style.height = `${((band.end - band.start) / 60) * HOUR_PX}px`;
+		}
+	};
+	paintRest(gutter);
+	const hourFmt = new Intl.DateTimeFormat(locale(), { hour: "numeric" });
+	for (let h = 1; h < 24; h++) {
+		const l = gutter.createDiv({ cls: "tdt-tg-hour", text: hourFmt.format(new Date(2000, 0, 1, h)) });
+		l.style.top = `${h * HOUR_PX}px`;
+	}
+
+	const minutesAt = (col: HTMLElement, clientY: number, grab = 0) => {
+		const y = clientY - col.getBoundingClientRect().top - grab;
+		const m = Math.round(((y / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
+		return Math.max(0, Math.min(1440 - SNAP_MIN, m));
+	};
+
+	const nowTop = () => {
+		const d = new Date();
+		return `${((d.getHours() * 60 + d.getMinutes()) / 60) * HOUR_PX}px`;
+	};
+
+	let earliest = Infinity;
+	let todayShown = false; // today is one of the days in view, not just one of the extra ones
+
+	/** One day: its header, its all-day cell and its hour column. They go before or after the days drawn so far. */
+	const drawDay = (d: string, before: boolean): DayCols => {
+		const inView = days.includes(d);
+		const h = headTrack.createDiv({ cls: `tdt-tg-dh${d === ctx.todayS ? " is-today" : ""}` });
+		h.createSpan({ cls: "tdt-tg-dow", text: dow.format(parseYmd(d)) });
+		h.createSpan({ cls: "tdt-tg-dnum", text: String(parseYmd(d).getDate()) });
+
 		const entries: Array<(parent: HTMLElement) => HTMLElement> = [
 			...(byDate.get(d) ?? []).filter((x) => !x.time).map((task) => (parent: HTMLElement) => renderAllDayEntry(parent, task, d, false)),
 			...(deadlines.get(d) ?? []).map((task) => (parent: HTMLElement) => renderAllDayEntry(parent, task, d, true)),
@@ -527,7 +660,7 @@ function renderTimeGrid(
 		];
 		const limit = ctx.plugin.settings.allDayLimit;
 		const wantsOpen = entries.length > limit && (allDayOpenOverride.get(d) ?? inlineOpen);
-		const cell = allday.createDiv({ cls: `tdt-tg-adcell${inlineOpen ? "" : " is-floating"}` });
+		const cell = adTrack.createDiv({ cls: `tdt-tg-adcell${inlineOpen ? "" : " is-floating"}` });
 		const box = cell.createDiv({ cls: "tdt-tg-adbox" });
 		const list = box.createDiv({ cls: "tdt-tg-adlist" });
 		entries.forEach((draw, i) => {
@@ -563,6 +696,7 @@ function renderTimeGrid(
 			});
 			if (wantsOpen) {
 				if (inlineOpen) setOpen(true);
+				else if (ready) window.requestAnimationFrame(() => cell.isConnected && setOpen(true));
 				else pendingOpen.push(() => setOpen(true)); // needs layout to measure the closed height
 			}
 		}
@@ -571,57 +705,8 @@ function renderTimeGrid(
 			if (el === cell || el === box || el === list) ctx.quickAdd({ due: d });
 		});
 		dropOnDay(cell, d, () => null);
-	}
-	if (pendingOpen.length) {
-		window.requestAnimationFrame(() => {
-			if (wrap.isConnected) for (const open of pendingOpen) open();
-		});
-	}
-	if (adOutside) document.removeEventListener("click", adOutside);
-	adOutside = undefined;
-	if (!inlineOpen && closers.length) {
-		const onOutside = (e: MouseEvent) => {
-			if (!wrap.isConnected) {
-				document.removeEventListener("click", onOutside);
-				if (adOutside === onOutside) adOutside = undefined;
-				return;
-			}
-			if ((e.target as HTMLElement | null)?.closest(".tdt-tg-adcell.is-open")) return;
-			for (const close of closers) close();
-		};
-		adOutside = onOutside;
-		document.addEventListener("click", onOutside);
-	}
 
-	// hour grid (the whole day, rest hours shaded)
-	const scroll = tg.createDiv({ cls: "tdt-tg-scroll" });
-	const body = scroll.createDiv({ cls: "tdt-tg-row tdt-tg-body" });
-	const gutter = body.createDiv({ cls: "tdt-tg-gutter tdt-tg-hours" });
-	const bands = ctx.plugin.settings.shadeRest ? restBands(ctx.plugin.settings.restStart, ctx.plugin.settings.restEnd) : [];
-	const paintRest = (parent: HTMLElement) => {
-		for (const band of bands) {
-			const shade = parent.createDiv({ cls: "tdt-tg-rest", attr: { "aria-hidden": "true" } });
-			shade.style.top = `${(band.start / 60) * HOUR_PX}px`;
-			shade.style.height = `${((band.end - band.start) / 60) * HOUR_PX}px`;
-		}
-	};
-	paintRest(gutter);
-	const hourFmt = new Intl.DateTimeFormat(locale(), { hour: "numeric" });
-	for (let h = 1; h < 24; h++) {
-		const l = gutter.createDiv({ cls: "tdt-tg-hour", text: hourFmt.format(new Date(2000, 0, 1, h)) });
-		l.style.top = `${h * HOUR_PX}px`;
-	}
-
-	const minutesAt = (col: HTMLElement, clientY: number, grab = 0) => {
-		const y = clientY - col.getBoundingClientRect().top - grab;
-		const m = Math.round(((y / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
-		return Math.max(0, Math.min(1440 - SNAP_MIN, m));
-	};
-
-	let nowEl: HTMLElement | undefined;
-	let earliest = Infinity;
-	for (const d of days) {
-		const col = body.createDiv({ cls: `tdt-tg-col${d === ctx.todayS ? " is-today" : ""}` });
+		const col = bodyTrack.createDiv({ cls: `tdt-tg-col${d === ctx.todayS ? " is-today" : ""}` });
 		col.style.height = `${24 * HOUR_PX}px`;
 		paintRest(col);
 		// subscribed calendars sit under the tasks, translucent, read only
@@ -643,7 +728,7 @@ function renderTimeGrid(
 		}
 		const timed = (byDate.get(d) ?? []).filter((x) => !!x.time);
 		for (const p of layout(timed)) {
-			earliest = Math.min(earliest, p.start);
+			if (inView) earliest = Math.min(earliest, p.start);
 			const task = p.task;
 			const ev = col.createDiv({ cls: `tdt-tg-ev p${task.priority}${task.done ? " is-done" : ""}${task.cancelled ? " is-cancelled" : ""}${task.isBlocked && !task.done ? " is-blocked" : ""}` });
 			ev.style.top = `${(p.start / 60) * HOUR_PX}px`;
@@ -706,27 +791,76 @@ function renderTimeGrid(
 		});
 
 		if (d === ctx.todayS) {
-			nowEl = col.createDiv({ cls: "tdt-tg-now" });
+			col.createDiv({ cls: "tdt-tg-now" }).style.top = nowTop();
+			if (inView) todayShown = true;
 		}
+		if (before) {
+			headTrack.prepend(h);
+			adTrack.prepend(cell);
+			bodyTrack.prepend(col);
+		}
+		return { date: d, els: [h, cell, col] };
+	};
+
+	// The days drawn: the ones in view and a few more on each side. A swipe slides the strips over them, and
+	// draws / drops days at the ends as it goes, so the grid never has to be redrawn (nothing under the cursor is replaced).
+	const cols: DayCols[] = [];
+	for (let i = -buffer; i < n + buffer; i++) cols.push(drawDay(addDays(days[0], i), false));
+	ready = true;
+	const fit = (anchor: string, pos: number) => {
+		const lo = addDays(anchor, Math.floor(pos) - buffer);
+		const hi = addDays(anchor, Math.ceil(pos) + n - 1 + buffer);
+		const firstDay = cols[0].date;
+		const lastDay = cols[cols.length - 1].date;
+		const fill = (from: string, to: string) => {
+			for (const [date, list] of externalByDate(ctx, from, to)) ext.set(date, list);
+		};
+		if (lo < firstDay) {
+			fill(lo, addDays(firstDay, -1));
+			while (cols[0].date > lo) cols.unshift(drawDay(addDays(cols[0].date, -1), true));
+		}
+		if (hi > lastDay) {
+			fill(addDays(lastDay, 1), hi);
+			while (cols[cols.length - 1].date < hi) cols.push(drawDay(addDays(cols[cols.length - 1].date, 1), false));
+		}
+		const keepLo = addDays(lo, -buffer);
+		const keepHi = addDays(hi, buffer);
+		while (cols[0].date < keepLo) for (const el of cols.shift()!.els) el.remove();
+		while (cols[cols.length - 1].date > keepHi) for (const el of cols.pop()!.els) el.remove();
+		tg.style.setProperty("--tdt-total", String(cols.length));
+	};
+	tg.style.setProperty("--tdt-total", String(cols.length));
+	if (pendingOpen.length) {
+		window.requestAnimationFrame(() => {
+			if (wrap.isConnected) for (const open of pendingOpen) open();
+		});
+	}
+	if (adOutside) document.removeEventListener("click", adOutside);
+	adOutside = undefined;
+	if (!inlineOpen) {
+		const onOutside = (e: MouseEvent) => {
+			if (!wrap.isConnected) {
+				document.removeEventListener("click", onOutside);
+				if (adOutside === onOutside) adOutside = undefined;
+				return;
+			}
+			if ((e.target as HTMLElement | null)?.closest(".tdt-tg-adcell.is-open")) return;
+			for (const close of closers) close();
+		};
+		adOutside = onOutside;
+		document.addEventListener("click", onOutside);
 	}
 
 	// "now" line, kept fresh without re-rendering
 	window.clearInterval(nowTimer);
-	nowTimer = undefined;
-	if (nowEl) {
-		const el = nowEl;
-		const place = () => {
-			if (!el.isConnected) {
-				window.clearInterval(nowTimer);
-				return;
-			}
-			const d = new Date();
-			const m = d.getHours() * 60 + d.getMinutes();
-			el.style.top = `${(m / 60) * HOUR_PX}px`;
-		};
-		place();
-		nowTimer = window.setInterval(place, 60_000);
-	}
+	nowTimer = window.setInterval(() => {
+		if (!tg.isConnected) {
+			window.clearInterval(nowTimer);
+			return;
+		}
+		const top = nowTop();
+		tg.querySelectorAll<HTMLElement>(".tdt-tg-now").forEach((el) => (el.style.top = top));
+	}, 60_000);
 
 	// Initial / remembered scroll position (per screen, so back/forward keeps the hour you left).
 	// New screens open where the rest hours end (or at the first task if it is earlier); the rest hours
@@ -744,7 +878,7 @@ function renderTimeGrid(
 			const nowMin = d.getHours() * 60 + d.getMinutes();
 			const visibleMin = (scroll.clientHeight / HOUR_PX) * 60;
 			const top = Math.max(0, Math.min(dayStart, earliest - 30));
-			const anchor = nowEl && nowMin > top + visibleMin - 60 ? nowMin - 60 : top;
+			const anchor = todayShown && nowMin > top + visibleMin - 60 ? nowMin - 60 : top;
 			scroll.scrollTop = Math.max(0, (anchor / 60) * HOUR_PX);
 		}
 		remember();
@@ -762,4 +896,28 @@ function renderTimeGrid(
 	}
 	ctx.owner.registerDomEvent(scroll, "scroll", remember);
 	ctx.owner.registerDomEvent(scroller, "scroll", remember);
+
+	// Horizontal scroll (trackpad swipe) drags through the days as it happens, and lands on a whole day when it ends.
+	live = {
+		wrap,
+		clip: headTrack.parentElement!,
+		scroll,
+		tracks: [headTrack, adTrack, bodyTrack],
+		n,
+		range,
+		anchor: days[0],
+		firstDay: () => cols[0].date,
+		total: () => cols.length,
+		fit,
+	};
+	paintOffset(swipe.offset);
+	ctx.owner.registerDomEvent(
+		scroller,
+		"wheel",
+		(e: WheelEvent) => {
+			if (e.ctrlKey || e.metaKey) return; // pinch-zoom and shortcuts are not ours
+			if (swipe.handle(e.deltaX, e.deltaY, e.timeStamp)) e.preventDefault();
+		},
+		{ passive: false },
+	);
 }
