@@ -1084,6 +1084,7 @@ export class TasksView extends ItemView {
 		const top = this.contentTop(el, key);
 		this.scrolledNav = key;
 		el.empty();
+		el.removeClass("is-fill"); // only the calendar time grids fill the pane
 		const idx = this.plugin.index;
 		if (!idx.built) {
 			el.createDiv({ cls: "tdt-muted tdt-loading", text: t("loading") });
@@ -1343,8 +1344,8 @@ export class TasksView extends ItemView {
 		const idx = this.plugin.index;
 		const s = this.plugin.settings;
 		const wrap = el.createDiv({ cls: "tdt-filters tdt-members" });
+		// the page title is already "Members": this row only holds the add button
 		const head = wrap.createDiv({ cls: "tdt-filters-titlerow" });
-		head.createSpan({ cls: "tdt-filters-title", text: t("members.title") });
 		const add = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("member.add"), type: "button" } });
 		setIcon(add, "plus");
 		this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());

@@ -440,6 +440,7 @@ export const en: Dict = {
 	"cal.next": "Next",
 	"cal.today": "Today",
 	"cal.empty": "No tasks this day",
+	"cal.year": "Year",
 	"cal.month": "Month",
 	"cal.week": "Week",
 	"cal.3days": "3 days",

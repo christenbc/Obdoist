@@ -476,23 +476,22 @@ button.tdt-empty-link:hover { color: var(--tdt-accent); border-color: var(--tdt-
 .tdt-cal-title { font-weight: 600; font-size: 1.1em; text-transform: capitalize; }
 .tdt-cal-nav { display: flex; gap: 4px; align-items: center; }
 button.tdt-btn { padding: 4px 10px; height: auto; }
+/* the lines between days are a 1px gap showing the grid's own colour, so the whole grid can have rounded corners */
 .tdt-cal-grid {
-	display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
-	border-top: 1px solid var(--background-modifier-border); border-left: 1px solid var(--background-modifier-border);
+	display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px;
+	background: var(--background-modifier-border); border: 1px solid var(--background-modifier-border);
+	border-radius: 10px; overflow: hidden;
 }
 .tdt-cal-dow {
 	text-align: center; padding: 4px 0; font-size: var(--font-ui-smaller); color: var(--text-faint);
-	border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border);
-	text-transform: capitalize;
+	background: var(--background-primary); text-transform: capitalize;
 }
-.tdt-cal-cell {
-	min-height: 96px; padding: 4px; cursor: pointer; overflow: hidden;
-	border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border);
-}
-.tdt-cal-cell:hover { background: var(--background-modifier-hover); }
-.tdt-cal-cell.is-other { background: var(--background-secondary); color: var(--text-faint); }
+.tdt-cal-cell { min-height: 96px; padding: 4px; cursor: pointer; overflow: hidden; background-color: var(--background-primary); }
+/* hover / drop tints are translucent: layer them over the opaque day colour instead of replacing it */
+.tdt-cal-cell:hover { background-image: linear-gradient(var(--background-modifier-hover), var(--background-modifier-hover)); }
+.tdt-cal-cell.is-other { background-color: var(--background-secondary); color: var(--text-faint); }
 .tdt-cal-cell.is-selected { box-shadow: inset 0 0 0 2px var(--tdt-accent); }
-.tdt-cal-cell.is-drop { background: var(--tdt-accent-soft); }
+.tdt-cal-cell.is-drop { background-image: linear-gradient(var(--tdt-accent-soft), var(--tdt-accent-soft)); }
 .tdt-cal-num { font-size: var(--font-ui-smaller); width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; }
 .tdt-cal-cell.is-today .tdt-cal-num { background: var(--tdt-accent); color: var(--text-on-accent); }
 .tdt-cal-chips { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
@@ -509,6 +508,34 @@ button.tdt-btn { padding: 4px 10px; height: auto; }
 .tdt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tdt-p4); }
 .tdt-dot.p1 { background: var(--tdt-p1); } .tdt-dot.p2 { background: var(--tdt-p2); } .tdt-dot.p3 { background: var(--tdt-p3); }
 .tdt-cal-agenda { margin-top: 16px; }
+
+/* year: twelve small months, each day shaded by how much is on it */
+.tdt-yr { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 20px 24px; padding-bottom: 8px; }
+.tdt-yr-month { min-width: 0; padding: 8px; border-radius: 10px; }
+.tdt-yr-month.is-current { background: var(--background-secondary); }
+button.tdt-yr-title {
+	display: block; height: auto; padding: 2px 4px; margin: 0 0 4px; background: transparent; box-shadow: none; border: 0;
+	font-weight: 600; font-size: var(--font-ui-medium); color: var(--text-normal); text-transform: capitalize; cursor: pointer;
+}
+button.tdt-yr-title:hover { color: var(--tdt-accent); }
+.tdt-yr-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 3px; }
+.tdt-yr-dow { text-align: center; font-size: 10px; color: var(--text-faint); padding-bottom: 2px; text-transform: uppercase; }
+/* `.tdt-yr` in front: Obsidian's own button rule (radius, height, padding) would otherwise win and make them squares */
+.tdt-yr .tdt-yr-day { aspect-ratio: 1; min-width: 0; }
+.tdt-yr button.tdt-yr-day {
+	width: 100%; height: auto; min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center;
+	font-size: 11px; line-height: 1; color: var(--text-muted); background: transparent; box-shadow: none; border: 0; border-radius: 50%; corner-shape: round; cursor: pointer;
+}
+.tdt-yr button.tdt-yr-day:hover { background: var(--background-modifier-hover); }
+.tdt-yr button.tdt-yr-day.l1 { background: color-mix(in srgb, var(--tdt-accent) 16%, transparent); color: var(--text-normal); }
+.tdt-yr button.tdt-yr-day.l2 { background: color-mix(in srgb, var(--tdt-accent) 34%, transparent); color: var(--text-normal); }
+.tdt-yr button.tdt-yr-day.l3 { background: color-mix(in srgb, var(--tdt-accent) 56%, transparent); color: var(--text-normal); }
+.tdt-yr button.tdt-yr-day.l4 { background: var(--tdt-accent); color: var(--text-on-accent); }
+/* today: a ring in the text colour, set off by a gap, so it reads on every shade (the accent ring vanished on the darkest one) */
+.tdt-yr button.tdt-yr-day.is-today { font-weight: 700; box-shadow: inset 0 0 0 2px var(--background-primary), 0 0 0 2px var(--text-normal); }
+.tdt-yr-month.is-current button.tdt-yr-day.is-today { box-shadow: inset 0 0 0 2px var(--background-secondary), 0 0 0 2px var(--text-normal); }
+.tdt-root.is-compact .tdt-yr { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; }
+.tdt-root.is-compact .tdt-yr-month { padding: 4px; }
 
 /* ----------------------------------------------------------- layout popover */
 .tdt-pop-backdrop { position: fixed; inset: 0; z-index: calc(var(--layer-popover, 30) - 1); }
@@ -706,8 +733,14 @@ body.is-mobile .tdt-modal .modal-content { padding-bottom: calc(env(safe-area-in
 .tdt-cal-seg { display: inline-flex; background: var(--background-secondary); border-radius: 10px; padding: 3px; gap: 2px; }
 button.tdt-cal-seg-btn { height: auto; padding: 4px 12px; background: transparent; box-shadow: none; border: 0; border-radius: 8px; color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
 button.tdt-cal-seg-btn.is-active { background: var(--background-primary); color: var(--text-normal); box-shadow: var(--shadow-s); font-weight: 600; }
-.tdt-tg-x { overflow-x: auto; margin: 0 -2px; }
-.tdt-tg { --tdt-gutter: 52px; min-width: calc(var(--tdt-gutter) + var(--tdt-cols) * 92px); }
+/* week / 3 days / day: the grid takes the pane's height so its own scroll is the only vertical one */
+.tdt-content.is-fill { display: flex; flex-direction: column; padding-bottom: 16px; }
+.tdt-content.is-fill > * { flex: none; }
+.tdt-content.is-fill > .tdt-cal { flex: 1 1 0; min-height: 420px; display: flex; flex-direction: column; }
+.tdt-cal-head { flex: none; }
+.tdt-tg-x { overflow-x: auto; margin: 0 -2px; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.tdt-tg { --tdt-gutter: 52px; min-width: calc(var(--tdt-gutter) + var(--tdt-cols) * 92px); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.tdt-tg > .tdt-tg-row:not(.tdt-tg-body) { flex: none; }
 .tdt-tg-row { display: grid; grid-template-columns: var(--tdt-gutter) repeat(var(--tdt-cols), minmax(0, 1fr)); }
 .tdt-tg-gutter { font-size: 10px; color: var(--text-faint); padding: 4px 6px 0 0; text-align: right; }
 .tdt-tg-head { border-bottom: 1px solid var(--background-modifier-border); }
@@ -716,8 +749,18 @@ button.tdt-cal-seg-btn.is-active { background: var(--background-primary); color:
 .tdt-tg-dnum { font-weight: 600; color: var(--text-normal); min-width: 22px; text-align: center; line-height: 22px; border-radius: 12px; }
 .tdt-tg-dh.is-today .tdt-tg-dnum { background: var(--tdt-accent); color: var(--text-on-accent); padding: 0 5px; }
 .tdt-tg-allday { border-bottom: 1px solid var(--background-modifier-border); min-height: 28px; align-items: start; }
-.tdt-tg-adcell { display: flex; flex-direction: column; gap: 2px; padding: 3px 2px; border-left: 1px solid var(--background-modifier-border); min-width: 0; align-self: stretch; }
+.tdt-tg-adcell { position: relative; padding: 3px 2px; border-left: 1px solid var(--background-modifier-border); min-width: 0; align-self: stretch; }
+.tdt-tg-adbox { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tdt-tg-adlist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* "+N" floats the whole list over the grid instead of pushing it down (min-height is frozen in JS) */
+.tdt-tg-adcell.is-floating.is-open .tdt-tg-adbox {
+	position: absolute; top: 0; left: 0; right: 0; z-index: 8; padding: 3px 2px;
+	max-height: min(50vh, 420px); overflow-y: auto;
+	background: var(--background-primary); border: 1px solid var(--background-modifier-border-hover);
+	border-radius: 8px; box-shadow: var(--shadow-l);
+}
+/* "expanded by default": the list stays in the row, which is capped so the grid keeps its room */
+.tdt-tg-allday.is-inline { max-height: 40vh; overflow-y: auto; }
 .tdt-tg-adcell:not(.is-open) .tdt-tg-adchip.is-extra { display: none; }
 button.tdt-tg-more {
 	align-self: flex-start; width: auto; height: auto; margin: 0; padding: 1px 4px;
@@ -753,7 +796,7 @@ button.tdt-tg-check.is-in-progress:not(.is-done):not(.is-blocked) { background-i
 button.tdt-tg-check.is-in-progress.p1 { color: var(--tdt-p1); }
 button.tdt-tg-check.is-in-progress.p2 { color: var(--tdt-p2); }
 button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
-.tdt-tg-scroll { max-height: min(62vh, 640px); min-height: 280px; overflow-y: auto; position: relative; }
+.tdt-tg-scroll { flex: 1 1 0; min-height: 240px; overflow-y: auto; position: relative; }
 .tdt-tg-body { position: relative; }
 .tdt-tg-hours { position: relative; padding: 0; }
 .tdt-tg-hour { position: absolute; right: 6px; transform: translateY(-50%); z-index: 1; }
@@ -779,12 +822,11 @@ button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
 .tdt-tg-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--tdt-accent); }
 .tdt-root.is-compact .tdt-tg { --tdt-gutter: 38px; min-width: calc(var(--tdt-gutter) + var(--tdt-cols) * 88px); }
 .tdt-root.is-compact .tdt-cal-head { gap: 6px; }
-.tdt-root.is-compact .tdt-cal-seg { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
-.tdt-root.is-compact button.tdt-cal-seg-btn { padding: 8px 4px; min-height: 40px; }
-.tdt-root.is-compact .tdt-tg-scroll { max-height: 60vh; }
-
+.tdt-root.is-compact .tdt-cal-seg { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: repeat(5, 1fr); }
+.tdt-root.is-compact button.tdt-cal-seg-btn { padding: 8px 2px; min-height: 40px; }
 /* ------------------------------------------------------------ custom filters */
 .tdt-filters-titlerow { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; }
+.tdt-members .tdt-filters-titlerow { justify-content: flex-end; }
 .tdt-filters-titlerow .tdt-filters-title { margin: 0; }
 .tdt-filter-more { opacity: 0.75; }
 .tdt-filters-row:hover .tdt-filter-more, .tdt-filter-more:hover, .tdt-filter-more:focus-visible { opacity: 1; }

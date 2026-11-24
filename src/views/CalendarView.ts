@@ -21,6 +21,16 @@ const tgScroll = new Map<string, { x: number; y: number }>(); // time-grid scrol
 let nowTimer: number | undefined;
 const allDayOpenOverride = new Map<string, boolean>(); // per-day choice for this session
 let allDayOpenSetting: boolean | undefined;
+let adOutside: ((e: MouseEvent) => void) | undefined; // closes a floating all-day list on an outside click
+
+/**
+ * Minute at which the grid opens: where the rest hours that start the day end. The rest hours stay
+ * in the grid, just above it (scroll up to see them). 0 when there is no rest at the start of the day.
+ */
+function dayStartMinute(s: { shadeRest: boolean; restStart: number; restEnd: number }): number {
+	if (!s.shadeRest) return 0;
+	return restBands(s.restStart, s.restEnd).find((b) => b.start === 0)?.end ?? 0;
+}
 
 /** Drop per-day choices when the default itself changes, so the setting applies to every day. */
 function syncAllDayDefault(open: boolean): void {
@@ -29,7 +39,7 @@ function syncAllDayDefault(open: boolean): void {
 	allDayOpenOverride.clear();
 }
 
-const RANGES: CalRange[] = ["month", "week", "3days", "day"];
+const RANGES: CalRange[] = ["year", "month", "week", "3days", "day"];
 
 function stepFor(range: CalRange): number {
 	return range === "week" ? 7 : range === "3days" ? 3 : 1;
@@ -78,15 +88,22 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 		if (!l) deadlines.set(d, (l = []));
 		l.push(task);
 	}
+	parent.toggleClass("is-fill", range !== "month" && range !== "year"); // the time grid takes the pane's height, so it is the only scroll
 	const wrap = parent.createDiv({ cls: `tdt-cal tdt-cal-${range}` });
 	renderHeader(wrap, ctx, range, weekStart, rerender);
-	const shown = range === "month" ? monthGridDays(focus, weekStart) : visibleDays(range, focus, weekStart);
+	const shown =
+		range === "year"
+			? [`${focus.slice(0, 4)}-01-01`, `${focus.slice(0, 4)}-12-31`]
+			: range === "month"
+				? monthGridDays(focus, weekStart)
+				: visibleDays(range, focus, weekStart);
 	const ext = externalByDate(ctx, shown[0], shown[shown.length - 1]);
 	// subscribed calendars: draw what is cached now, then once more if a download brought something new
 	void ctx.plugin.ics.refresh().then((changed) => {
 		if (changed && wrap.isConnected) rerender();
 	});
-	if (range === "month") renderMonth(wrap, byDate, deadlines, ext, ctx, weekStart, rerender);
+	if (range === "year") renderYear(wrap, byDate, deadlines, ext, ctx, weekStart);
+	else if (range === "month") renderMonth(wrap, byDate, deadlines, ext, ctx, weekStart, rerender);
 	else renderTimeGrid(wrap, byDate, deadlines, ext, ctx, shown);
 }
 
@@ -126,7 +143,9 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 	const head = wrap.createDiv({ cls: "tdt-cal-head" });
 	const loc = locale();
 	let title: string;
-	if (range === "month") {
+	if (range === "year") {
+		title = String(parseYmd(focus!).getFullYear());
+	} else if (range === "month") {
 		title = new Intl.DateTimeFormat(loc, { month: "long", year: "numeric" }).format(parseYmd(focus!));
 	} else {
 		const days = visibleDays(range, focus!, weekStart);
@@ -153,8 +172,8 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 	const right = head.createDiv({ cls: "tdt-cal-nav" });
 
 	const move = (dir: 1 | -1) => {
-		focus = range === "month" ? addMonths(focus!, dir) : addDays(focus!, dir * stepFor(range));
-		if (range === "month") selected = focus;
+		focus = range === "year" ? addMonths(focus!, dir * 12) : range === "month" ? addMonths(focus!, dir) : addDays(focus!, dir * stepFor(range));
+		if (range === "month" || range === "year") selected = focus;
 		rerender();
 	};
 	const mk = (icon: string, label: string, fn: () => void, text?: string) => {
@@ -176,6 +195,57 @@ function renderHeader(wrap: HTMLElement, ctx: UICtx, range: CalRange, weekStart:
 		t("cal.today"),
 	);
 	mk("chevron-right", t("cal.next"), () => move(1));
+}
+
+// ------------------------------------------------------------------- year
+
+/** Twelve small months. A day is shaded by how much is on it; a click opens it in the month view. */
+function renderYear(
+	wrap: HTMLElement,
+	byDate: Map<string, Task[]>,
+	deadlines: Map<string, Task[]>,
+	ext: Map<string, ExtEvent[]>,
+	ctx: UICtx,
+	weekStart: number,
+): void {
+	const year = focus!.slice(0, 4);
+	const loc = locale();
+	const monthFmt = new Intl.DateTimeFormat(loc, { month: "long" });
+	const dowFmt = new Intl.DateTimeFormat(loc, { weekday: "narrow" });
+	const longFmt = new Intl.DateTimeFormat(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+	const open = (date: string) => {
+		focus = date;
+		selected = date;
+		ctx.setView({ calRange: "month" });
+	};
+
+	const grid = wrap.createDiv({ cls: "tdt-yr" });
+	for (let m = 1; m <= 12; m++) {
+		const monthFirst = `${year}-${String(m).padStart(2, "0")}-01`;
+		const box = grid.createDiv({ cls: `tdt-yr-month${monthFirst.slice(0, 7) === ctx.todayS.slice(0, 7) ? " is-current" : ""}` });
+		const title = box.createEl("button", { cls: "tdt-yr-title", text: monthFmt.format(parseYmd(monthFirst)), type: "button" });
+		ctx.owner.registerDomEvent(title, "click", () => open(monthFirst));
+
+		const days = box.createDiv({ cls: "tdt-yr-days" });
+		const start = startOfWeek(monthFirst, weekStart);
+		for (let i = 0; i < 7; i++) days.createDiv({ cls: "tdt-yr-dow", text: dowFmt.format(parseYmd(addDays(start, i))), attr: { "aria-hidden": "true" } });
+		const offset = (parseYmd(monthFirst).getDay() - weekStart + 7) % 7;
+		const length = diffDays(addMonths(monthFirst, 1), monthFirst);
+		for (let i = 0; i < offset; i++) days.createDiv({ cls: "tdt-yr-day is-blank" });
+		for (let d = 1; d <= length; d++) {
+			const date = `${monthFirst.slice(0, 8)}${String(d).padStart(2, "0")}`;
+			const tasks = (byDate.get(date) ?? []).filter((x) => !x.done && !x.cancelled).length;
+			const count = tasks + (deadlines.get(date)?.length ?? 0) + (ext.get(date)?.length ?? 0);
+			const level = count === 0 ? 0 : count <= 1 ? 1 : count <= 3 ? 2 : count <= 5 ? 3 : 4;
+			const cell = days.createEl("button", {
+				cls: `tdt-yr-day l${level}${date === ctx.todayS ? " is-today" : ""}`,
+				text: String(d),
+				type: "button",
+				attr: { "aria-label": count ? `${longFmt.format(parseYmd(date))}: ${count}` : longFmt.format(parseYmd(date)) },
+			});
+			ctx.owner.registerDomEvent(cell, "click", () => open(date));
+		}
+	}
 }
 
 // ------------------------------------------------------------------ month
@@ -443,6 +513,12 @@ function renderTimeGrid(
 		ctx.owner.registerDomEvent(chip, "click", () => openExt(ctx, ev));
 		return chip;
 	};
+	// Opening "+N" floats the full list over the grid (no extra scroll, the grid keeps its size).
+	// With "expanded by default" the list grows inside the row instead, capped so the grid stays usable.
+	const inlineOpen = ctx.plugin.settings.allDayOpen;
+	allday.toggleClass("is-inline", inlineOpen);
+	const closers: Array<() => void> = [];
+	const pendingOpen: Array<() => void> = [];
 	for (const d of days) {
 		const entries: Array<(parent: HTMLElement) => HTMLElement> = [
 			...(byDate.get(d) ?? []).filter((x) => !x.time).map((task) => (parent: HTMLElement) => renderAllDayEntry(parent, task, d, false)),
@@ -450,39 +526,74 @@ function renderTimeGrid(
 			...(ext.get(d) ?? []).filter((ev) => ev.allDay).map((ev) => (parent: HTMLElement) => renderAllDayExt(parent, ev)),
 		];
 		const limit = ctx.plugin.settings.allDayLimit;
-		const open = entries.length > limit && (allDayOpenOverride.get(d) ?? ctx.plugin.settings.allDayOpen);
-		const cell = allday.createDiv({ cls: `tdt-tg-adcell${open ? " is-open" : ""}` });
-		const list = cell.createDiv({ cls: "tdt-tg-adlist" });
+		const wantsOpen = entries.length > limit && (allDayOpenOverride.get(d) ?? inlineOpen);
+		const cell = allday.createDiv({ cls: `tdt-tg-adcell${inlineOpen ? "" : " is-floating"}` });
+		const box = cell.createDiv({ cls: "tdt-tg-adbox" });
+		const list = box.createDiv({ cls: "tdt-tg-adlist" });
 		entries.forEach((draw, i) => {
 			const chip = draw(list);
 			if (i >= limit) chip.addClass("is-extra");
 		});
 		if (entries.length > limit) {
 			const extra = entries.length - limit;
-			const more = cell.createEl("button", {
+			const more = box.createEl("button", {
 				cls: "tdt-tg-more",
 				type: "button",
-				text: open ? t("cal.less") : t("cal.more", extra),
-				attr: { "aria-expanded": String(open), "aria-label": open ? t("cal.less") : t("cal.moreLabel", extra) },
+				text: t("cal.more", extra),
+				attr: { "aria-expanded": "false", "aria-label": t("cal.moreLabel", extra) },
 			});
-			ctx.owner.registerDomEvent(more, "click", (e) => {
-				e.stopPropagation();
-				const next = !cell.hasClass("is-open");
+			const setOpen = (next: boolean) => {
+				// the floating list leaves the flow: keep the cell as tall as it was closed so the row does not collapse
+				if (!inlineOpen) cell.style.minHeight = next ? `${cell.offsetHeight}px` : "";
 				cell.toggleClass("is-open", next);
-				allDayOpenOverride.set(d, next);
 				more.setText(next ? t("cal.less") : t("cal.more", extra));
 				more.setAttr("aria-expanded", String(next));
 				more.setAttr("aria-label", next ? t("cal.less") : t("cal.moreLabel", extra));
+			};
+			ctx.owner.registerDomEvent(more, "click", (e) => {
+				e.stopPropagation();
+				const next = !cell.hasClass("is-open");
+				setOpen(next);
+				allDayOpenOverride.set(d, next);
 			});
+			closers.push(() => {
+				if (!cell.hasClass("is-open")) return;
+				setOpen(false);
+				allDayOpenOverride.set(d, false);
+			});
+			if (wantsOpen) {
+				if (inlineOpen) setOpen(true);
+				else pendingOpen.push(() => setOpen(true)); // needs layout to measure the closed height
+			}
 		}
 		ctx.owner.registerDomEvent(cell, "dblclick", (e) => {
 			const el = e.target as HTMLElement;
-			if (el === cell || el === list) ctx.quickAdd({ due: d });
+			if (el === cell || el === box || el === list) ctx.quickAdd({ due: d });
 		});
 		dropOnDay(cell, d, () => null);
 	}
+	if (pendingOpen.length) {
+		window.requestAnimationFrame(() => {
+			if (wrap.isConnected) for (const open of pendingOpen) open();
+		});
+	}
+	if (adOutside) document.removeEventListener("click", adOutside);
+	adOutside = undefined;
+	if (!inlineOpen && closers.length) {
+		const onOutside = (e: MouseEvent) => {
+			if (!wrap.isConnected) {
+				document.removeEventListener("click", onOutside);
+				if (adOutside === onOutside) adOutside = undefined;
+				return;
+			}
+			if ((e.target as HTMLElement | null)?.closest(".tdt-tg-adcell.is-open")) return;
+			for (const close of closers) close();
+		};
+		adOutside = onOutside;
+		document.addEventListener("click", onOutside);
+	}
 
-	// hour grid
+	// hour grid (the whole day, rest hours shaded)
 	const scroll = tg.createDiv({ cls: "tdt-tg-scroll" });
 	const body = scroll.createDiv({ cls: "tdt-tg-row tdt-tg-body" });
 	const gutter = body.createDiv({ cls: "tdt-tg-gutter tdt-tg-hours" });
@@ -610,25 +721,45 @@ function renderTimeGrid(
 				return;
 			}
 			const d = new Date();
-			el.style.top = `${((d.getHours() * 60 + d.getMinutes()) / 60) * HOUR_PX}px`;
+			const m = d.getHours() * 60 + d.getMinutes();
+			el.style.top = `${(m / 60) * HOUR_PX}px`;
 		};
 		place();
 		nowTimer = window.setInterval(place, 60_000);
 	}
 
-	// initial / remembered scroll position (per screen, so back/forward keeps the hour you left)
+	// Initial / remembered scroll position (per screen, so back/forward keeps the hour you left).
+	// New screens open where the rest hours end (or at the first task if it is earlier); the rest hours
+	// stay above, one scroll up. Today scrolls down only if "now" would be off screen.
+	const dayStart = dayStartMinute(ctx.plugin.settings);
 	const key = navKey(ctx.nav);
 	const remembered = tgScroll.get(key);
-	if (remembered) {
-		scroll.scrollTop = remembered.y;
-		scroller.scrollLeft = remembered.x;
-	} else {
-		const d = new Date();
-		const anchor = nowEl ? d.getHours() * 60 + d.getMinutes() - 60 : Math.min(earliest === Infinity ? 8 * 60 : earliest - 30, 8 * 60);
-		scroll.scrollTop = Math.max(0, (anchor / 60) * HOUR_PX);
-	}
 	const remember = () => tgScroll.set(key, { x: scroller.scrollLeft, y: scroll.scrollTop });
+	const applyScroll = () => {
+		if (remembered) {
+			scroll.scrollTop = remembered.y;
+			scroller.scrollLeft = remembered.x;
+		} else {
+			const d = new Date();
+			const nowMin = d.getHours() * 60 + d.getMinutes();
+			const visibleMin = (scroll.clientHeight / HOUR_PX) * 60;
+			const top = Math.max(0, Math.min(dayStart, earliest - 30));
+			const anchor = nowEl && nowMin > top + visibleMin - 60 ? nowMin - 60 : top;
+			scroll.scrollTop = Math.max(0, (anchor / 60) * HOUR_PX);
+		}
+		remember();
+	};
+	if (scroll.clientHeight > 0) applyScroll();
+	else {
+		// not laid out yet (hidden tab): scrolling now would do nothing and remember a wrong 0
+		const ro = new ResizeObserver(() => {
+			if (!scroll.isConnected) return ro.disconnect();
+			if (scroll.clientHeight === 0) return;
+			ro.disconnect();
+			applyScroll();
+		});
+		ro.observe(scroll);
+	}
 	ctx.owner.registerDomEvent(scroll, "scroll", remember);
 	ctx.owner.registerDomEvent(scroller, "scroll", remember);
-	remember();
 }

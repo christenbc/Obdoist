@@ -440,6 +440,7 @@ export const ptBR: Dict = {
 	"cal.next": "Próximo",
 	"cal.today": "Hoje",
 	"cal.empty": "Sem tarefas neste dia",
+	"cal.year": "Ano",
 	"cal.month": "Mês",
 	"cal.week": "Semana",
 	"cal.3days": "3 dias",
