@@ -14,7 +14,8 @@ export function swipeDirection(dx: number, dy: number): SwipeDir {
 
 /** A swipe that starts here would fight with the element itself (typing, text selection, horizontal scrolling). */
 function ownsHorizontalGesture(el: HTMLElement): boolean {
-	return !!el.closest("input, textarea, select, [contenteditable='true'], .cm-editor");
+	// the calendar's time grid pages through the days with a sideways swipe
+	return !!el.closest("input, textarea, select, [contenteditable='true'], .cm-editor, .tdt-tg-x");
 }
 
 /** Nearest ancestor (up to `root`) that scrolls horizontally. */

@@ -3,12 +3,12 @@ import { createDaySwipe } from "../src/views/dayswipe";
 
 function setup(width = 100) {
 	const moves: number[] = [];
-	const settled: number[] = [];
+	const settled: Array<[number, number]> = [];
 	let interrupts = 0;
 	const swipe = createDaySwipe({
 		width: () => width,
 		move: (d) => moves.push(d),
-		settle: (d) => settled.push(d),
+		settle: (from, to) => settled.push([from, to]),
 		interrupt: () => interrupts++,
 		idleMs: 100,
 	});
@@ -39,7 +39,7 @@ describe("createDaySwipe", () => {
 		vi.advanceTimersByTime(99);
 		expect(settled).toEqual([]);
 		vi.advanceTimersByTime(2);
-		expect(settled).toEqual([1.2]);
+		expect(settled).toEqual([[1.2, 1]]);
 	});
 
 	it("keeps going through the inertia, which never pauses", () => {
@@ -99,5 +99,50 @@ describe("createDaySwipe", () => {
 		const { swipe, moves } = setup(0);
 		expect(swipe.handle(30, 0, 0)).toBe(true);
 		expect(moves).toEqual([]);
+	});
+
+	describe("touch", () => {
+		it("follows the finger and lands on the nearest day when it lifts slowly", () => {
+			const { swipe, moves, settled } = setup(100);
+			swipe.begin();
+			swipe.dragBy(30);
+			swipe.dragBy(30);
+			expect(moves[moves.length - 1]).toBeCloseTo(0.6);
+			swipe.release(0);
+			expect(settled).toEqual([[0.6000000000000001, 1]].map(([a, b]) => [expect.closeTo(a as number), b]));
+		});
+
+		it("carries a flick on to the next day", () => {
+			const { swipe, settled } = setup(100);
+			swipe.begin();
+			swipe.dragBy(20);
+			swipe.release(400); // 4 days / s towards the future
+			expect(settled[0][1]).toBe(1);
+		});
+
+		it("falls back to where it was when a flick goes the other way", () => {
+			const { swipe, settled } = setup(100);
+			swipe.begin();
+			swipe.dragBy(40);
+			swipe.release(-500);
+			expect(settled[0][1]).toBe(0);
+		});
+
+		it("takes over from a snap that is still running", () => {
+			const { swipe, interrupts } = setup(100);
+			swipe.begin();
+			swipe.dragBy(60);
+			swipe.release(0);
+			swipe.begin();
+			expect(interrupts()).toBe(1);
+			expect(swipe.settling).toBe(false);
+		});
+
+		it("is not disturbed by the wheel while a finger is down", () => {
+			const { swipe, moves } = setup(100);
+			swipe.begin();
+			expect(swipe.handle(50, 0, 0)).toBe(false);
+			expect(moves).toEqual([]);
+		});
 	});
 });

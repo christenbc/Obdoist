@@ -74,8 +74,7 @@ function commitSwipe(days: number): void {
 const swipe = createDaySwipe({
 	width: () => (live ? live.clip.clientWidth / live.n : 0),
 	move: paintOffset,
-	settle: (from) => {
-		const to = Math.round(from);
+	settle: (from, to) => {
 		const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 		if (to === from || reduce) return commitSwipe(to);
 		const t0 = performance.now();
@@ -911,6 +910,87 @@ function renderTimeGrid(
 		fit,
 	};
 	paintOffset(swipe.offset);
+
+	// A finger on a touch screen drags the same way. A grid wider than the pane (a week on a phone) first scrolls
+	// sideways under the finger; once that reaches its edge, the rest of the drag pages through the days.
+	let touch: { x: number; y: number; lastX: number; lastT: number; v: number; claimed: boolean } | undefined;
+	ctx.owner.registerDomEvent(
+		scroller,
+		"touchstart",
+		(e: TouchEvent) => {
+			touch = undefined;
+			if (e.touches.length !== 1) return;
+			const target = e.target instanceof HTMLElement ? e.target : null;
+			if (!target || target.closest(".tdt-tg-resize, input, textarea, select, [contenteditable='true']")) return;
+			const f = e.touches[0];
+			touch = { x: f.clientX, y: f.clientY, lastX: f.clientX, lastT: e.timeStamp, v: 0, claimed: false };
+		},
+		{ passive: true },
+	);
+	ctx.owner.registerDomEvent(
+		scroller,
+		"touchmove",
+		(e: TouchEvent) => {
+			if (!touch) return;
+			if (e.touches.length !== 1 || (!touch.claimed && e.defaultPrevented)) {
+				if (touch.claimed) swipe.release(0);
+				touch = undefined; // a second finger, or a long-press drag took over
+				return;
+			}
+			const f = e.touches[0];
+			if (!touch.claimed) {
+				const dx = f.clientX - touch.x;
+				const dy = f.clientY - touch.y;
+				if (Math.hypot(dx, dy) < 6) return;
+				if (Math.abs(dx) < Math.abs(dy) * 1.2) {
+					touch = undefined; // vertical: the hour grid scrolls
+					return;
+				}
+				touch.claimed = true;
+				swipe.begin();
+				touch.lastX = touch.x; // the first few px count too
+			}
+			e.preventDefault();
+			e.stopPropagation(); // Obsidian's own sideways swipe (the sidebars) and the drawer must not see it
+			const step = touch.lastX - f.clientX; // the finger going left moves the grid towards the future
+			const dt = Math.max(1, e.timeStamp - touch.lastT);
+			touch.v = 0.7 * touch.v + 0.3 * ((step / dt) * 1000);
+			dragGrid(step);
+			touch.lastX = f.clientX;
+			touch.lastT = e.timeStamp;
+		},
+		{ passive: false },
+	);
+	const lift = (e: TouchEvent) => {
+		const t = touch;
+		touch = undefined;
+		if (!t?.claimed) return;
+		const v = e.timeStamp - t.lastT > 80 ? 0 : t.v; // paused before lifting: no flick
+		if (swipe.offset !== 0) return swipe.release(v);
+		swipe.release(0); // not paged: it was only scrolling sideways, which glides on a little
+		const max = scroller.scrollWidth - scroller.clientWidth;
+		if (max > 1 && Math.abs(v) > 100) scroller.scrollTo({ left: Math.max(0, Math.min(max, scroller.scrollLeft + v * 0.18)), behavior: "smooth" });
+	};
+	/** A finger moved `px` towards the future (positive) or the past: the wider-than-pane grid scrolls first, the days page after. */
+	const dragGrid = (px: number) => {
+		let rest = px;
+		const w = swipe.width();
+		if (swipe.offset !== 0 && w > 0) {
+			// already paged: carry on, or undo it, before the grid scrolls again
+			const use = swipe.offset * rest < 0 ? Math.sign(rest) * Math.min(Math.abs(rest), Math.abs(swipe.offset) * w) : rest;
+			swipe.dragBy(use);
+			rest -= use;
+		}
+		if (rest === 0) return;
+		const max = scroller.scrollWidth - scroller.clientWidth;
+		const next = Math.max(0, Math.min(Math.max(0, max), scroller.scrollLeft + rest));
+		rest -= next - scroller.scrollLeft;
+		scroller.scrollLeft = next;
+		if (Math.abs(rest) > 0.01) swipe.dragBy(rest);
+	};
+	ctx.owner.registerDomEvent(scroller, "touchend", lift, { passive: true });
+	ctx.owner.registerDomEvent(scroller, "touchcancel", lift, { passive: true });
+
 	ctx.owner.registerDomEvent(
 		scroller,
 		"wheel",
