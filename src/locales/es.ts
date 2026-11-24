@@ -514,7 +514,7 @@ export const es: Dict = {
 	"set.reminderTime": "Hora de los recordatorios",
 	"set.reminderTime.desc": "Se usa cuando la tarea no tiene hora (⏰).",
 	"set.defaultReminders": "Recordatorios al crear",
-	"set.defaultReminders.desc": "Se escriben en cada tarea que crea Obdoist. En añadir tarea se pueden quitar antes de guardar. Vacío no añade nada.",
+	"set.defaultReminders.desc": "Se escriben en cada tarea nueva que tiene fecha. En añadir tarea se pueden quitar antes de guardar. Vacío no añade nada.",
 	"set.ai": "Acceso para IA",
 	"set.ai.desc": "Deja que un cliente (Cursor, Claude) consulte y escriba tareas mientras Obsidian está abierto. Solo escucha en este ordenador, y hace falta un token.",
 	"set.ai.desktop": "El acceso para IA solo está en la aplicación de escritorio. Obsidian tiene que estar abierto.",

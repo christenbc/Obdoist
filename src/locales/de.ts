@@ -514,7 +514,7 @@ export const de: Dict = {
 	"set.reminderTime": "Uhrzeit der Erinnerungen",
 	"set.reminderTime.desc": "Wird verwendet, wenn die Aufgabe keine Uhrzeit hat (⏰).",
 	"set.defaultReminders": "Erinnerungen bei neuen Aufgaben",
-	"set.defaultReminders.desc": "Steht auf jeder Aufgabe, die Obdoist anlegt. Beim schnellen Hinzufügen kannst du sie vor dem Speichern entfernen. Leer fügt nichts hinzu.",
+	"set.defaultReminders.desc": "Steht auf jeder neuen Aufgabe mit Datum. Beim schnellen Hinzufügen kannst du sie vor dem Speichern entfernen. Leer fügt nichts hinzu.",
 	"set.ai": "KI-Zugang",
 	"set.ai.desc": "Ein Client (Cursor, Claude) darf Aufgaben abfragen und schreiben, solange Obsidian offen ist. Er lauscht nur auf diesem Computer und braucht ein Token.",
 	"set.ai.desktop": "Den KI-Zugang gibt es nur in der Desktop-App. Obsidian muss offen sein.",

@@ -514,7 +514,7 @@ export const fr: Dict = {
 	"set.reminderTime": "Heure des rappels",
 	"set.reminderTime.desc": "Utilisée quand la tâche n'a pas d'heure (⏰).",
 	"set.defaultReminders": "Rappels des nouvelles tâches",
-	"set.defaultReminders.desc": "Écrits sur chaque tâche créée par Obdoist. L'ajout rapide peut les retirer avant l'enregistrement. Vide n'ajoute rien.",
+	"set.defaultReminders.desc": "Écrits sur chaque nouvelle tâche qui a une date. L'ajout rapide peut les retirer avant l'enregistrement. Vide n'ajoute rien.",
 	"set.ai": "Accès IA",
 	"set.ai.desc": "Un client (Cursor, Claude) peut consulter et écrire des tâches tant qu'Obsidian est ouvert. Il n'écoute que sur cet ordinateur, et un jeton est requis.",
 	"set.ai.desktop": "L'accès IA n'existe que dans l'application de bureau. Obsidian doit être ouvert.",

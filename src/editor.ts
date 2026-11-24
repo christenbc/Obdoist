@@ -176,7 +176,7 @@ export interface NewTask {
 	/** deadline, written as 📅 (the task's date `due` is written as ⏳) */
 	deadline?: string;
 	time?: string;
-	/** known reminders. Omitted uses the default from settings; `[]` writes none. */
+	/** known reminders. Omitted uses the default from settings when the task has a date; `[]` writes none. */
 	reminders?: ReminderOffset[];
 	/** member note name, written as 👤 [[…]] */
 	assignee?: string;
@@ -1288,7 +1288,8 @@ export class TaskEditor {
 
 	private buildLine(n: NewTask, indent: string): string {
 		let line = `${indent}- [ ] ${n.title.trim()}`;
-		const reminders = n.reminders === undefined ? this.settings().defaultReminders : n.reminders;
+		// the default only makes sense with a date to count back from
+		const reminders = n.reminders === undefined ? (n.due ? this.settings().defaultReminders : []) : n.reminders;
 		line = patchLine(line, {
 			time: n.time ?? undefined,
 			scheduled: n.due ?? undefined, // NewTask.due is the task's date: written as ⏳

@@ -99,7 +99,7 @@ Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `�
 
 `⏰`, `⏱️`, `👤` and `🔔` are not Tasks fields. The Tasks plugin reads fields from the end of the line and stops at text it does not know, so Obdoist always writes them right after the title and the standard fields after them: `- [ ] Call Ana ⏰ 12:30 ⏱️ 30m 🔔 30m ⏫ ➕ 2026-11-10 📅 2026-11-11`. Unknown tokens are never removed. A piece inside `🔔` that is not a relative offset (a future absolute time) is kept when the reminders are edited.
 
-**Settings → Reminders on new tasks** writes the chosen offsets on every task Obdoist creates. Quick add shows them on the chip, so that one task can drop them. Empty adds nothing. With no time on the task, a reminder uses **Reminder time** (09:00 unless you change it). While Obsidian is open, a due reminder shows a notice and a system notification, including ones missed in the last 12 hours.
+**Settings → Reminders on new tasks** writes the chosen offsets on every task Obdoist creates that has a date; a task with no date gets none. Quick add shows them on the chip, so that one task can drop them. Empty adds nothing. With no time on the task, a reminder uses **Reminder time** (09:00 unless you change it). While Obsidian is open, a due reminder shows a notice and a system notification, including ones missed in the last 12 hours.
 
 ## Adding a task
 

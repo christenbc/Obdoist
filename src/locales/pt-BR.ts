@@ -514,7 +514,7 @@ export const ptBR: Dict = {
 	"set.reminderTime": "Hora dos lembretes",
 	"set.reminderTime.desc": "Usada quando a tarefa não tem hora (⏰).",
 	"set.defaultReminders": "Lembretes ao criar",
-	"set.defaultReminders.desc": "Escritos em cada tarefa que o Obdoist cria. Na adição rápida dá para tirá-los antes de salvar. Vazio não adiciona nada.",
+	"set.defaultReminders.desc": "Escritos em cada tarefa nova que tem data. Na adição rápida dá para tirá-los antes de salvar. Vazio não adiciona nada.",
 	"set.ai": "Acesso para IA",
 	"set.ai.desc": "Um cliente (Cursor, Claude) pode consultar e escrever tarefas enquanto o Obsidian está aberto. Ele só escuta neste computador e precisa de um token.",
 	"set.ai.desktop": "O acesso para IA só existe no aplicativo de computador. O Obsidian precisa estar aberto.",

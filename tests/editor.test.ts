@@ -1813,18 +1813,22 @@ describe("flexible habits (🎯 N per week)", () => {
 describe("default reminders", () => {
 	const prev = () => DEFAULT_SETTINGS.defaultReminders;
 
-	it("writes the setting on a new task and a new sub-task, and an explicit empty list writes none", async () => {
+	it("writes the setting only on a new task with a date, and an explicit empty list writes none", async () => {
 		const saved = prev();
 		DEFAULT_SETTINGS.defaultReminders = [{ n: 30, unit: "m" }];
 		try {
 			const ctx = setup({ "tasks/active.md": "- [ ] inbox one", "a.md": "- [ ] parent" });
-			await ctx.ed.addTask({ title: "call" });
-			expect(ctx.vault.files.get("tasks/active.md")).toContain("- [ ] call 🔔 30m ➕ ");
-			await ctx.ed.addTask({ title: "quiet", reminders: [] });
+			await ctx.ed.addTask({ title: "undated" });
+			const undated = ctx.vault.files.get("tasks/active.md")!.split("\n").find((l) => l.includes("undated"))!;
+			expect(undated).not.toContain("🔔");
+			await ctx.ed.addTask({ title: "call", due: today() });
+			expect(ctx.vault.files.get("tasks/active.md")).toContain("- [ ] call 🔔 30m");
+			await ctx.ed.addTask({ title: "quiet", due: today(), reminders: [] });
 			const quiet = ctx.vault.files.get("tasks/active.md")!.split("\n").find((l) => l.includes("quiet"))!;
 			expect(quiet).not.toContain("🔔");
 			await ctx.ed.saveDetails(ctx.find("parent"), { newSubtasks: ["child"] });
-			expect(ctx.vault.files.get("a.md")).toContain("\t- [ ] child 🔔 30m ➕ ");
+			const child = ctx.vault.files.get("a.md")!.split("\n").find((l) => l.includes("child"))!;
+			expect(child).not.toContain("🔔");
 		} finally {
 			DEFAULT_SETTINGS.defaultReminders = saved;
 		}

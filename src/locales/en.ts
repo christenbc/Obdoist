@@ -514,7 +514,7 @@ export const en: Dict = {
 	"set.reminderTime": "Reminder time",
 	"set.reminderTime.desc": "Used when the task has no time (⏰).",
 	"set.defaultReminders": "Reminders on new tasks",
-	"set.defaultReminders.desc": "Written on every task Obdoist creates. Quick add can clear them before saving. Empty adds nothing.",
+	"set.defaultReminders.desc": "Written on every new task that has a date. Quick add can clear them before saving. Empty adds nothing.",
 	"set.ai": "AI access",
 	"set.ai.desc": "Let a client (Cursor, Claude) query and write tasks while Obsidian is open. It listens only on this computer, and it requires a token.",
 	"set.ai.desktop": "AI access is only in the desktop app. Obsidian has to be open.",

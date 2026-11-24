@@ -202,10 +202,11 @@ export class QuickAddModal extends Modal {
 		const m = this.manual;
 		const nested = p.parentKey !== undefined;
 		const recurrence = m.recurrence !== undefined ? m.recurrence || undefined : p.recurrence;
+		const due = m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due;
 		return {
 			...p,
 			title: this.keepWords ? p.titleWithDates : p.title,
-			due: m.due !== undefined ? m.due || undefined : p.due ?? this.prefill.due,
+			due,
 			deadline: recurrence?.trim() ? undefined : m.deadline || undefined,
 			time: m.time !== undefined ? m.time || undefined : p.time ?? this.prefill.time,
 			priority: m.priority !== undefined ? m.priority : p.priority,
@@ -217,7 +218,8 @@ export class QuickAddModal extends Modal {
 			assignee: m.assignee !== undefined ? m.assignee || undefined : p.assignee,
 			goal: m.goal !== undefined ? m.goal || undefined : p.goal ?? this.prefill.goal,
 			labels: p.labels,
-			reminders: m.reminders !== undefined ? m.reminders : this.plugin.settings.defaultReminders.map((r) => ({ ...r })),
+			// default reminders only apply once the task has a date
+			reminders: m.reminders !== undefined ? m.reminders : due ? this.plugin.settings.defaultReminders.map((r) => ({ ...r })) : [],
 		};
 	}
 
