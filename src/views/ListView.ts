@@ -45,8 +45,10 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 				section: inProject && isSectionGroup && hasSections ? refOf(g) : undefined,
 			});
 
-		if (g.label) {
-			const head = section.createDiv({ cls: "tdt-group-head" });
+		// heading + section description share one block, which stays pinned while the group's tasks scroll
+		const top = g.label ? section.createDiv({ cls: "tdt-group-top" }) : null;
+		if (top) {
+			const head = top.createDiv({ cls: "tdt-group-head" });
 			const chev = head.createSpan({ cls: "tdt-chev" });
 			setIcon(chev, collapsed.has(key) ? "chevron-right" : "chevron-down");
 			const title = head.createSpan({ cls: "tdt-group-title", text: g.label });
@@ -137,17 +139,19 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 				if (collapsed.has(key)) collapsed.delete(key);
 				else collapsed.add(key);
 				body.toggleClass("is-collapsed", collapsed.has(key));
+				section.toggleClass("is-collapsed", collapsed.has(key));
 				setIcon(chev, collapsed.has(key) ? "chevron-right" : "chevron-down");
 			});
 		}
 		const body = section.createDiv({ cls: "tdt-group-body" });
 		body.toggleClass("is-collapsed", !!g.label && collapsed.has(key));
+		section.toggleClass("is-collapsed", !!g.label && collapsed.has(key));
 
 		// section description (plain paragraph under the heading); click to edit
 		if (g.section && ctx.projectPath) {
 			const path = ctx.projectPath;
 			const ref = refOf(g)!;
-			const descEl = body.createDiv({ cls: "tdt-section-desc" });
+			const descEl = (top ?? body).createDiv({ cls: "tdt-section-desc" });
 			const show = () => {
 				descEl.empty();
 				descEl.removeClass("is-editing");
@@ -225,7 +229,7 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 		if (hasSections && isSectionGroup && g.section && ctx.projectPath) {
 			const path = ctx.projectPath;
 			const placement = (e: DragEvent): "before" | "after" => {
-				const head = section.querySelector<HTMLElement>(":scope > .tdt-group-head");
+				const head = section.querySelector<HTMLElement>(":scope > .tdt-group-top > .tdt-group-head");
 				if (!head || !head.contains(e.target as Node)) return "after";
 				const r = head.getBoundingClientRect();
 				return e.clientY < r.top + r.height / 2 ? "before" : "after";

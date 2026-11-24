@@ -263,11 +263,17 @@ button.tdt-view-search-clear:hover { color: var(--text-normal); }
 .tdt-group.is-overdue .tdt-group-title { color: var(--tdt-red); }
 .tdt-group-count { color: var(--text-faint); font-weight: 400; font-size: var(--font-ui-smaller); }
 .tdt-group-body.is-collapsed { display: none; }
+.tdt-group.is-collapsed .tdt-section-desc { display: none; }
+/* heading + description stay pinned under the top of the scroller while the group's tasks scroll.
+   .tdt-content pads its top by 4px (2px when compact) and sticky honours that padding, so pull the block up by the same amount */
+.tdt-group-top { position: sticky; top: -4px; z-index: 3; background: var(--background-primary); }
+.tdt-root.is-compact .tdt-group-top { top: -2px; }
+.tdt-group-top .tdt-section-desc:not(.is-editing) { max-height: 6em; overflow-y: auto; }
 .tdt-spacer { flex: 1; }
 .tdt-group.is-section { margin-top: 22px; }
-.tdt-group.is-section > .tdt-group-head { border-bottom-color: transparent; padding-bottom: 2px; }
-.tdt-group.is-section > .tdt-group-body { border-top: 1px solid var(--background-modifier-border); }
+.tdt-group.is-section > .tdt-group-top > .tdt-group-head { padding-bottom: 2px; }
 .tdt-group.is-drop { background: var(--tdt-accent-soft); border-radius: 8px; }
+.tdt-group.is-drop .tdt-group-top { background-image: linear-gradient(var(--tdt-accent-soft), var(--tdt-accent-soft)); border-radius: 8px 8px 0 0; }
 .tdt-group.is-section.is-dragging { opacity: 0.45; }
 .tdt-group.is-drop-before { box-shadow: 0 -3px 0 var(--tdt-accent); }
 .tdt-group.is-drop-after { box-shadow: 0 3px 0 var(--tdt-accent); }
