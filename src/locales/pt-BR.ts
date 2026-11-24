@@ -339,7 +339,7 @@ export const ptBR: Dict = {
 	"task.edit": "Editar",
 	"task.start": "Começar",
 	"task.stop": "Parar",
-	"task.cancelTask": "Cancelar tarefa",
+	"task.cancelTask": "Cancelar",
 	"task.restore": "Restaurar",
 	"bulk.start": "Começar",
 	"bulk.stop": "Parar",

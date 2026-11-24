@@ -339,7 +339,7 @@ export const de: Dict = {
 	"task.edit": "Bearbeiten",
 	"task.start": "Starten",
 	"task.stop": "Stoppen",
-	"task.cancelTask": "Aufgabe abbrechen",
+	"task.cancelTask": "Abbrechen",
 	"task.restore": "Wiederherstellen",
 	"bulk.start": "Starten",
 	"bulk.stop": "Stoppen",
