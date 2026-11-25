@@ -236,6 +236,8 @@ export const fr: Dict = {
 	"empty.inbox.desc": "Saisissez des tâches ici et organisez-les plus tard.",
 	"empty.generic.title": "Aucune tâche",
 	"empty.generic.desc": "Rien à afficher avec ce filtre.",
+	"empty.project.title": "Aucune tâche",
+	"empty.project.desc": "Rien à afficher dans ce projet.",
 	"empty.upcoming.title": "Rien à venir",
 	"empty.upcoming.desc": "Aucune tâche prévue pour les prochains jours.",
 	"addTask": "Ajouter une tâche",

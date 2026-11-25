@@ -236,6 +236,8 @@ export const ptBR: Dict = {
 	"empty.inbox.desc": "Capture tarefas aqui e organize depois.",
 	"empty.generic.title": "Não há tarefas",
 	"empty.generic.desc": "Nada para mostrar com este filtro.",
+	"empty.project.title": "Não há tarefas",
+	"empty.project.desc": "Nada para mostrar neste projeto.",
 	"empty.upcoming.title": "Nada em breve",
 	"empty.upcoming.desc": "Não há tarefas marcadas para os próximos dias.",
 	"addTask": "Adicionar tarefa",

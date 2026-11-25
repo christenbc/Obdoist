@@ -1495,6 +1495,8 @@ export class TasksView extends ItemView {
 		const sections = ctx.sections ?? [];
 		if (!tasks.length && !(nav.type === "project" && sections.length)) {
 			this.renderEmpty(el, nav);
+			// everything may be done or cancelled: keep the way to reach those tasks
+			this.renderSettledToggles(el, nav, view, todayS);
 			return;
 		}
 		const narrow = <T extends { tasks: unknown[] }>(groups: T[]): T[] => (q.trim() ? groups.filter((g) => g.tasks.length) : groups);
@@ -1563,7 +1565,7 @@ export class TasksView extends ItemView {
 		const box = el.createDiv({ cls: "tdt-empty" });
 		box.innerHTML =
 			'<svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true"><circle cx="60" cy="60" r="44" fill="var(--tdt-accent-soft)"/><g fill="none" stroke="var(--tdt-accent)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="60" r="26"/><path d="M48 61l9 9 17-19"/></g><g fill="var(--tdt-yellow)"><path d="M96 22l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path d="M22 84l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g></svg>';
-		const key = ["today", "inbox", "upcoming", "completed"].includes(nav.type) ? nav.type : "generic";
+		const key = ["today", "inbox", "upcoming", "completed", "project"].includes(nav.type) ? nav.type : "generic";
 		box.createEl("h3", { text: t(`empty.${key}.title`) });
 		box.createEl("p", { text: t(`empty.${key}.desc`) });
 		if (nav.type !== "filter" && nav.type !== "completed" && nav.type !== "custom") {
