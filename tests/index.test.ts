@@ -34,6 +34,16 @@ describe("archived projects", () => {
 		expect(idx.labelCounts().get("a")).toBe(2);
 	});
 
+	it("reads a project's description from the paragraph under its heading", () => {
+		const idx = makeIndex({
+			"projects/Web.md": "# Tasks\nLaunch notes\n\n## Plan\nsection text\n- [ ] a\n",
+			"projects/Home.md": "# Tasks\n- [ ] b\n",
+		});
+		expect(idx.projectDescription("Web")).toEqual(["Launch notes"]);
+		expect(idx.projectDescription("Home")).toEqual([]);
+		expect(idx.projectDescription("Missing")).toEqual([]);
+	});
+
 	it("restoring a project (no status) brings it back", () => {
 		const back = makeIndex({ "projects/Old.md": "# Tasks\n- [ ] leftover" });
 		expect(back.archived.size).toBe(0);

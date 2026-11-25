@@ -231,7 +231,9 @@ Projects, and the filters and labels pinned to the sidebar, start in alphabetica
 
 Open a project's **⋯** menu in the sidebar and choose **Color** to tint its `#` with the accent, red, orange, blue or gray, the same palette as saved filters. The colour is stored in the project's note (`color: p1`, using `accent`, `p1`, `p2`, `p3` or `gray`), so it travels with your vault. Choose **Default** to remove it.
 
-**Rename**, in the same menu, renames the note. That name is the project. Sub-projects stay under it (`parent:` follows), habit logs keep the project, and the saved layout, the sidebar order and filter queries that name it follow too. The tasks are lines in the note, so they move with it. A name another project already has is refused. `\ / : * ? " < > | # ^ [ ]` cannot be part of a name.
+**Edit**, in the same menu, changes the name and the description. The name is the project. Sub-projects stay under it (`parent:` follows), habit logs keep the project, and the saved layout, the sidebar order and filter queries that name it follow too. The tasks are lines in the note, so they move with it. A name another project already has is refused. `\ / : * ? " < > | # ^ [ ]` cannot be part of a name.
+
+A project description is the plain paragraph under `# Tasks`, the same kind of paragraph a section keeps under its heading. It shows under the project title; click it to edit. A new project can start with one.
 
 ## Sub-projects
 
@@ -251,7 +253,7 @@ You can also write that property by hand. Nesting is only organisational: sub-pr
 
 ## Sections
 
-Sections are headings from level 2 down (`##`, `###`, …). A level-1 heading does not group tasks; a new project note starts with `# Tasks`. Tasks under a heading belong to that section until the next heading. From the section header you can add one, rename it, and edit its description, which is the plain paragraph under the heading. Move it up or down among sections of the same level (on the board, left or right), or drag the header. Deleting a section removes the heading. The tasks stay in the project.
+Sections are headings from level 2 down (`##`, `###`, …). A level-1 heading does not group tasks; a new project note starts with `# Tasks`, and the paragraph under that heading is the project's description. Tasks under a heading belong to that section until the next heading. From the section header you can add one, rename it, and edit its description, which is the plain paragraph under the heading. Move it up or down among sections of the same level (on the board, left or right), or drag the header. Deleting a section removes the heading. The tasks stay in the project.
 
 With no other grouping, the board uses those sections as its columns.
 

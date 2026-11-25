@@ -1,7 +1,7 @@
 import { parseAreaNote, parseGoalNote, goalKey, type Area, type Goal } from "./goals";
 import { parseHabitLog, type HabitLog } from "./habitlog";
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
-import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, type ProjectColor } from "./codec";
+import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseProjectDescription, type ProjectColor } from "./codec";
 import { linkDependencies } from "./deps";
 import { memberFromFile, memberKey, type Member } from "./members";
 import type { Section, Task } from "./model";
@@ -23,6 +23,8 @@ export class TaskIndex extends Events {
 	private parents = new Map<string, string>();
 	/** project note path -> `color:` of its frontmatter (palette names only) */
 	private colors = new Map<string, ProjectColor>();
+	/** project note path -> description paragraph (plain lines under the level-1 heading) */
+	private descriptions = new Map<string, string[]>();
 	/** project name -> parent project name (rebuilt on every relink) */
 	private parentByName = new Map<string, string>();
 	private colorByName = new Map<string, ProjectColor>();
@@ -90,11 +92,12 @@ export class TaskIndex extends Events {
 					return;
 				}
 				// a project note with no tasks is absent from `files`, but still listed until we relink
-				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path) || this.parents.has(f.path) || this.colors.has(f.path);
+				const wasProject = this.sections.has(f.path) || this.statuses.has(f.path) || this.parents.has(f.path) || this.colors.has(f.path) || this.descriptions.has(f.path);
 				this.sections.delete(f.path);
 				this.statuses.delete(f.path);
 				this.parents.delete(f.path);
 				this.colors.delete(f.path);
+				this.descriptions.delete(f.path);
 				const hadTasks = this.files.delete(f.path);
 				if (hadTasks || wasProject) this.relink();
 			}),
@@ -115,6 +118,7 @@ export class TaskIndex extends Events {
 				this.statuses.delete(oldPath);
 				this.parents.delete(oldPath);
 				this.colors.delete(oldPath);
+				this.descriptions.delete(oldPath);
 				const had = this.files.delete(oldPath);
 				if (f instanceof TFile && f.extension === "md" && !this.isExcluded(f.path) && !this.isGoalFile(f.path)) {
 					const content = await vault.cachedRead(f);
@@ -270,11 +274,15 @@ export class TaskIndex extends Events {
 			const color = parseFrontmatterColor(content);
 			if (color) this.colors.set(path, color);
 			else this.colors.delete(path);
+			const description = parseProjectDescription(content);
+			if (description.length) this.descriptions.set(path, description);
+			else this.descriptions.delete(path);
 		} else {
 			this.sections.delete(path);
 			this.statuses.delete(path);
 			this.parents.delete(path);
 			this.colors.delete(path);
+			this.descriptions.delete(path);
 		}
 	}
 
@@ -387,6 +395,12 @@ export class TaskIndex extends Events {
 	/** Colour of a project's `#` in the sidebar (`color:` in its note), if it has one. */
 	projectColor(name: string): ProjectColor | undefined {
 		return this.colorByName.get(name);
+	}
+
+	/** Description of a project: the plain paragraph under its level-1 heading. Empty when it has none. */
+	projectDescription(name: string): string[] {
+		for (const [path, lines] of this.descriptions) if (this.projectOf(path) === name) return lines;
+		return [];
 	}
 
 	/** Parent project of `name`, if its note says `parent:` and that project exists. */

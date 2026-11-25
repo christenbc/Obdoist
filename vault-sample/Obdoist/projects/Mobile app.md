@@ -1,9 +1,11 @@
 # Tasks
 
+The phone app that ships with the site: interviews first, then a build people can install.
+
 ## Discovery
 Understand real use before opening Figma.
 
-- [ ] [[Prepare the user interviews]] #work ⏱️ 15m 👤 [[Carlos Ruiz]] 🔼 ➕ 2026-11-12 ⏳ 2026-12-20 🆔 m9
+- [ ] ***[[Prepare the user interviews]]*** #work ⏱️ 15m 👤 [[Carlos Ruiz]] 🔼 ➕ 2026-11-12 ⏳ 2026-12-20 🆔 m9
 	- 2026-11-12T09:20:00+01:00: 👤 [[Carlos Ruiz]] Sign-off is still missing; the rest is ready.
 - [ ] Prepare the opportunity map ⏰ 11:00 ➕ 2026-10-29 ⏳ 2026-11-12 ⛔ m9
 	- [ ] Confirm the session notes #work ➕ 2026-11-12 ⏳ 2026-12-22 📅 2026-12-31

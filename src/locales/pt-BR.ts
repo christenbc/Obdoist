@@ -131,7 +131,7 @@ export const ptBR: Dict = {
 	"nav.archived": "Projetos arquivados",
 	"project.noneArchived": "Não há projetos arquivados",
 	"project.add": "Novo projeto",
-	"project.rename": "Renomear…",
+	"project.edit": "Editar",
 	"project.name": "Nome do projeto",
 	"project.exists": "Já existe um projeto com esse nome.",
 	"project.empty": "Esse nome não pode ser usado.",

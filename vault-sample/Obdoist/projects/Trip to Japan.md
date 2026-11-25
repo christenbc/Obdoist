@@ -1,11 +1,13 @@
 # Tasks
 
+Two weeks in Japan: flights, rooms, and the days that should not be left to the airport.
+
 ## Flights and paperwork
 Leave and come back without improvising at the airport.
 
-- [ ] [[Review the flight to Tokyo]] 🧭 [[The Japan trip actually happens 🗾]] 🔼 ➕ 2026-11-07
+- [ ] **[[Review the flight to Tokyo]]** 🧭 [[The Japan trip actually happens 🗾]] 🔼 ➕ 2026-11-07
 	- [ ] Prepare the return flight ⏫ ➕ 2026-11-05 ⏳ 2026-11-06
-- [ ] Confirm the travel insurance #travel 👤 [[Carlos Ruiz]] 🔼 ➕ 2026-11-12 ⏳ 2026-12-14 📅 2026-12-17 🆔 mk
+- [ ] Confirm the *travel insurance* #travel 👤 [[Carlos Ruiz]] 🔼 ➕ 2026-11-12 ⏳ 2026-12-14 📅 2026-12-17 🆔 mk
 	- > There's starting material in the project note.
 	- [ ] Update the eSIM 🛫 2026-11-11 ➕ 2026-11-02 ⏳ 2026-11-12 📅 2026-11-24
 - [ ] [[Wrap up the passport]] 🔼 🛫 2026-11-30 ➕ 2026-11-12 ⏳ 2026-12-01 📅 2026-12-05 ⛔ mk

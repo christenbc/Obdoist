@@ -1,10 +1,12 @@
 # Tasks
 
+The first week for someone new: an account, a desk, and a person who already knows the way around.
+
 ## Before they arrive
 So the first day isn't a tour of every desk.
 
-- [ ] [[Review the laptop]] #work 👤 [[Carlos Ruiz]] ➕ 2026-11-03
-- [ ] Prepare the email account #work ⏰ 09:30 ⏱️ 3h 👤 [[Ana López]] 🛫 2026-10-30 ➕ 2026-10-24 ⏳ 2026-11-02 📅 2026-11-11 🆔 mp
+- [ ] ==🟣[[Review the laptop]]== #work 👤 [[Carlos Ruiz]] ➕ 2026-11-03
+- [ ] Prepare the **email account** #work ⏰ 09:30 ⏱️ 3h 👤 [[Ana López]] 🛫 2026-10-30 ➕ 2026-10-24 ⏳ 2026-11-02 📅 2026-11-11 🆔 mp
 - [ ] Confirm payroll enrollment #work ➕ 2026-10-31 ⏳ 2026-11-14 📅 2026-11-25 ⛔ mp
 - [ ] Update the calendar invite ⏰ 12:30 ⏱️ 1h30m 🔼 ➕ 2026-11-12 ⏳ 2026-12-18 🆔 lpgf9f7n
 - [ ] [[Wrap up repository access]] #work 👤 [[Ana López]] ➕ 2026-11-12 ⏳ 2026-11-19

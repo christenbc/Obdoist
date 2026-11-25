@@ -5,6 +5,7 @@ import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
+import { renderInline } from "../inline";
 import type ObdoistPlugin from "../main";
 import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
 import { compileFilter } from "../query";
@@ -22,6 +23,7 @@ import { FilterDialog } from "./FilterDialog";
 import { memberKey, memberReferences } from "../members";
 import { memberAvatar } from "./Avatar";
 import { confirmDeleteMember, MemberDialog } from "./MemberDialog";
+import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
 import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
@@ -705,9 +707,9 @@ export class TasksView extends ItemView {
 		setIcon(addProject, "plus");
 		this.registerDomEvent(addProject, "click", async (e) => {
 			e.stopPropagation(); // do not fold/unfold the section
-			const r = await promptSection(this.app, t("project.add"), { withDescription: false, placeholder: t("project.name") });
+			const r = await promptSection(this.app, t("project.add"), { placeholder: t("project.name") });
 			if (!r) return;
-			const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name));
+			const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name, undefined, r.description));
 			if (!name) return;
 			await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
 			this.go({ type: "project", name });
@@ -972,6 +974,7 @@ export class TasksView extends ItemView {
 			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
 			if (color) heading.addClass(color);
 		}
+		if (n.type === "project") this.mountProjectDescription(titleBox, n.name);
 		if (focused && this.searchInput) {
 			this.searchInput.focus();
 			if (start !== null && end !== null) this.searchInput.setSelectionRange(start, end);
@@ -1162,12 +1165,12 @@ export class TasksView extends ItemView {
 		return f instanceof TFile ? f : null;
 	}
 
-	/** Actions of a project in the sidebar: rename it, add a sub-project, move it, archive or delete it. */
+	/** Actions of a project in the sidebar: edit it, add a sub-project, move it, archive or delete it. */
 	private projectMenu(name: string, at: MouseEvent | { x: number; y: number }, siblings: string[]): void {
 		const menu = new Menu();
 		menu.addItem((i) =>
 			i
-				.setTitle(t("project.rename"))
+				.setTitle(t("project.edit"))
 				.setIcon("pencil")
 				.onClick(() => void this.renameProject(name)),
 		);
@@ -1311,17 +1314,68 @@ export class TasksView extends ItemView {
 		void this.leaf.setViewState({ type: VIEW_TYPE, state: { nav: navKey(this.nav) } });
 	}
 
-	/** Ask for a new name, rename the project note, and keep the open view on it. */
+	/** The paragraph under the project title. Click it to edit, the same way a section description works. */
+	private mountProjectDescription(box: HTMLElement, name: string): void {
+		const path = `${this.plugin.settings.projectsFolder}/${name}.md`;
+		const lines = this.plugin.index.projectDescription(name);
+		const descEl = box.createDiv({ cls: "tdt-section-desc" });
+		const show = () => {
+			descEl.empty();
+			descEl.removeClass("is-editing");
+			descEl.toggleClass("is-empty", !lines.length);
+			if (lines.length) renderInline(descEl, lines.join(" "), this.app, path, this);
+		};
+		const edit = () => {
+			descEl.empty();
+			descEl.addClass("is-editing");
+			descEl.removeClass("is-empty");
+			const ta = descEl.createEl("textarea", { cls: "tdt-detail-desc", attr: { rows: "2", placeholder: t("task.desc.ph") } });
+			ta.value = lines.join("\n");
+			attachLinkSuggest(this.app, ta, path);
+			ta.focus();
+			let cancelled = false;
+			const save = () => {
+				if (cancelled) return;
+				const v = ta.value.trim();
+				if (v === lines.join("\n")) return show();
+				void this.plugin.editor.run(() => this.plugin.editor.setProjectDescription(name, v));
+			};
+			ta.addEventListener("blur", save);
+			ta.addEventListener("keydown", (e) => {
+				if (e.key === "Escape") {
+					e.stopPropagation();
+					cancelled = true;
+					show();
+				} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+					e.preventDefault();
+					ta.blur();
+				}
+			});
+		};
+		show();
+		descEl.addEventListener("click", () => {
+			if (!descEl.hasClass("is-editing")) edit();
+		});
+	}
+
+	/** Ask for a new name and description, then keep the open view on the project. */
 	private async renameProject(name: string): Promise<void> {
-		const r = await promptSection(this.app, t("project.rename"), { withDescription: false, name, placeholder: t("project.name") });
+		const before = this.plugin.index.projectDescription(name).join("\n");
+		const r = await promptSection(this.app, t("project.edit"), { name, description: before, placeholder: t("project.name") });
 		if (!r) return;
 		const clean = TaskEditor.projectName(r.name);
 		if (!clean) {
 			new Notice(t("project.empty"));
 			return;
 		}
-		if (clean === name) return;
-		const next = await this.plugin.editor.run(() => this.plugin.editor.renameProject(name, clean));
+		const descChanged = r.description !== before;
+		if (clean === name && !descChanged) return;
+		const next = await this.plugin.editor.run(async () => {
+			const renamed = clean === name ? name : await this.plugin.editor.renameProject(name, clean);
+			if (!renamed) return;
+			if (descChanged) await this.plugin.editor.setProjectDescription(renamed, r.description);
+			return renamed;
+		});
 		if (!next || next === name) return;
 		if (followProjectRename(this.plugin.settings, name, next)) await this.plugin.saveSettings();
 		await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${next}.md`);
@@ -1332,9 +1386,9 @@ export class TasksView extends ItemView {
 
 	/** Ask for a name and create a project under `parent`, then open it. */
 	private async addSubProject(parent: string): Promise<void> {
-		const r = await promptSection(this.app, t("project.addSub"), { withDescription: false, placeholder: t("project.name") });
+		const r = await promptSection(this.app, t("project.addSub"), { placeholder: t("project.name") });
 		if (!r) return;
-		const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name, parent));
+		const name = await this.plugin.editor.run(() => this.plugin.editor.createProject(r.name, parent, r.description));
 		if (!name) return;
 		await this.plugin.index.reindexPath(`${this.plugin.settings.projectsFolder}/${name}.md`);
 		this.go({ type: "project", name });

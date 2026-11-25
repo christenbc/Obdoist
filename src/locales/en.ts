@@ -131,7 +131,7 @@ export const en: Dict = {
 	"nav.archived": "Archived projects",
 	"project.noneArchived": "No archived projects",
 	"project.add": "New project",
-	"project.rename": "Rename\u2026",
+	"project.edit": "Edit",
 	"project.name": "Project name",
 	"project.exists": "A project with that name already exists.",
 	"project.empty": "That name cannot be used.",

@@ -583,6 +583,23 @@ export function sectionDescriptionRange(lines: string[], headingLine: number): [
 	return i > start ? [start, i - 1] : null;
 }
 
+/**
+ * Where a project's description sits: under its first level-1 heading
+ * (`# Tasks`), or at the start of the note when it has none.
+ * `-1` means before the first line, which {@link sectionDescriptionRange} accepts.
+ */
+export function projectDescriptionAnchor(lines: string[]): number {
+	const h1 = scanHeadings(lines).find((h) => h.level === 1);
+	return h1 ? h1.line : frontmatterEnd(lines) - 1;
+}
+
+/** The project's description: the plain paragraph under its level-1 heading, or at the top when the note has none. */
+export function parseProjectDescription(content: string): string[] {
+	const lines = content.split(/\r?\n/);
+	const r = sectionDescriptionRange(lines, projectDescriptionAnchor(lines));
+	return r ? lines.slice(r[0], r[1] + 1).map((l) => l.trim()) : [];
+}
+
 /** Sections of a project note: every heading of level 2 or deeper, in file order. */
 export function parseFileSections(content: string): Section[] {
 	const lines = content.split(/\r?\n/);

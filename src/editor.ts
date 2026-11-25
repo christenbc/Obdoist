@@ -1,5 +1,5 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
-import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, isLabelName, parseFrontmatterParent, parseLine, patchLine, renameLabelInText, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
+import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, isLabelName, parseFrontmatterParent, parseLine, patchLine, projectDescriptionAnchor, renameLabelInText, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import {
@@ -87,6 +87,31 @@ export function sectionInsertionIndex(lines: string[], ref: SectionRef | null): 
 	let at = end;
 	while (at > start && lines[at - 1].trim() === "") at--;
 	return at;
+}
+
+function descriptionLines(text: string): string[] {
+	return text
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.filter(Boolean);
+}
+
+/** Set or clear the paragraph under `headingLine`. `-1` is the start of the note (no heading above it). */
+function writeDescription(lines: string[], headingLine: number, text: string): void {
+	const fresh = descriptionLines(text);
+	const r = sectionDescriptionRange(lines, headingLine);
+	let insertAt = headingLine + 1;
+	if (r) {
+		lines.splice(r[0], r[1] - r[0] + 1);
+		insertAt = r[0];
+	}
+	if (fresh.length) {
+		lines.splice(insertAt, 0, ...fresh);
+		const next = lines[insertAt + fresh.length];
+		if (next !== undefined && next.trim() !== "") lines.splice(insertAt + fresh.length, 0, "");
+	} else if (r && lines[insertAt - 1]?.trim() === "" && lines[insertAt]?.trim() === "") {
+		lines.splice(insertAt, 1); // avoid a doubled blank gap
+	}
 }
 /**
  * Move a whole section (its heading, description, tasks and deeper subsections)
@@ -259,6 +284,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	updateGoal: "undo.goalEdited",
 	deleteGoal: "undo.goalDeleted",
 	setProjectArchived: "undo.projectUpdated",
+	setProjectDescription: "undo.projectUpdated",
 	createMember: "undo.memberCreated",
 	updateMember: "undo.memberUpdated",
 	deleteMember: "undo.memberDeleted",
@@ -1587,16 +1613,19 @@ export class TaskEditor {
 
 	/**
 	 * Create a project note (`# Tasks`) in the projects folder, under `parent` when given
-	 * (`parent: "[[Parent]]"` in its frontmatter). Returns its name, or undefined if the name is unusable.
+	 * (`parent: "[[Parent]]"` in its frontmatter). `description` is the paragraph under that heading.
+	 * Returns its name, or undefined if the name is unusable.
 	 */
-	async createProject(raw: string, parent?: string): Promise<string | undefined> {
+	async createProject(raw: string, parent?: string, description = ""): Promise<string | undefined> {
 		const name = TaskEditor.projectName(raw);
 		if (!name) return undefined;
 		const existing = this.app.vault.getAbstractFileByPath(this.targetPath(name));
 		if (existing instanceof TFile) return name; // already there: just open it
 		const file = await this.ensureFile(this.targetPath(name));
 		const head = parent && parent !== name ? `---\nparent: "[[${parent}]]"\n---\n` : "";
-		await this.proc(file, (data) => data || `${head}# Tasks\n`);
+		const desc = descriptionLines(description);
+		const body = desc.length ? `# Tasks\n${desc.join("\n")}\n` : `# Tasks\n`;
+		await this.proc(file, (data) => data || `${head}${body}`);
 		return name;
 	}
 
@@ -1948,24 +1977,18 @@ export class TaskEditor {
 
 	/** Set (or clear, with empty text) the paragraph that describes a section, right under its heading. */
 	setSectionDescription(path: string, ref: SectionRef, text: string): Promise<void> {
-		const fresh = text
-			.split(/\r?\n/)
-			.map((l) => l.trim())
-			.filter(Boolean);
-		return this.editHeading(path, ref, (lines, at) => {
-			const r = sectionDescriptionRange(lines, at);
-			let insertAt = at + 1;
-			if (r) {
-				lines.splice(r[0], r[1] - r[0] + 1);
-				insertAt = r[0];
-			}
-			if (fresh.length) {
-				lines.splice(insertAt, 0, ...fresh);
-				const next = lines[insertAt + fresh.length];
-				if (next !== undefined && next.trim() !== "") lines.splice(insertAt + fresh.length, 0, "");
-			} else if (r && lines[insertAt - 1]?.trim() === "" && lines[insertAt]?.trim() === "") {
-				lines.splice(insertAt, 1); // avoid a doubled blank gap
-			}
+		return this.editHeading(path, ref, (lines, at) => writeDescription(lines, at, text));
+	}
+
+	/** Set (or clear) the paragraph that describes a project, under its `#` heading (or at the top when it has none). */
+	async setProjectDescription(name: string, text: string): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(this.targetPath(name));
+		if (!(file instanceof TFile)) throw new StaleError();
+		await this.proc(file, (data) => {
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const lines = data.split(/\r?\n/);
+			writeDescription(lines, projectDescriptionAnchor(lines), text);
+			return lines.join(eol);
 		});
 	}
 

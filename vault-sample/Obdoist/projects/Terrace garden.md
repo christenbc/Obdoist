@@ -1,10 +1,12 @@
 # Tasks
 
+Food for the kitchen, grown on the terrace: pots, water, and the first things to harvest.
+
 ## Set up
 Pots, weight, and where the water comes from.
 
-- [ ] [[Review the planters]] #home ⏰ 09:30 👤 [[Marta Vidal]] ➕ 2026-11-02 ⏳ 2026-11-07 🆔 mt
-- [ ] Prepare the potting mix #home ⏰ 09:30 ⏱️ 3h ➕ 2026-11-12 ⏳ 2026-12-05 📅 2026-12-06 ⛔ mt 🆔 1vxpli9f
+- [ ] *[[Review the planters]]* #home ⏰ 09:30 👤 [[Marta Vidal]] ➕ 2026-11-02 ⏳ 2026-11-07 🆔 mt
+- [ ] Prepare the ==🟢potting mix== #home ⏰ 09:30 ⏱️ 3h ➕ 2026-11-12 ⏳ 2026-12-05 📅 2026-12-06 ⛔ mt 🆔 1vxpli9f
 - [ ] Confirm the saucers under the pots #home 👤 [[Carlos Ruiz]] 🔼 ➕ 2026-11-12 ⏳ 2027-01-05
 - [ ] Update the weight the terrace can hold #home ⏱️ 2h 🧭 [[A terrace that feeds the kitchen 🌱]] ➕ 2026-11-12 ⏳ 2026-11-18
 - [ ] Wrap up the water outlet 🧭 [[A terrace that feeds the kitchen 🌱]] 🔼 ➕ 2026-11-12 ⏳ 2026-11-18

@@ -1,11 +1,13 @@
 # Tasks
 
+Enough Italian for the trip: a few lists, some listening, and one real conversation.
+
 ## Vocabulary
 Short lists, better daily than in a binge.
 
 - [x] Review the 20 kitchen words ➕ 2026-10-06 ⏳ 2026-10-10 ✅ 2026-10-12
 - [x] Prepare the most common false friends #italian ➕ 2026-11-05 ⏳ 2026-11-06 ✅ 2026-11-07
-- [ ] Confirm the station vocabulary #italian ⏱️ 45m 👤 [[Marta Vidal]] ➕ 2026-11-11 ⏳ 2026-11-14 🆔 m1
+- [ ] Confirm the ==🔵station vocabulary== #italian ⏱️ 45m 👤 [[Marta Vidal]] ➕ 2026-11-11 ⏳ 2026-11-14 🆔 m1
 	- [ ] [[Update the phrases for ordering in a bar]] 🔼 ➕ 2026-11-12 ⏳ 2026-11-19
 - [ ] Wrap up the numbers and the prices #italian ⏰ 19:15 ⏫ ➕ 2026-11-12 ⏳ 2026-11-26 ⛔ m1 🆔 xc7g1qnx
 	- > One small decision is missing; the rest is already together.

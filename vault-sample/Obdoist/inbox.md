@@ -4,29 +4,29 @@
 	- [x] Talk through open questions with Ana ✅ 2026-11-20
 	- [x] Review the home insurance #home 👤 [[Marta Vidal]] 🔺 🛫 2026-10-22 ➕ 2026-10-20 ⏳ 2026-10-26 📅 2026-10-31 ✅ 2026-11-20
 - [/] Review the cost annex
-- [ ] Call Ana to wrap up the meeting #work ⏫ ⏰ 12:30 ⏱️ 30m 👤 [[Carlos Ruiz]] ➕ 2026-11-10 ⏳ 2026-10-28
-- [ ] Design meeting ⏰ 11:00 ⏱️ 1h30m 👤 [[Marta Vidal]] #work 🔼 ➕ 2026-11-08 ⏳ 2026-11-11
+- [ ] Call Ana to wrap up the ==🟡meeting== #work ⏫ ⏰ 12:30 ⏱️ 30m 👤 [[Carlos Ruiz]] ➕ 2026-11-10 ⏳ 2026-10-28
+- [ ] **Design meeting** ⏰ 11:00 ⏱️ 1h30m 👤 [[Marta Vidal]] #work 🔼 ➕ 2026-11-08 ⏳ 2026-11-11
 - [ ] [[Review the website pull request]] ⏰ 11:00 ⏱️ 3h 👤 [[Carlos Ruiz]] #work ➕ 2026-11-10 ⏳ 2026-11-11
 - [ ] Daily stand-up ⏰ 09:30 ⏱️ 15m 👤 [[Ana López]] 🔁 every weekday ➕ 2026-10-12 ⏳ 2026-11-16 ^hb-stand1
 	- [ ] Pay the internet bill #home 🔼 ➕ 2026-11-05 ⏳ 2026-11-10
-- [ ] Reply to the accountant's email 👤 [[Pérez Accounting]] ⏫ ➕ 2026-11-03 ⏳ 2026-11-09 📅 2026-11-10
+- [ ] **Reply** to the accountant's *email* 👤 [[Pérez Accounting]] ⏫ ➕ 2026-11-03 ⏳ 2026-11-09 📅 2026-11-10
 - [ ] Water the plants #home ⏰ 22:04 🧭 [[A terrace that feeds the kitchen 🌱]] 🔔 0m 🔁 every 3 days ➕ 2026-10-22 ⏳ 2026-11-21 ^hb-plant1
 - [ ] [[Go to the gym]] #health ⏰ 19:00 ⏱️ 15m 🧭 [[A sustainable training habit 💪]] 🔁 every monday, wednesday, friday ➕ 2026-10-02 ⏳ 2026-11-16 ^hb-gym001
 - [ ] Go for a run #health 🧭 [[A sustainable training habit 💪]] 🎯 3 🔁 every week ➕ 2026-02-02 ⏳ 2026-11-16 ^hb-run001
-- [ ] Buy fruit and vegetables #shopping 🔼 ➕ 2026-11-10 ⏳ 2026-11-12
-- [ ] Dentist appointment #health ⏫ ⏰ 17:00 ⏱️ 30m 🧭 [[A sustainable training habit 💪]] ➕ 2026-11-01 ⏳ 2026-11-15
+- [ ] Buy ==🟢fruit and vegetables== #shopping 🔼 ➕ 2026-11-10 ⏳ 2026-11-12
+- [ ] ==🔴Dentist appointment== #health ⏫ ⏰ 17:00 ⏱️ 30m 🧭 [[A sustainable training habit 💪]] ➕ 2026-11-01 ⏳ 2026-11-15
 - [ ] Send the weekly report #work ⏰ 09:00 ⏱️ 30m 🔁 every monday ➕ 2026-10-28 ⏳ 2026-11-16 ^hb-report
-- [ ] Prepare the trip to Lisbon ✈️ #travel 👤 [[Marta Vidal]] ⏫ ➕ 2026-11-06 ⏳ 2026-11-18 📅 2026-11-20
+- [ ] Prepare the trip to ***Lisbon*** ✈️ #travel 👤 [[Marta Vidal]] ⏫ ➕ 2026-11-06 ⏳ 2026-11-18 📅 2026-11-20
 	- > A long weekend. Check flights, lodging, and a relaxed plan for what to see.
 	- 2026-11-07T20:05:00+01:00: 👤 [[Marta Vidal]] Look at direct flights from Valencia; they leave in the morning.
 	- 2026-11-10T09:15:00+01:00: 👤 [[Ana López]] Better to book before Friday; prices go up.
-	- [ ] [[Book the flights]] 👤 [[Marta Vidal]] 🆔 lisbvuelos 🔺 ➕ 2026-11-06 ⏳ 2026-11-13
-	- [ ] Book the hotel 👤 [[Carlos Ruiz]] ⛔ lisbvuelos ➕ 2026-11-06 ⏳ 2026-11-14
+	- [ ] ==🟠[[Book the flights]]== 👤 [[Marta Vidal]] 🆔 lisbvuelos 🔺 ➕ 2026-11-06 ⏳ 2026-11-13
+	- [ ] Book the *hotel* 👤 [[Carlos Ruiz]] ⛔ lisbvuelos ➕ 2026-11-06 ⏳ 2026-11-14
 	- [ ] Make the list of places to visit 🔼 ➕ 2026-11-06 ⏳ 2026-11-16
 	- [x] Renew the passport ➕ 2026-11-02 ✅ 2026-11-10
 	- [ ] Pack the suitcase ➕ 2026-11-06 ⏳ 2026-11-17
 - [ ] [[Publish the new version]] #work 🧭 [[Ship the public beta 🚀]] 👤 [[Carlos Ruiz]] 🔺 🆔 publicar01 ➕ 2026-11-07 ⏳ 2026-11-14 🔁 every week on Tuesday, Wednesday, Saturday ⛔ hz27lxby,uhp10lbf
-- [ ] Announce the release on the blog and social media 🧭 [[Ship the public beta 🚀]] 👤 [[Ana López]] #work 🔼 ➕ 2026-11-07 ⏳ 2026-11-15
+- [ ] Announce the release on the ==🔵blog== and *social media* 🧭 [[Ship the public beta 🚀]] 👤 [[Ana López]] #work 🔼 ➕ 2026-11-07 ⏳ 2026-11-15
 - [ ] [[Design meeting notes]] ⏫ ➕ 2026-11-10 ⏳ 2026-11-12
 	- [ ] Test ➕ 2026-11-12
 	- [ ] OK ➕ 2026-11-12

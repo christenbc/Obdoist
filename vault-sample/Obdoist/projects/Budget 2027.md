@@ -1,11 +1,13 @@
 # Tasks
 
+Next year's money, written down before January: what comes in, what goes out, and what is left.
+
 ## Income
 What comes in, without rounding up.
 
 - [ ] [[Review the net salary]] ⏱️ 45m 🔁 every week ➕ 2026-11-12 ⏳ 2026-11-22 🆔 mf
-- [ ] Prepare the extra income #finance ⏰ 10:00 👤 [[Ana López]] ➕ 2026-10-24 ⏳ 2026-11-01 ⛔ mf
-- [ ] Confirm the summer bonus #finance 👤 [[Ana López]] ➕ 2026-10-28 ⏳ 2026-11-08 📅 2026-11-20
+- [ ] Prepare the ==🟡extra income== #finance ⏰ 10:00 👤 [[Ana López]] ➕ 2026-10-24 ⏳ 2026-11-01 ⛔ mf
+- [ ] Confirm the *summer bonus* #finance 👤 [[Ana López]] ➕ 2026-10-28 ⏳ 2026-11-08 📅 2026-11-20
 - [x] Update the parking-space rent #finance 👤 [[Ana López]] ➕ 2026-10-25 ✅ 2026-11-04
 - [x] [[Wrap up the pending refunds]] #finance ➕ 2026-10-10 ⏳ 2026-10-20 ✅ 2026-10-21
 - [ ] Document the December income #finance 🧭 [[Close the books for 2026 📒]] 👤 [[Carlos Ruiz]] ⏫ ➕ 2026-10-22 ⏳ 2026-11-05

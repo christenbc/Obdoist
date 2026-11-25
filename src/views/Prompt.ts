@@ -28,7 +28,8 @@ class SectionDialog extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass("tdt-modal", "tdt-prompt");
-		this.contentEl.createEl("h3", { text: this.title });
+		// the modal already reserves a title row; a second heading below it leaves a blank band
+		this.titleEl.setText(this.title);
 		const name = this.contentEl.createEl("input", {
 			type: "text",
 			cls: "tdt-prompt-input",

@@ -1,33 +1,35 @@
 # Tasks
 
+The public site, from the first wireframe to the day it goes live.
+
 ## Design
 Visual identity, wireframes, and a brand review before development.
 
 - [x] [[Brand brief]] 🧭 [[Ship the public beta 🚀]] ⏫ ➕ 2026-10-28 ✅ 2026-11-03
 - [x] Moodboard and references 🔼 ➕ 2026-10-28 ✅ 2026-11-05
-- [ ] Homepage wireframes 🔺 🆔 wirehome ⏱️ 2h 👤 [[Marta Vidal]] ➕ 2026-11-01 ⏳ 2026-11-12
+- [ ] Homepage ==🟠wireframes== 🔺 🆔 wirehome ⏱️ 2h 👤 [[Marta Vidal]] ➕ 2026-11-01 ⏳ 2026-11-12
 	- > Mobile first, then desktop. Include empty states.
 	- 2026-11-09T16:40:00+01:00: 👤 [[Ana López]] Brand prefers a simpler header, without a carousel.
 	- [ ] Hero and navigation
 	- [ ] Pricing block
 	- [x] [[Contact page structure]] ✅ 2026-11-10
-- [ ] Validate the color palette with brand 👤 [[Ana López]] ⏫ ➕ 2026-11-07 ⏳ 2026-11-14 📅 2026-11-16
+- [ ] Validate the ==🟣color palette== with brand 👤 [[Ana López]] ⏫ ➕ 2026-11-07 ⏳ 2026-11-14 📅 2026-11-16
 
 ## Development
 Layout, integrations, and deploy. Waiting on design to close.
 
 - [ ] Set up the repository and continuous integration 🔼 ➕ 2026-11-02 ⏳ 2026-11-11
-- [ ] Lay out the homepage ⛔ wirehome 🔺 ⏱️ 4h 👤 [[Carlos Ruiz]] ➕ 2026-11-02 ⏳ 2026-11-15
-- [ ] Pricing page 🧭 [[Ship the public beta 🚀]] 👤 [[Carlos Ruiz]] ⛔ wirehome 🔼 ➕ 2026-11-02 ⏳ 2026-11-17
+- [ ] **Lay out the homepage** ⛔ wirehome 🔺 ⏱️ 4h 👤 [[Carlos Ruiz]] ➕ 2026-11-02 ⏳ 2026-11-15
+- [ ] ***Pricing page*** 🧭 [[Ship the public beta 🚀]] 👤 [[Carlos Ruiz]] ⛔ wirehome 🔼 ➕ 2026-11-02 ⏳ 2026-11-17
 - [ ] [[Contact form with validation]] 🧭 [[Ship the public beta 🚀]] ➕ 2026-11-02 ⏳ 2026-11-19
-- [ ] Accessibility and performance review 🧭 [[Ship the public beta 🚀]] ⏫ ➕ 2026-11-02 ⏳ 2026-11-20 🆔 hz27lxby
+- [ ] ==🔴**Accessibility**== and *performance* review 🧭 [[Ship the public beta 🚀]] ⏫ ➕ 2026-11-02 ⏳ 2026-11-20 🆔 hz27lxby
 
 ## Launch
 Final prep, content, and going live.
 
-- [ ] Write the final copy #content 🧭 [[Ship the public beta 🚀]] 🔼 ➕ 2026-11-05 ⏳ 2026-11-16
-- [ ] Final review with the whole team ⏰ 16:00 ⏱️ 1h 🧭 [[Ship the public beta 🚀]] 👤 [[Ana López]] 🔺 ➕ 2026-11-05 ⏳ 2026-11-21 🆔 uhp10lbf
-- [ ] Publish the website 🧭 [[Ship the public beta 🚀]] 👤 [[Carlos Ruiz]] 🔺 ➕ 2026-11-05 ⏳ 2026-11-22 📅 2026-11-25
+- [ ] Write the *final copy* #content 🧭 [[Ship the public beta 🚀]] 🔼 ➕ 2026-11-05 ⏳ 2026-11-16
+- [ ] Final review with the ==🟡**whole team**== ⏰ 16:00 ⏱️ 1h 🧭 [[Ship the public beta 🚀]] 👤 [[Ana López]] 🔺 ➕ 2026-11-05 ⏳ 2026-11-21 🆔 uhp10lbf
+- [ ] ==🟢Publish the website== 🧭 [[Ship the public beta 🚀]] 👤 [[Carlos Ruiz]] 🔺 ➕ 2026-11-05 ⏳ 2026-11-22 📅 2026-11-25
 
 ## Content
 Final copy, not the design draft.

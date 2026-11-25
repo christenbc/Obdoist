@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { TFile } from "obsidian";
-import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, siblingSection } from "../src/codec";
+import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseProjectDescription, siblingSection } from "../src/codec";
 import { memberFromFile } from "../src/members";
 import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
@@ -718,11 +718,59 @@ describe("recurring tasks follow the ⏳ date", () => {
 	});
 });
 
+describe("project descriptions", () => {
+	it("reads the paragraph under the level-1 heading, not a section's", () => {
+		const note = ["# Tasks", "The plan", "second line", "", "## One", "section text", "", "- [ ] a"].join("\n");
+		expect(parseProjectDescription(note)).toEqual(["The plan", "second line"]);
+		expect(parseProjectDescription("# Tasks\n- [ ] a\n\ntrailing")).toEqual([]);
+		expect(parseProjectDescription("---\ncolor: p1\n---\n# Tasks\nPlan\n")).toEqual(["Plan"]);
+		expect(parseProjectDescription("Loose intro\n\n- [ ] a")).toEqual(["Loose intro"]);
+		expect(parseProjectDescription("intro\n\n# Tasks\n- [ ] a")).toEqual([]);
+	});
+
+	it("sets, replaces and clears a description without moving tasks", async () => {
+		const ctx = setup({ "projects/Casa.md": "---\ncolor: p1\n---\n# Tasks\n- [ ] keep\n" });
+		await ctx.ed.setProjectDescription("Casa", "A plan\nfor the house");
+		expect(ctx.vault.files.get("projects/Casa.md")).toBe("---\ncolor: p1\n---\n# Tasks\nA plan\nfor the house\n\n- [ ] keep\n");
+		expect(parseProjectDescription(ctx.vault.files.get("projects/Casa.md")!)).toEqual(["A plan", "for the house"]);
+		await ctx.ed.setProjectDescription("Casa", "Fresh");
+		expect(ctx.vault.files.get("projects/Casa.md")).toContain("# Tasks\nFresh\n\n- [ ] keep");
+		await ctx.ed.setProjectDescription("Casa", "");
+		expect(ctx.vault.files.get("projects/Casa.md")).toBe("---\ncolor: p1\n---\n# Tasks\n\n- [ ] keep\n");
+		expect(parseProjectDescription(ctx.vault.files.get("projects/Casa.md")!)).toEqual([]);
+	});
+
+	it("puts the description at the top when the note has no heading", async () => {
+		const ctx = setup({ "projects/Casa.md": "- [ ] keep\n" });
+		await ctx.ed.setProjectDescription("Casa", "Note");
+		expect(ctx.vault.files.get("projects/Casa.md")).toBe("Note\n\n- [ ] keep\n");
+		expect(parseProjectDescription(ctx.vault.files.get("projects/Casa.md")!)).toEqual(["Note"]);
+	});
+
+	it("keeps a new task out of the description", async () => {
+		const ctx = setup({ "projects/s.md": "# Tasks\nThe plan\n\n## Todo\n- [ ] a\n" });
+		await ctx.ed.addTask({ title: "loose", project: "s", section: null });
+		const text = ctx.vault.files.get("projects/s.md")!;
+		expect(text).toContain("# Tasks\nThe plan\n\n- [ ] loose");
+		expect(parseProjectDescription(text)).toEqual(["The plan"]);
+		expect(ctx.find("loose").section).toBeUndefined();
+	});
+});
+
 describe("creating projects", () => {
 	it("creates a project note with a Tasks heading, sanitizing the name", async () => {
 		const ctx = setup({ "tasks/active.md": "" });
 		expect(await ctx.ed.createProject("Mi: proyecto/nuevo?")).toBe("Mi proyecto nuevo");
 		expect(ctx.vault.files.get("projects/Mi proyecto nuevo.md")).toBe("# Tasks\n");
+	});
+	it("writes a description under the heading, and leaves an existing note alone", async () => {
+		const ctx = setup({ "tasks/active.md": "", "projects/Web.md": "# Tasks\n" });
+		expect(await ctx.ed.createProject("Casa", undefined, "A garden\nplan")).toBe("Casa");
+		expect(ctx.vault.files.get("projects/Casa.md")).toBe("# Tasks\nA garden\nplan\n");
+		expect(await ctx.ed.createProject("Casa", undefined, "nope")).toBe("Casa");
+		expect(ctx.vault.files.get("projects/Casa.md")).toBe("# Tasks\nA garden\nplan\n");
+		expect(await ctx.ed.createProject("Design", "Web", "Look")).toBe("Design");
+		expect(ctx.vault.files.get("projects/Design.md")).toBe('---\nparent: "[[Web]]"\n---\n# Tasks\nLook\n');
 	});
 	it("opens an existing project instead of overwriting it, and rejects empty names", async () => {
 		const ctx = setup({ "projects/Casa.md": "# Tasks\n- [ ] keep" });
