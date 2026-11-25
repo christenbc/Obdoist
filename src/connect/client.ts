@@ -3,7 +3,9 @@ export const CONNECT_ORIGIN = "https://connect.obdoist.com";
 
 /**
  * Account page in the language Obsidian is using. The slug is that language code.
- * The vault name makes the sign-in link end in this vault, so a second open vault does not take the token.
+ * Pass the vault name only while this vault has no token. It rides the sign-in link
+ * and the connect banner, so a second open vault does not take the token. A vault
+ * that is already connected opens the page without it, so managing the account does not ask to connect again.
  */
 export function connectAccountUrl(lang: string, vaultName?: string): string {
 	return `${CONNECT_ORIGIN}/${lang}/account${vaultName ? `?vault=${encodeURIComponent(vaultName)}` : ""}`;

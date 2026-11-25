@@ -804,7 +804,8 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				setting.addButton((b) => {
 					b.setButtonText(!link ? t("cal.sync.connect") : link.status === "reauth" ? t("cal.sync.reconnect") : t("cal.sync.manage"));
 					if (!link || link.status === "reauth") b.setCta();
-					b.onClick(() => openExternal(connectAccountUrl(locale(), this.app.vault.getName())));
+					// The vault already has a token, so the page opens without ?vault= and does not offer to connect it again.
+					b.onClick(() => openExternal(connectAccountUrl(locale())));
 				});
 			});
 		}
@@ -898,7 +899,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			if (s.connectLastError) setting.setDesc(t("connect.failed", s.connectLastError));
 			setting.addButton((b) =>
 				b.setButtonText(connected ? t("connect.manage") : t("connect.signIn")).onClick(() => {
-					openExternal(connectAccountUrl(locale(), this.app.vault.getName()));
+					openExternal(connectAccountUrl(locale(), connected ? undefined : this.app.vault.getName()));
 				}),
 			);
 			if (connected) {
