@@ -1,5 +1,4 @@
 ---
-name: Ana López
 email: ana@ejemplo.org
 color: "#e5484d"
 role: Product

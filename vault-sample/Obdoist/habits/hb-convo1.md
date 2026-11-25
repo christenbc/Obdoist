@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-convo1
 title: "Book the weekly conversation session"
 project: "Learn Italian"
 schedule:

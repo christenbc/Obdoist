@@ -1,5 +1,4 @@
 ---
-name: Lucía Ferrer
 email: lucia@ejemplo.org
 color: "#f76b15"
 role: Engineering

@@ -112,6 +112,8 @@ describe("schedule text", () => {
 	});
 });
 
+const PATH = "habits/hb-aaaaaa.md";
+
 describe("habit log notes", () => {
 	const base: Omit<HabitLog, "path"> = {
 		id: "hb-3f9a2c",
@@ -126,7 +128,8 @@ describe("habit log notes", () => {
 
 	it("renders and parses back, with the entries sorted and a title that needs quoting", () => {
 		const text = renderHabitLog(base);
-		expect(text.startsWith("---\nobdoist: habit\nhabit: hb-3f9a2c\n")).toBe(true);
+		expect(text.startsWith("---\nobdoist: habit\ntitle: ")).toBe(true);
+		expect(text).not.toContain("habit: hb-");
 		expect(text.endsWith("- 2026-11-12 ✅\n- 2026-11-13 ⏭\n")).toBe(true);
 		const back = parseHabitLog(text, "Obdoist/habits/hb-3f9a2c.md")!;
 		expect(back).toMatchObject({ id: "hb-3f9a2c", title: 'Meditar: "10 min" #calma', project: "Casa", path: "Obdoist/habits/hb-3f9a2c.md" });
@@ -135,13 +138,14 @@ describe("habit log notes", () => {
 	});
 
 	it("is not a habit log without a valid habit id", () => {
-		expect(parseHabitLog("# just a note")).toBeNull();
-		expect(parseHabitLog("---\nhabit: nope\n---\n- 2026-01-01 ✅")).toBeNull();
+		expect(parseHabitLog("# just a note", "habits/hb-aaaaaa.md")).toBeNull();
+		expect(parseHabitLog("---\nobdoist: habit\n---\n- 2026-01-01 ✅", "habits/nope.md")).toBeNull();
+		expect(parseHabitLog("---\nobdoist: habit\n---\n- 2026-01-01 ✅", "habits/hb-aaaaaa.md")?.id).toBe("hb-aaaaaa");
 	});
 
 	it("the last line of a day wins, and lines that are not entries are ignored", () => {
-		const text = "---\nhabit: hb-aaaaaa\n---\nnotes I wrote\n- 2026-01-01 ✅\n- 2026-01-01 ⏭\n- 2026-01-02 ✅ with a comment\n- not an entry\n";
-		const log = parseHabitLog(text)!;
+		const text = "---\nobdoist: habit\n---\nnotes I wrote\n- 2026-01-01 ✅\n- 2026-01-01 ⏭\n- 2026-01-02 ✅ with a comment\n- not an entry\n";
+		const log = parseHabitLog(text, PATH)!;
 		expect([...log.entries]).toEqual([["2026-01-01", "skip"], ["2026-01-02", "done"]]);
 	});
 
@@ -153,13 +157,13 @@ describe("habit log notes", () => {
 		expect(text).toContain("- 2026-11-13 ✅");
 		expect(text).not.toContain("⏭");
 		text = setEntry(text, "2026-11-12", null);
-		expect([...parseHabitLog(text)!.entries.keys()]).toEqual(["2026-11-13", "2026-11-14"]);
+		expect([...parseHabitLog(text, PATH)!.entries.keys()]).toEqual(["2026-11-13", "2026-11-14"]);
 		expect(setEntry(text, "2030-01-01", null)).toBe(text);
 	});
 
 	it("setEntry collapses a day that somebody duplicated by hand", () => {
-		const text = "---\nhabit: hb-aaaaaa\n---\n- 2026-01-01 ✅\nnote\n- 2026-01-01 ✅\n";
-		expect(setEntry(text, "2026-01-01", "skip")).toBe("---\nhabit: hb-aaaaaa\n---\nnote\n- 2026-01-01 ⏭\n");
+		const text = "---\nobdoist: habit\n---\n- 2026-01-01 ✅\nnote\n- 2026-01-01 ✅\n";
+		expect(setEntry(text, "2026-01-01", "skip")).toBe("---\nobdoist: habit\n---\nnote\n- 2026-01-01 ⏭\n");
 	});
 
 	it("updateMeta refreshes the title and adds a schedule entry only when it changed", () => {
@@ -167,7 +171,7 @@ describe("habit log notes", () => {
 		const same = updateMeta(text, { title: base.title, project: "Casa", schedule: { from: "2026-12-01", rule: "every day" } });
 		expect(same).toBe(text);
 		const renamed = updateMeta(text, { title: "Meditar mucho", project: undefined, schedule: { from: "2026-12-01", rule: "every week", target: 3 } });
-		const log = parseHabitLog(renamed)!;
+		const log = parseHabitLog(renamed, PATH)!;
 		expect(log.title).toBe("Meditar mucho");
 		expect(log.project).toBeUndefined();
 		expect(log.schedule).toEqual([
@@ -190,12 +194,12 @@ describe("habit log notes", () => {
 
 	it("copies the goal and only rewrites it when the caller passes one", () => {
 		const text = renderHabitLog({ ...base, goal: "OBJ-03 - Rutina" });
-		expect(parseHabitLog(text)!.goal).toBe("OBJ-03 - Rutina");
+		expect(parseHabitLog(text, PATH)!.goal).toBe("OBJ-03 - Rutina");
 		const kept = updateMeta(text, { title: base.title, project: "Casa" });
-		expect(parseHabitLog(kept)!.goal).toBe("OBJ-03 - Rutina");
+		expect(parseHabitLog(kept, PATH)!.goal).toBe("OBJ-03 - Rutina");
 		const renamed = updateMeta(text, { title: base.title, project: "Casa", goal: "OBJ-01 - Lanzar" });
-		expect(parseHabitLog(renamed)!.goal).toBe("OBJ-01 - Lanzar");
+		expect(parseHabitLog(renamed, PATH)!.goal).toBe("OBJ-01 - Lanzar");
 		const cleared = updateMeta(text, { title: base.title, project: "Casa", goal: undefined });
-		expect(parseHabitLog(cleared)!.goal).toBeUndefined();
+		expect(parseHabitLog(cleared, PATH)!.goal).toBeUndefined();
 	});
 });

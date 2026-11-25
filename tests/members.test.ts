@@ -3,23 +3,23 @@ import { parseFileTasks } from "../src/codec";
 import { colorForInput, findMember, initials, isCssColor, memberColor, memberFromFile, memberKey, memberReferences, parseAvatar, sanitizeMemberName } from "../src/members";
 
 const members = [
-	memberFromFile("Obdoist/members/Ana López.md", "Ana López", { name: "Ana López", color: "#ff0000", email: "ana@x.org" }),
+	memberFromFile("Obdoist/members/Ana López.md", "Ana López", { color: "#ff0000", email: "ana@x.org" }),
 	memberFromFile("Obdoist/members/Carlos Ruiz.md", "Carlos Ruiz"),
-	memberFromFile("Obdoist/members/Marta Vidal.md", "Marta Vidal", { name: "Marta V." }),
+	memberFromFile("Obdoist/members/Marta Vidal.md", "Marta Vidal", { name: "Marta V." }) // a legacy `name` property is ignored,
 ];
 
 describe("members", () => {
 	it("builds a member from a note and its frontmatter", () => {
 		expect(members[0]).toEqual({ key: "ana lopez", name: "Ana López", note: "Ana López", path: "Obdoist/members/Ana López.md", color: "#ff0000", email: "ana@x.org", avatar: undefined });
 		expect(members[1]).toMatchObject({ key: "carlos ruiz", name: "Carlos Ruiz", color: undefined });
-		expect(members[2]).toMatchObject({ key: "marta vidal", name: "Marta V.", note: "Marta Vidal" });
+		expect(members[2]).toMatchObject({ key: "marta vidal", name: "Marta Vidal", note: "Marta Vidal" });
 	});
 	it("matches links and names regardless of case, accents and folders", () => {
 		expect(memberKey("[[x]]".slice(2, -2))).toBe("x");
 		expect(memberKey("Obdoist/members/Ana López.md")).toBe("ana lopez");
 		expect(findMember(members, "ANA LOPEZ")).toBe(members[0]);
 		expect(findMember(members, "marta vidal")).toBe(members[2]);
-		expect(findMember(members, "Marta V.")).toBe(members[2]);
+		expect(findMember(members, "Marta V.")).toBeUndefined();
 	});
 	it("finds by prefix of the name or of any word, and by nothing else", () => {
 		expect(findMember(members, "car")).toBe(members[1]);

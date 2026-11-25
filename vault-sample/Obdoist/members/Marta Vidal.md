@@ -1,5 +1,4 @@
 ---
-name: Marta Vidal
 email: marta@ejemplo.org
 color: "#30a46c"
 role: Design

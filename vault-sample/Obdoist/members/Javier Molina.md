@@ -1,5 +1,4 @@
 ---
-name: Javier Molina
 email: javier@ejemplo.org
 color: "#3451b2"
 role: Data

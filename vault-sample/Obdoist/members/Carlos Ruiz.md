@@ -1,5 +1,4 @@
 ---
-name: Carlos Ruiz
 email: carlos@ejemplo.org
 color: "#3e63dd"
 role: Development

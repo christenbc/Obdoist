@@ -1,5 +1,4 @@
 ---
-name: Nora Iglesias
 email: nora@ejemplo.org
 color: "#12a594"
 role: Support

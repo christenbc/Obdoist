@@ -45,7 +45,7 @@ export const es: Dict = {
 	"query.err.value": "Falta el valor de {0}",
 	"query.err.date": "Fecha no reconocida: {0}",
 	"query.err.quote": "Falta cerrar las comillas",
-	"filter.my": "Mis filtros",
+	"filter.my": "Filtros personalizados",
 	"filter.add": "Añadir filtro",
 	"filter.new": "Nuevo filtro",
 	"filter.edit": "Editar filtro",

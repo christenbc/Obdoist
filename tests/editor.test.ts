@@ -810,8 +810,8 @@ describe("members and comment authors", () => {
 		const ctx = setup({ "tasks/active.md": "" });
 		const m = await ctx.ed.createMember("Ana: López/Díaz?");
 		expect(m).toMatchObject({ name: "Ana López Díaz", note: "Ana López Díaz", key: "ana lopez diaz", path: "members/Ana López Díaz.md" });
-		expect(ctx.vault.files.get("members/Ana López Díaz.md")).toBe("---\nname: Ana López Díaz\n---\n");
-		ctx.vault.files.set("members/Ana López Díaz.md", "---\nname: Ana L.\nemail: a@x.org\n---\nnotes");
+		expect(ctx.vault.files.get("members/Ana López Díaz.md")).toBe("");
+		ctx.vault.files.set("members/Ana López Díaz.md", "---\nemail: a@x.org\n---\nnotes");
 		await ctx.ed.createMember("Ana López Díaz");
 		expect(ctx.vault.files.get("members/Ana López Díaz.md")).toContain("notes"); // untouched
 		expect(await ctx.ed.createMember("  ///  ")).toBeUndefined();
@@ -1103,7 +1103,7 @@ describe("sub-projects", () => {
 describe("renaming projects", () => {
 	const note = (parent?: string, extra = "") => `${parent ? `---\nparent: "[[${parent}]]"\n---\n` : ""}# Tasks\n- [ ] t\n${extra}`;
 	const habit = (project: string) =>
-		`---\nobdoist: habit\nhabit: hb-3f9a2c\ntitle: "Meditar"\nproject: "${project}"\nschedule:\n  - "2026-11-10 every day"\n---\n- 2026-11-14 ✅\n`;
+		`---\nobdoist: habit\ntitle: "Meditar"\nproject: "${project}"\nschedule:\n  - "2026-11-10 every day"\n---\n- 2026-11-14 ✅\n`;
 
 	it("renames the note, keeps its tasks, and points sub-projects and habit logs at the new name", async () => {
 		const ctx = setup({
@@ -1112,7 +1112,7 @@ describe("renaming projects", () => {
 			"projects/Horno.md": note("Cocina"),
 			"projects/Otro.md": note(),
 			"habits/hb-3f9a2c.md": habit("Casa"),
-			"habits/hb-other1.md": habit("Otro").replace("hb-3f9a2c", "hb-other1"),
+			"habits/hb-other1.md": habit("Otro"),
 		});
 		expect(await ctx.ed.renameProject("Casa", "Hogar: nuevo?")).toBe("Hogar nuevo");
 		expect(ctx.vault.files.has("projects/Casa.md")).toBe(false);
@@ -1121,9 +1121,9 @@ describe("renaming projects", () => {
 		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Cocina.md")!)).toBe("Hogar nuevo");
 		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Horno.md")!)).toBe("Cocina");
 		expect(parseFrontmatterParent(ctx.vault.files.get("projects/Otro.md")!)).toBeUndefined();
-		expect(parseHabitLog(ctx.vault.files.get("habits/hb-3f9a2c.md")!)!.project).toBe("Hogar nuevo");
-		expect(parseHabitLog(ctx.vault.files.get("habits/hb-3f9a2c.md")!)!.entries.get("2026-11-14")).toBe("done");
-		expect(parseHabitLog(ctx.vault.files.get("habits/hb-other1.md")!)!.project).toBe("Otro");
+		expect(parseHabitLog(ctx.vault.files.get("habits/hb-3f9a2c.md")!, "habits/hb-3f9a2c.md")!.project).toBe("Hogar nuevo");
+		expect(parseHabitLog(ctx.vault.files.get("habits/hb-3f9a2c.md")!, "habits/hb-3f9a2c.md")!.entries.get("2026-11-14")).toBe("done");
+		expect(parseHabitLog(ctx.vault.files.get("habits/hb-other1.md")!, "habits/hb-other1.md")!.project).toBe("Otro");
 	});
 
 	it("leaves the note when the name does not change, and rejects an empty or taken name", async () => {
@@ -1261,16 +1261,43 @@ describe("project colours", () => {
 
 
 describe("managing members", () => {
-	const NOTE = '---\nname: Ana López\nemail: ana@x.org\ncolor: "#e5484d"\nrole: Product\navatar: "[[avatars/ana.jpg]]"\n---\n# Ana López\nbody text\n';
+	const NOTE = '---\nemail: ana@x.org\ncolor: "#e5484d"\nrole: Product\navatar: "[[avatars/ana.jpg]]"\n---\n# Ana López\nbody text\n';
 	const ana = () => memberFromFile("members/Ana López.md", "Ana López", frontmatterOf(NOTE) as Record<string, unknown>);
 
 	it("creates a member with a colour and an avatar, ignoring invalid ones", async () => {
 		const ctx = setup({ "tasks/active.md": "" });
 		const m = await ctx.ed.createMember("Marta Vidal", { color: "#7c66dc", avatar: "https://example.org/m.png" });
 		expect(m).toMatchObject({ name: "Marta Vidal", color: "#7c66dc", avatar: "https://example.org/m.png" });
-		expect(ctx.vault.files.get("members/Marta Vidal.md")).toBe('---\nname: Marta Vidal\ncolor: "#7c66dc"\navatar: https://example.org/m.png\n---\n');
+		expect(ctx.vault.files.get("members/Marta Vidal.md")).toBe('---\ncolor: "#7c66dc"\navatar: https://example.org/m.png\n---\n');
 		await ctx.ed.createMember("Carlos Ruiz", { color: "tomato", avatar: "javascript:alert(1)" });
-		expect(ctx.vault.files.get("members/Carlos Ruiz.md")).toBe("---\nname: Carlos Ruiz\n---\n");
+		expect(ctx.vault.files.get("members/Carlos Ruiz.md")).toBe("");
+	});
+
+	it("rewrites the filters that name a renamed member, in the same undo step", async () => {
+		const filter = (id: string, query: string) => `---\ntype: filter\nid: ${id}\nquery: ${query}\n---\n`;
+		const ctx = setup({
+			"members/Ana López.md": NOTE,
+			"members/Ana Gil.md": "",
+			"filters/Ana.md": filter("a", `'assigned: "Ana López" & 7 days'`),
+			"filters/Many.md": filter("b", `'assigned: ana'`),
+			"filters/Other.md": filter("c", `'assigned: "Ana Gil" & p1'`),
+		});
+		await ctx.ed.updateMember(ana(), { name: "Ana García" });
+		const q = (path: string) => frontmatterOf(ctx.vault.files.get(path)!).query;
+		expect(q("filters/Ana.md")).toBe('assigned: "Ana García" & 7 days');
+		expect(q("filters/Many.md")).toBe("assigned: ana");
+		expect(q("filters/Other.md")).toBe('assigned: "Ana Gil" & p1');
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.has("members/Ana López.md")).toBe(true);
+		expect(q("filters/Ana.md")).toBe('assigned: "Ana López" & 7 days');
+	});
+
+	it("leaves the filters alone when the member keeps its note name", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE, "filters/Ana.md": "---\ntype: filter\nid: a\nquery: \"assigned: ana\"\n---\n" });
+		const before = ctx.vault.files.get("filters/Ana.md");
+		await ctx.ed.updateMember(ana(), { color: "#112233" });
+		expect(ctx.vault.files.get("filters/Ana.md")).toBe(before);
 	});
 
 	it("changes colour and avatar, keeps every other key and the body, and removes them with null", async () => {
@@ -1295,28 +1322,29 @@ describe("managing members", () => {
 		expect(ctx.vault.files.get("members/Ana López.md")).toBe(NOTE);
 	});
 
-	it("renames the note and the display name together", async () => {
+	it("renames the note", async () => {
 		const ctx = setup({ "members/Ana López.md": NOTE });
 		const m = await ctx.ed.updateMember(ana(), { name: "Ana: López/Díaz" });
 		expect(m).toMatchObject({ name: "Ana López Díaz", note: "Ana López Díaz", key: "ana lopez diaz", path: "members/Ana López Díaz.md" });
 		expect(ctx.vault.files.has("members/Ana López.md")).toBe(false);
 		const text = ctx.vault.files.get("members/Ana López Díaz.md")!;
-		expect(frontmatterOf(text)).toMatchObject({ name: "Ana López Díaz", role: "Product", email: "ana@x.org" });
+		expect(frontmatterOf(text)).toMatchObject({ role: "Product", email: "ana@x.org" });
+		expect(frontmatterOf(text)).not.toHaveProperty("name");
 		expect(text).toContain("body text");
 	});
 
-	it("keeps the note when only the colour changes, even if the display name differs from the file", async () => {
+	it("keeps the note when only the colour changes", async () => {
 		const note = "---\nname: Marta V.\n---\n";
 		const ctx = setup({ "members/Marta Vidal.md": note });
-		const m = memberFromFile("members/Marta Vidal.md", "Marta Vidal", { name: "Marta V." });
-		const next = await ctx.ed.updateMember(m, { name: "Marta V.", color: "#abcdef" });
-		expect(next).toMatchObject({ note: "Marta Vidal", name: "Marta V.", path: "members/Marta Vidal.md" });
+		const m = memberFromFile("members/Marta Vidal.md", "Marta Vidal");
+		const next = await ctx.ed.updateMember(m, { name: "Marta Vidal", color: "#abcdef" });
+		expect(next).toMatchObject({ note: "Marta Vidal", name: "Marta Vidal", path: "members/Marta Vidal.md" });
 		expect(ctx.vault.files.has("members/Marta Vidal.md")).toBe(true);
 	});
 
 	it("refuses a name another member already has, ignoring case and accents", async () => {
-		const ctx = setup({ "members/Ana López.md": NOTE, "members/Carlos Ruiz.md": "---\nname: Carlos Ruiz\n---\n" });
-		const carlos = memberFromFile("members/Carlos Ruiz.md", "Carlos Ruiz", { name: "Carlos Ruiz" });
+		const ctx = setup({ "members/Ana López.md": NOTE, "members/Carlos Ruiz.md": "" });
+		const carlos = memberFromFile("members/Carlos Ruiz.md", "Carlos Ruiz");
 		await expect(ctx.ed.updateMember(carlos, { name: "ANA LOPEZ" })).rejects.toThrow(MemberExistsError);
 		expect(ctx.vault.files.has("members/Carlos Ruiz.md")).toBe(true);
 		expect(ctx.vault.files.get("members/Ana López.md")).toBe(NOTE);
@@ -1426,7 +1454,7 @@ describe("undo", () => {
 			"tasks/active.md": "- [ ] inbox one",
 			"projects/p.md": "---\nstatus: wip\n---\n# Tasks\n- [ ] in project",
 			"projects/child.md": '---\nparent: "[[p]]"\n---\n# Tasks\n',
-			"members/Ana López.md": "---\nname: Ana López\n---\n",
+			"members/Ana López.md": "",
 		});
 		commits = [];
 		ctx.ed.onCommit = (e) => commits.push(e.label);

@@ -1,5 +1,4 @@
 ---
-name: Inés Ortega
 email: ines@ejemplo.org
 color: "#3db9cf"
 role: Research

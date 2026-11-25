@@ -45,7 +45,7 @@ export const de: Dict = {
 	"query.err.value": "Wert fehlt für {0}",
 	"query.err.date": "Datum nicht erkannt: {0}",
 	"query.err.quote": "Schließendes Anführungszeichen fehlt",
-	"filter.my": "Meine Filter",
+	"filter.my": "Benutzerdefinierte Filter",
 	"filter.add": "Filter hinzufügen",
 	"filter.new": "Neuer Filter",
 	"filter.edit": "Filter bearbeiten",

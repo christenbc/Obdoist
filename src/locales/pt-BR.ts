@@ -45,7 +45,7 @@ export const ptBR: Dict = {
 	"query.err.value": "Falta o valor de {0}",
 	"query.err.date": "Data não reconhecida: {0}",
 	"query.err.quote": "Falta fechar as aspas",
-	"filter.my": "Meus filtros",
+	"filter.my": "Filtros personalizados",
 	"filter.add": "Adicionar filtro",
 	"filter.new": "Novo filtro",
 	"filter.edit": "Editar filtro",

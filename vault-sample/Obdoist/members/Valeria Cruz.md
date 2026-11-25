@@ -1,5 +1,4 @@
 ---
-name: Valeria Cruz
 email: valeria@ejemplo.org
 color: "#ffb224"
 role: Content

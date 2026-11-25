@@ -143,13 +143,13 @@ From the task dialog or quick add, **Attach** queues files, and **Create note** 
 
 ## Members and assignees
 
-A **member** is a note in the members folder (default `Obdoist/members`; optional frontmatter `name`, `email`, `color`, `avatar`). Assign a task with `👤 [[Member]]`, from the task dialog, the row menu, or quick add. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
+A **member** is a note in the members folder (default `Obdoist/members`; the note name is the name; optional frontmatter `email`, `color`, `avatar`). Assign a task with `👤 [[Member]]`, from the task dialog, the row menu, or quick add. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
 
 `avatar` is a wikilink or vault path to an image (`[[avatars/ana.jpg]]`), or an `https://` URL. Without one, the avatar is the member's initials on their colour. A missing image falls back to the initials.
 
 The **Members** page in the sidebar manages them without opening the notes. **+** creates a member; click one to edit its **name**, **colour** and **avatar** (a vault image picker, or paste an `https://` URL), with a live preview. The colour picker is the shared palette; **Automatic** keeps a colour derived from the name.
 
-Changing the name **renames the note** too, so with Obsidian's "Automatically update internal links" on, every `👤 [[Name]]` follows. If that option is off, Obdoist warns you first. Other frontmatter (`email`, `role`...) and the note's text are never touched. "Me" and any saved Layout assignee filter follow a rename.
+Changing the name **renames the note** too, so with Obsidian's "Automatically update internal links" on, every `👤 [[Name]]` follows. If that option is off, Obdoist warns you first. Other frontmatter (`email`, `role`...) and the note's text are never touched. "Me", any saved Layout assignee filter and the `assigned: "Name"` in custom filters follow a rename, in the same undo step. A part of a name (`assigned: ana`) follows only when it picked that member alone and would stop matching; with other members it also took, it stays as you wrote it.
 
 The **⋯** menu sets or clears **Me**, opens the note, and deletes the member. The note goes to the trash, and the confirmation says how many tasks and comments mention them. Those keep the name, without a link.
 
@@ -172,7 +172,6 @@ Every recurring task (`🔁`) is a habit. The first time you complete one, Obdoi
 ```markdown
 ---
 obdoist: habit
-habit: hb-3f9a2c
 title: "Meditar"
 schedule:
   - "2026-11-10 every day"
@@ -225,7 +224,7 @@ A project is a note in the projects folder (create one with the **+** next to **
 
 ## Reordering the sidebar
 
-Projects, and the filters and labels pinned to the sidebar, start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered on each device; anything you have not moved yet follows alphabetically.
+Projects, and the filters and labels pinned to the sidebar, start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → Custom filters**. The order is remembered on each device; anything you have not moved yet follows alphabetically.
 
 ## Project colours
 
@@ -265,7 +264,7 @@ A label is a `#name` on the task line. **Filters & Labels** lists them. Pin one 
 
 ## Custom filters
 
-Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
+Create your own filters from **Filters & Labels → Custom filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
 
 A filter is a note in the filters folder (**Settings → Filters folder**, `Obdoist/filters` by default), one note per filter:
 
@@ -279,7 +278,7 @@ color: p1
 Optional description for the team.
 ```
 
-The note's name is the filter's name (a `name` property is added only when the name holds a character a file name cannot). `id` is stable: rename the note and the pin, order and layout that go by the `id` stay. You can create or edit a filter from the dialog or by hand in the note; a note without `type: filter`, an `id` and a `query` (one Sync has not finished delivering) is ignored. Renaming a project or a label rewrites the queries that name it, in the same undo step.
+The note's name is the filter's name (a `name` property is added only when the name holds a character a file name cannot). `id` is stable: rename the note and the pin, order and layout that go by the `id` stay. You can create or edit a filter from the dialog or by hand in the note; a note without `type: filter`, an `id` and a `query` (one Sync has not finished delivering) is ignored. Renaming a project, a label or a member rewrites the queries that name it, in the same undo step.
 
 Because filters are notes, a vault shared with Obsidian Sync shares them, and two people who edit different filters never overwrite each other (Sync merges notes, but replaces a settings file as a whole). If two notes end up with the same `id` (Sync keeps both when two devices change the same file), Obdoist uses the one edited last and says which it ignored. What is personal stays in the plugin's `data.json` on each device: whether a filter is pinned to the sidebar (a filter someone else made starts unpinned), the sidebar order, a filter's layout, and the filter that picks tasks for calendar sync.
 

@@ -1,5 +1,4 @@
 ---
-name: Hugo Castro
 email: hugo@ejemplo.org
 color: "#ab6400"
 role: Finance

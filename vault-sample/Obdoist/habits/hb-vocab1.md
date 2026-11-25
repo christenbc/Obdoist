@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-vocab1
 title: "Review 20 vocabulary cards"
 project: "Learn Italian"
 goal: "Italian before the trip 🇮🇹"

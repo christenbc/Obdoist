@@ -1,5 +1,4 @@
 ---
-name: Andrés Gil
 email: andres@ejemplo.org
 color: "#7c66dc"
 role: Operations

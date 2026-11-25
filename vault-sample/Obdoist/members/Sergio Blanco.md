@@ -1,5 +1,4 @@
 ---
-name: Sergio Blanco
 email: sergio@ejemplo.org
 color: "#e54d2e"
 role: Sales

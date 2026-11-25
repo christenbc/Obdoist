@@ -1,5 +1,4 @@
 ---
-name: Pablo Navarro
 email: pablo@ejemplo.org
 color: "#0091ff"
 role: Product

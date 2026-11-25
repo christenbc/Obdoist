@@ -1,5 +1,4 @@
 ---
-name: Diego Martín
 email: diego@ejemplo.org
 color: "#8e4ec6"
 role: Engineering

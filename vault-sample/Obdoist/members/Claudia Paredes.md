@@ -1,5 +1,4 @@
 ---
-name: Claudia Paredes
 email: claudia@ejemplo.org
 color: "#a144af"
 role: People

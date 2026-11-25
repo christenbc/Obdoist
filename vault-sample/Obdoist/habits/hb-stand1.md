@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-stand1
 title: "Daily stand-up"
 schedule:
   - "2026-10-12 every weekday"

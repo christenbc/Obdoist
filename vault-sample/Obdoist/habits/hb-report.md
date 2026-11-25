@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-report
 title: "Send the weekly report"
 schedule:
   - "2026-04-06 every week on Monday"

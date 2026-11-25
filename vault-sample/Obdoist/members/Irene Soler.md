@@ -1,5 +1,4 @@
 ---
-name: Irene Soler
 email: irene@ejemplo.org
 color: "#5151cd"
 role: Legal

@@ -1,5 +1,4 @@
 ---
-name: Sofía Herrera
 email: sofia@ejemplo.org
 color: "#d6409f"
 role: Design

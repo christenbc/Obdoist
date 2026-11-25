@@ -1,5 +1,4 @@
 ---
-name: Mateo Vargas
 email: mateo@ejemplo.org
 color: "#0d74ce"
 role: Engineering

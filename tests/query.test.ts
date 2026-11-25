@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { compileFilter, matchRanges, matchWindow, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
+import { compileFilter, matchRanges, matchWindow, rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -228,6 +228,35 @@ describe("rewriting a project name inside a query", () => {
 		expect(rewriteProjectQuery("/Casa* & /inbox & /Otro", "Casa", "Hogar")).toBe("/Casa* & /inbox & /Otro");
 		expect(rewriteProjectQuery("p1 & today", "Casa", "Hogar")).toBe("p1 & today");
 		expect(rewriteProjectQuery('/"unclosed', "Casa", "Hogar")).toBe('/"unclosed');
+	});
+});
+
+describe("rewriting a member name inside a query", () => {
+	const others = ["Carlos Ruiz", "Ana Gil"];
+	it("follows the whole name, quoting it when needed", () => {
+		expect(rewriteAssignedQuery('assigned: "Ana López" & 7 days', "Ana López", "Ana García", others)).toBe('assigned: "Ana García" & 7 days');
+		expect(rewriteAssignedQuery("assigned: carlos | p1", "Carlos", "Charly")).toBe("assigned: Charly | p1");
+		expect(rewriteAssignedQuery('assigned:"ana lopez"', "Ana López", "Ana", others)).toBe("assigned:Ana");
+		expect(rewriteAssignedQuery('assigned: "Ana López" | assigned: "ana lopez"', "Ana López", "Ana L.", others)).toBe('assigned: "Ana L." | assigned: "Ana L."');
+	});
+	it("tidies a whole name that still matches the new one by prefix", () => {
+		expect(rewriteAssignedQuery('assigned: "Ana López"', "Ana López", "Ana López1", others)).toBe('assigned: "Ana López1"');
+	});
+	it("follows a part of the name only when it picked this member alone and would stop matching", () => {
+		expect(rewriteAssignedQuery("assigned: lopez", "Ana López", "Ana García", others)).toBe('assigned: "Ana García"');
+		// "ana" also took Ana Gil: it was not about this member
+		expect(rewriteAssignedQuery("assigned: ana", "Ana López", "Lía Ruiz", others)).toBe("assigned: ana");
+		// still matches the new name, nothing to repair
+		expect(rewriteAssignedQuery("assigned: ana", "Ana López", "Ana García", [])).toBe("assigned: ana");
+		// the earlier rename chain: the query holds the old name, the note was Ana López1
+		expect(rewriteAssignedQuery('assigned: "Ana López"', "Ana López1", "Ana García", others)).toBe('assigned: "Ana García"');
+	});
+	it("leaves me, other members, other terms, a same-name rename and a broken query", () => {
+		expect(rewriteAssignedQuery("assigned: me", "Ana López", "Ana García")).toBe("assigned: me");
+		expect(rewriteAssignedQuery('assigned: "Carlos Ruiz"', "Ana López", "Ana García", others)).toBe('assigned: "Carlos Ruiz"');
+		expect(rewriteAssignedQuery('"Ana López" & assigned', "Ana López", "Ana García")).toBe('"Ana López" & assigned');
+		expect(rewriteAssignedQuery('assigned: "Ana López"', "Ana López", "ana lopez")).toBe('assigned: "Ana López"');
+		expect(rewriteAssignedQuery('assigned: "unclosed', "Ana López", "Ana García")).toBe('assigned: "unclosed');
 	});
 });
 

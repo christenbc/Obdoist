@@ -25,7 +25,7 @@ import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
 import type { ChildLine, CustomFilter, Priority, ReminderOffset, Task } from "./model";
 import { filterFileName, freeFilterPath, renderFilterNote } from "./filternotes";
-import { rewriteLabelQuery, rewriteProjectQuery } from "./query";
+import { rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery } from "./query";
 import { nextOccurrence, parseRecurrence } from "./recurrence";
 import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
@@ -1677,7 +1677,7 @@ export class TaskEditor {
 			const logFile = this.app.vault.getAbstractFileByPath(h.path!);
 			if (!(logFile instanceof TFile)) continue;
 			await this.proc(logFile, (data) => {
-				const log = parseHabitLog(data);
+				const log = parseHabitLog(data, h.path);
 				if (log?.project !== name) return data;
 				return updateMeta(data, { title: log.title, project: next });
 			});
@@ -1789,7 +1789,7 @@ export class TaskEditor {
 			const logFile = this.app.vault.getAbstractFileByPath(log.path);
 			if (!(logFile instanceof TFile)) continue;
 			await this.proc(logFile, (data) => {
-				const parsed = parseHabitLog(data);
+				const parsed = parseHabitLog(data, log.path);
 				if (!parsed?.goal || goalKey(parsed.goal) !== key) return data;
 				return updateMeta(data, { title: parsed.title, project: parsed.project, goal: to });
 			});
@@ -1885,7 +1885,7 @@ export class TaskEditor {
 	// ----------------------------------------------------------------- members
 
 	/**
-	 * Create a member note (frontmatter `name`, and `color` / `avatar` when given) in the members
+	 * Create a member note (the note name is the name; `color` / `avatar` go in the frontmatter when given) in the members
 	 * folder, or reuse the existing one (then `fields` are ignored).
 	 */
 	async createMember(raw: string, fields: MemberFields = {}): Promise<Member | undefined> {
@@ -1893,10 +1893,9 @@ export class TaskEditor {
 		if (!name) return undefined;
 		const path = normalizePath(`${this.settings().membersFolder}/${name}.md`);
 		const existing = this.app.vault.getAbstractFileByPath(path);
-		const fm: Record<string, unknown> = { name };
+		const fm: Record<string, unknown> = {};
 		if (!(existing instanceof TFile)) {
 			const file = await this.ensureFile(path);
-			await this.proc(file, (data) => data || `---\nname: ${name}\n---\n`);
 			const color = fields.color?.trim();
 			const avatar = fields.avatar?.trim();
 			if ((color && isCssColor(color)) || (avatar && parseAvatar(avatar))) {
@@ -1914,7 +1913,7 @@ export class TaskEditor {
 
 	/**
 	 * Change a member: `name` renames the note too (links in tasks follow when Obsidian's
-	 * "Automatically update internal links" is on) and sets the display name; `color` and
+	 * "Automatically update internal links" is on); `color` and
 	 * `avatar` set (string) or remove (null) their property. Other frontmatter is left alone.
 	 * Invalid colours and avatars are ignored. Returns the member as it is now.
 	 */
@@ -1940,7 +1939,6 @@ export class TaskEditor {
 		const newColor = edits.color === undefined ? undefined : edits.color === null ? null : isCssColor(edits.color) ? edits.color.trim() : undefined;
 		const newAvatar = edits.avatar === undefined ? undefined : edits.avatar === null ? null : parseAvatar(edits.avatar) ? edits.avatar.trim() : undefined;
 		await this.fm(file, (fm: Record<string, unknown>) => {
-			if (clean && clean !== member.name) fm.name = name;
 			if (newColor === null) delete fm.color;
 			else if (newColor) fm.color = newColor;
 			if (newAvatar === null) delete fm.avatar;
@@ -1948,6 +1946,11 @@ export class TaskEditor {
 		});
 		if (newColor !== undefined) color = newColor ?? undefined;
 		if (newAvatar !== undefined) avatar = newAvatar ?? undefined;
+		// filters that name the member by `assigned:` follow the new note name
+		if (note !== member.note) {
+			const others = this.index.members.filter((m) => m.path !== member.path && m.path !== path).map((m) => m.note);
+			await this.rewriteFilterQueries((q) => rewriteAssignedQuery(q, member.note, note, others));
+		}
 		this.index.refreshMembers();
 		return { ...member, key: memberKey(note), name, note, path, color, avatar };
 	}

@@ -2,11 +2,11 @@ import { addDays, addMonths, startOfWeek } from "./dates";
 import { parseRecurrence, ruleToText } from "./recurrence";
 
 /**
- * The log of a habit (a recurring task): one note per habit, one line per day.
+ * The log of a habit (a recurring task): one note per habit, one line per day. The note name is the
+ * habit id (`hb-3f9a2c.md`), the same one the task carries as its block id `^hb-3f9a2c`.
  *
  *   ---
  *   obdoist: habit
- *   habit: hb-3f9a2c
  *   title: "Meditar"
  *   project: "Casa"
  *   goal: "OBJ-03 - Rutina de salud sostenible"
@@ -195,11 +195,22 @@ function fmEnd(lines: string[]): number {
 	return -1;
 }
 
+/** Habit id of a log note: its file name without `.md`. */
+export const habitIdOf = (path: string): string => (path.split("/").pop() ?? "").replace(/\.md$/i, "");
+
+/** Read a log note. The id is its file name, so `path` is needed (a legacy `habit:` key is the fallback without one). */
 export function parseHabitLog(content: string, path?: string): HabitLog | null {
+	const log = readLog(content, path);
+	return log && HABIT_ID_RE.test(log.id) ? log : null;
+}
+
+/** Frontmatter and entries of a log note, whatever its id. */
+function readLog(content: string, path?: string): HabitLog | null {
 	const lines = content.split(/\r?\n/);
 	const end = fmEnd(lines);
 	if (end < 0) return null;
-	let id = "";
+	let id = path ? habitIdOf(path) : "";
+	let legacyId = "";
 	let title = "";
 	let project: string | undefined;
 	let goal: string | undefined;
@@ -216,7 +227,7 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 		const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
 		inSchedule = false;
 		if (!kv) continue;
-		if (kv[1] === "habit") id = unquote(kv[2]);
+		if (kv[1] === "habit") legacyId = unquote(kv[2]);
 		else if (kv[1] === "title") title = unquote(kv[2]);
 		else if (kv[1] === "project") project = unquote(kv[2]) || undefined;
 		else if (kv[1] === "goal") {
@@ -226,7 +237,7 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 			goal = name || undefined;
 		} else if (kv[1] === "schedule") inSchedule = true;
 	}
-	if (!HABIT_ID_RE.test(id)) return null;
+	if (!HABIT_ID_RE.test(id)) id = legacyId;
 	schedule.sort((a, b) => a.from.localeCompare(b.from));
 	const entries = new Map<string, HabitState>();
 	for (let i = end + 1; i < lines.length; i++) {
@@ -240,7 +251,7 @@ export function parseHabitLog(content: string, path?: string): HabitLog | null {
 
 /** A new log note: frontmatter plus the given entries (oldest first). */
 export function renderHabitLog(log: Omit<HabitLog, "path">): string {
-	const fm = ["---", "obdoist: habit", `habit: ${log.id}`, `title: ${quote(log.title)}`];
+	const fm = ["---", "obdoist: habit", `title: ${quote(log.title)}`];
 	if (log.project) fm.push(`project: ${quote(log.project)}`);
 	if (log.goal) fm.push(`goal: ${quote(log.goal)}`);
 	if (log.schedule.length) {
@@ -297,7 +308,7 @@ export function updateMeta(content: string, meta: { title: string; project?: str
 	set("project", meta.project);
 	if ("goal" in meta) set("goal", meta.goal);
 	if (meta.schedule) {
-		const log = parseHabitLog(content);
+		const log = readLog(content);
 		const last = log?.schedule[log.schedule.length - 1];
 		const same = last && last.rule === meta.schedule.rule && last.target === meta.schedule.target;
 		if (!same) {

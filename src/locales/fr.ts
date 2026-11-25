@@ -45,7 +45,7 @@ export const fr: Dict = {
 	"query.err.value": "Valeur manquante pour {0}",
 	"query.err.date": "Date non reconnue : {0}",
 	"query.err.quote": "Guillemet fermant manquant",
-	"filter.my": "Mes filtres",
+	"filter.my": "Filtres personnalisés",
 	"filter.add": "Ajouter un filtre",
 	"filter.new": "Nouveau filtre",
 	"filter.edit": "Modifier le filtre",

@@ -10,7 +10,7 @@ import { norm } from "./query";
 export interface Member {
 	/** normalized note name: what tasks and comments are matched on */
 	key: string;
-	/** display name (frontmatter `name`, else the note name) */
+	/** display name: the note name */
 	name: string;
 	/** note name, as written inside `[[ ]]` */
 	note: string;
@@ -32,7 +32,7 @@ export function memberFromFile(path: string, basename: string, frontmatter?: Rec
 	const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 	return {
 		key: memberKey(basename),
-		name: str(frontmatter?.name) ?? basename,
+		name: basename,
 		note: basename,
 		path,
 		color: str(frontmatter?.color),

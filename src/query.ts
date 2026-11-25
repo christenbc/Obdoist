@@ -44,6 +44,10 @@ const COMBINING_MARK = /[̀-ͯ]/g;
 
 export const norm = (s: string): string => s.toLowerCase().normalize("NFD").replace(COMBINING_MARK, "");
 
+/** Does `assigned: wanted` take a member? Both are member keys: equal, a prefix, or a word of the name that starts with it. */
+const memberMatches = (key: string, wanted: string): boolean =>
+	key === wanted || key.startsWith(wanted) || key.split(" ").some((w) => w.startsWith(wanted));
+
 const isCombining = (cp: number): boolean => cp >= 0x0300 && cp <= 0x036f;
 
 /**
@@ -321,11 +325,7 @@ class Parser {
 				this.i++;
 				const wanted = first.type === "word" && norm(first.text) === "me" ? this.me : memberKey(first.text);
 				if (!wanted) return () => false; // "me" without a configured "Me" matches nothing
-				return (x) => {
-					if (!x.assignee) return false;
-					const k = memberKey(x.assignee);
-					return k === wanted || k.startsWith(wanted) || k.split(" ").some((w) => w.startsWith(wanted));
-				};
+				return (x) => !!x.assignee && memberMatches(memberKey(x.assignee), wanted);
 			}
 			if (kind === "goal") {
 				this.i++;
@@ -457,6 +457,45 @@ export function rewriteLabelQuery(query: string, from: string, to: string): stri
 		if (tok.type !== "tag" || tok.text.includes("*")) continue;
 		if (norm(tok.text) !== fromN) continue;
 		out = out.slice(0, tok.pos) + labelQueryToken(to) + out.slice(tok.end);
+	}
+	return out;
+}
+
+/** How a member is written after `assigned:`: quoted when a bare word would break. */
+function assignedValueToken(name: string): string {
+	return /[\s()&|!"]/.test(name) ? `"${name.replace(/"/g, "")}"` : name;
+}
+
+/**
+ * Point `assigned: name` at a renamed member. `from` and `to` are note names, `others` the note names of
+ * every other member. A value that is the member's whole name always follows. A part of the name
+ * (`assigned: ana`) follows only when it picked this member alone and would stop matching after the
+ * rename: with other members it matched too, it was not about this one. `assigned: me`, a query that does
+ * not parse and values that name someone else are left as they are.
+ */
+export function rewriteAssignedQuery(query: string, from: string, to: string, others: string[] = []): string {
+	const fromKey = memberKey(from);
+	const toKey = memberKey(to);
+	if (!fromKey || !toKey || fromKey === toKey) return query;
+	let toks: Tok[];
+	try {
+		toks = lex(query);
+	} catch {
+		return query;
+	}
+	const otherKeys = others.map(memberKey);
+	let out = query;
+	for (let i = toks.length - 2; i >= 0; i--) {
+		const tok = toks[i];
+		const value = toks[i + 1];
+		if (tok.type !== "word" || norm(tok.text) !== "assigned:") continue;
+		if (value.type !== "word" && value.type !== "quoted") continue;
+		if (value.type === "word" && norm(value.text) === "me") continue;
+		const wanted = memberKey(value.text);
+		if (!wanted || wanted === toKey || !memberMatches(fromKey, wanted)) continue;
+		const whole = wanted === fromKey;
+		if (!whole && (memberMatches(toKey, wanted) || otherKeys.some((k) => memberMatches(k, wanted)))) continue;
+		out = out.slice(0, value.pos) + assignedValueToken(to) + out.slice(value.end);
 	}
 	return out;
 }

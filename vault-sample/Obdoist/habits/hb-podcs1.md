@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-podcs1
 title: "Listen to an Italian podcast"
 project: "Learn Italian"
 schedule:

@@ -45,7 +45,7 @@ export const en: Dict = {
 	"query.err.value": "Missing value for {0}",
 	"query.err.date": "Unrecognised date: {0}",
 	"query.err.quote": "Missing closing quote",
-	"filter.my": "My filters",
+	"filter.my": "Custom filters",
 	"filter.add": "Add filter",
 	"filter.new": "New filter",
 	"filter.edit": "Edit filter",

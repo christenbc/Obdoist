@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-gym001
 title: "Go to the gym"
 goal: "A sustainable training habit 💪"
 schedule:

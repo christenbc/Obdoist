@@ -1,5 +1,4 @@
 ---
-name: Elena Romero
 email: elena@ejemplo.org
 color: "#e54666"
 role: Marketing

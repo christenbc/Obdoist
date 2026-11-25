@@ -1,6 +1,5 @@
 ---
 obdoist: habit
-habit: hb-plant1
 title: "Water the plants"
 goal: "A terrace that feeds the kitchen 🌱"
 schedule:
