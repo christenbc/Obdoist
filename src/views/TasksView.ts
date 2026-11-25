@@ -108,7 +108,7 @@ export class TasksView extends ItemView {
 		return t("view.title");
 	}
 	getIcon(): string {
-		return "check-circle-2";
+		return "obdoist";
 	}
 
 	getState(): Record<string, unknown> {
@@ -583,7 +583,9 @@ export class TasksView extends ItemView {
 		const todayS = today();
 
 		const head = sb.createDiv({ cls: "tdt-sidebar-head" });
-		head.createSpan({ cls: "tdt-sidebar-title", text: t("view.title") });
+		const brand = head.createDiv({ cls: "tdt-sidebar-brand" });
+		setIcon(brand.createSpan({ cls: "tdt-sidebar-logo" }), "obdoist");
+		brand.createSpan({ cls: "tdt-sidebar-title", text: t("view.title") });
 		const toggle = head.createEl("button", { cls: "clickable-icon tdt-sidebar-toggle", attr: { "aria-label": "Close sidebar", type: "button" } });
 		setIcon(toggle, "panel-left");
 		this.registerDomEvent(toggle, "click", () => this.toggleSidebar(false));

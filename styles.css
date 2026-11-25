@@ -104,6 +104,9 @@ body .tdt-root .tdt-sidebar.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 .is-narrow .tdt-sidebar { flex-basis: 232px; width: 232px; }
 .tdt-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; }
+.tdt-sidebar-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tdt-sidebar-logo { display: flex; flex: none; color: var(--text-muted); }
+.tdt-sidebar-logo svg { width: 18px; height: 18px; }
 .tdt-sidebar-title { font-weight: 600; font-size: var(--font-ui-medium); }
 
 button.tdt-add-task {

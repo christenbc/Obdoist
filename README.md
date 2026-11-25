@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/christenbc/Obdoist/main/docs/brand/lockup-dark.png">
+    <img alt="Obdoist" width="290" src="https://raw.githubusercontent.com/christenbc/Obdoist/main/docs/brand/lockup-light.png">
+  </picture>
+</p>
+
 # Obdoist
 
 Task views for Obsidian, inspired by Todoist, built on plain Markdown tasks: Inbox, Today, Upcoming, an Overview, projects, labels, habits and goals, in list, board, calendar and Gantt. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its own folder, described below. It also reads the extra conventions of [Abyss Tasks](https://github.com/flowing-abyss/obsidian-abyss-tasks), another plugin: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines. Obdoist also writes reminders (`🔔`), assignees (`👤`), a goal (`🧭`) and a flexible habit count (`🎯`), and it has saved filters. On the desktop app, an optional local server lets an AI client query and edit tasks without rewriting the notes.

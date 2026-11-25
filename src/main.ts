@@ -1,4 +1,5 @@
-import { Notice, Platform, Plugin, requestUrl, WorkspaceLeaf } from "obsidian";
+import { Notice, Platform, Plugin, addIcon, requestUrl, WorkspaceLeaf } from "obsidian";
+import { OBDOIST_ICON } from "./brandIcon";
 import { TaskEditor } from "./editor";
 import { languageSetting, setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
@@ -40,6 +41,7 @@ export default class ObdoistPlugin extends Plugin {
 	private mcpClose: (() => Promise<void>) | null = null;
 
 	async onload(): Promise<void> {
+		addIcon("obdoist", OBDOIST_ICON);
 		// Keep startup minimal: no vault scanning here. The index builds
 		// lazily the first time a view is opened.
 		const saved = (await this.loadData()) as Partial<Settings> | null;
@@ -129,7 +131,7 @@ export default class ObdoistPlugin extends Plugin {
 		this.editor.onCommit = (entry) => showUndoToast(entry.label, () => void this.undoLast());
 
 		this.registerView(VIEW_TYPE, (leaf) => new TasksView(leaf, this));
-		this.addRibbonIcon("check-circle-2", t("view.openCmd"), () => void this.activateView());
+		this.addRibbonIcon("obdoist", t("view.openCmd"), () => void this.activateView());
 
 		this.addCommand({ id: "open", name: t("view.openCmd"), callback: () => void this.activateView() });
 		this.addCommand({ id: "undo", name: t("undo.cmd"), callback: () => void this.undoLast() });
