@@ -7,7 +7,8 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 /* design tokens: shared by the view, its modals and popovers (modals live outside .tdt-root) */
 .tdt-root,
 .tdt-modal,
-.tdt-pop {
+.tdt-pop,
+.tdt-color-picker {
 	--tdt-accent: var(--interactive-accent);
 	--tdt-accent-soft: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
 	/* sidebar tinted with the accent, like Todoist's themed sidebar */
@@ -23,6 +24,19 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 	--tdt-green: #058527;
 	--tdt-orange: #eb8909;
 	--tdt-purple: #692fc2;
+	--tdt-c-berry: #c42b6a;
+	--tdt-c-orange: #e67700;
+	--tdt-c-yellow: #b8860b;
+	--tdt-c-olive: #6b7c1a;
+	--tdt-c-green: #2d8a3e;
+	--tdt-c-mint: #0f8a78;
+	--tdt-c-teal: #0e7490;
+	--tdt-c-sky: #1c7ed6;
+	--tdt-c-blue: #3b5bdb;
+	--tdt-c-violet: #7048c6;
+	--tdt-c-grape: #9c36b5;
+	--tdt-c-pink: #d6336c;
+	--tdt-c-taupe: #8d6e63;
 	--tdt-gap: 8px;
 	--tdt-row-h: 40px;
 }
@@ -53,12 +67,26 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 
 .theme-dark .tdt-root,
 .theme-dark .tdt-modal,
-.theme-dark .tdt-pop {
+.theme-dark .tdt-pop,
+.theme-dark .tdt-color-picker {
 	--tdt-p1: #ff7066;
 	--tdt-p2: #ff9a14;
 	--tdt-p3: #5297ff;
 	--tdt-green: #6ccf86;
 	--tdt-purple: #a78bfa;
+	--tdt-c-berry: #e85a94;
+	--tdt-c-orange: #ff922b;
+	--tdt-c-yellow: #f0c93a;
+	--tdt-c-olive: #b5c44a;
+	--tdt-c-green: #5cbf72;
+	--tdt-c-mint: #3dbea8;
+	--tdt-c-teal: #22b8cf;
+	--tdt-c-sky: #4dabf7;
+	--tdt-c-blue: #748ffc;
+	--tdt-c-violet: #b197fc;
+	--tdt-c-grape: #e599f7;
+	--tdt-c-pink: #f783ac;
+	--tdt-c-taupe: #c4a48a;
 }
 
 /* ------------------------------------------------------------ sidebar */
@@ -289,6 +317,7 @@ button.tdt-add-section { margin-top: 18px; width: 100%; justify-content: center;
 button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-prompt-input, .tdt-prompt-desc { width: 100%; }
 .tdt-prompt-desc { margin-top: 8px; resize: vertical; min-height: 64px; }
+.tdt-prompt-color { margin-top: 12px; }
 .tdt-section-desc { color: var(--text-muted); font-size: var(--font-ui-small); padding: 4px 6px 6px; cursor: text; white-space: pre-wrap; word-break: break-word; }
 .tdt-section-desc.is-empty { display: none; }
 .tdt-section-desc.is-readonly { cursor: default; padding: 0 4px 8px; }
@@ -621,6 +650,9 @@ button.tdt-reset {
 /* ----------------------------------------------------------------- modals */
 .tdt-modal { width: min(640px, 94vw); max-height: 88vh; }
 .tdt-modal .modal-content { padding-top: 4px; }
+/* Obsidian keeps a title row even when it is empty, and a heading then adds paragraph spacing on top */
+.tdt-modal .modal-header:has(.modal-title:empty) { display: none; }
+.tdt-modal .modal-content > :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
 .tdt-quickadd textarea.tdt-qa-title {
 	display: block; width: 100%; box-sizing: border-box; font-family: inherit; font-size: 1.25em; font-weight: 600; line-height: 1.35;
 	border: 0; box-shadow: none; padding: 8px 0; margin: 0; background: transparent; color: var(--text-normal);
@@ -892,11 +924,30 @@ button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
 .tdt-filters-row .tdt-pin.is-on:hover { color: var(--tdt-accent); }
 .tdt-fcolor-accent { color: var(--tdt-accent); }
 .tdt-fcolor-p1 { color: var(--tdt-p1); } .tdt-fcolor-p2 { color: var(--tdt-p2); } .tdt-fcolor-p3 { color: var(--tdt-p3); } .tdt-fcolor-gray { color: var(--text-faint); }
+.tdt-fcolor-berry { color: var(--tdt-c-berry); } .tdt-fcolor-orange { color: var(--tdt-c-orange); } .tdt-fcolor-yellow { color: var(--tdt-c-yellow); }
+.tdt-fcolor-olive { color: var(--tdt-c-olive); } .tdt-fcolor-green { color: var(--tdt-c-green); } .tdt-fcolor-mint { color: var(--tdt-c-mint); }
+.tdt-fcolor-teal { color: var(--tdt-c-teal); } .tdt-fcolor-sky { color: var(--tdt-c-sky); } .tdt-fcolor-blue { color: var(--tdt-c-blue); }
+.tdt-fcolor-violet { color: var(--tdt-c-violet); } .tdt-fcolor-grape { color: var(--tdt-c-grape); } .tdt-fcolor-pink { color: var(--tdt-c-pink); }
+.tdt-fcolor-taupe { color: var(--tdt-c-taupe); }
+.tdt-fcolor-custom, button.clickable-icon.tdt-fcolor-custom { color: var(--tdt-fc); }
 button.clickable-icon.tdt-fcolor-accent { color: var(--tdt-accent); }
 button.clickable-icon.tdt-fcolor-p1 { color: var(--tdt-p1); }
 button.clickable-icon.tdt-fcolor-p2 { color: var(--tdt-p2); }
 button.clickable-icon.tdt-fcolor-p3 { color: var(--tdt-p3); }
 button.clickable-icon.tdt-fcolor-gray { color: var(--text-faint); }
+button.clickable-icon.tdt-fcolor-berry { color: var(--tdt-c-berry); }
+button.clickable-icon.tdt-fcolor-orange { color: var(--tdt-c-orange); }
+button.clickable-icon.tdt-fcolor-yellow { color: var(--tdt-c-yellow); }
+button.clickable-icon.tdt-fcolor-olive { color: var(--tdt-c-olive); }
+button.clickable-icon.tdt-fcolor-green { color: var(--tdt-c-green); }
+button.clickable-icon.tdt-fcolor-mint { color: var(--tdt-c-mint); }
+button.clickable-icon.tdt-fcolor-teal { color: var(--tdt-c-teal); }
+button.clickable-icon.tdt-fcolor-sky { color: var(--tdt-c-sky); }
+button.clickable-icon.tdt-fcolor-blue { color: var(--tdt-c-blue); }
+button.clickable-icon.tdt-fcolor-violet { color: var(--tdt-c-violet); }
+button.clickable-icon.tdt-fcolor-grape { color: var(--tdt-c-grape); }
+button.clickable-icon.tdt-fcolor-pink { color: var(--tdt-c-pink); }
+button.clickable-icon.tdt-fcolor-taupe { color: var(--tdt-c-taupe); }
 .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-ico { color: inherit; }
 .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-label, .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-count { color: var(--text-normal); }
 .tdt-nav-item[class*="tdt-fcolor-"] .tdt-nav-count { color: var(--text-faint); }
@@ -922,7 +973,63 @@ button.tdt-swatch.tdt-fcolor-p1 { background: var(--tdt-p1); }
 button.tdt-swatch.tdt-fcolor-p2 { background: var(--tdt-p2); }
 button.tdt-swatch.tdt-fcolor-p3 { background: var(--tdt-p3); }
 button.tdt-swatch.tdt-fcolor-gray { background: var(--text-faint); }
-button.tdt-swatch.is-selected { outline: 2px solid var(--text-normal); outline-offset: 2px; }
+button.tdt-swatch.tdt-fcolor-berry { background: var(--tdt-c-berry); }
+button.tdt-swatch.tdt-fcolor-orange { background: var(--tdt-c-orange); }
+button.tdt-swatch.tdt-fcolor-yellow { background: var(--tdt-c-yellow); }
+button.tdt-swatch.tdt-fcolor-olive { background: var(--tdt-c-olive); }
+button.tdt-swatch.tdt-fcolor-green { background: var(--tdt-c-green); }
+button.tdt-swatch.tdt-fcolor-mint { background: var(--tdt-c-mint); }
+button.tdt-swatch.tdt-fcolor-teal { background: var(--tdt-c-teal); }
+button.tdt-swatch.tdt-fcolor-sky { background: var(--tdt-c-sky); }
+button.tdt-swatch.tdt-fcolor-blue { background: var(--tdt-c-blue); }
+button.tdt-swatch.tdt-fcolor-violet { background: var(--tdt-c-violet); }
+button.tdt-swatch.tdt-fcolor-grape { background: var(--tdt-c-grape); }
+button.tdt-swatch.tdt-fcolor-pink { background: var(--tdt-c-pink); }
+button.tdt-swatch.tdt-fcolor-taupe { background: var(--tdt-c-taupe); }
+button.tdt-swatch.tdt-fcolor-custom { background: var(--tdt-fc); }
+button.tdt-swatch.is-selected, button.tdt-swatch:focus-visible { outline: 2px solid var(--text-normal); outline-offset: 2px; }
+.tdt-color-picker { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 100%; }
+.tdt-color-picker .tdt-palette { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tdt-color-picker button.tdt-swatch {
+	width: 18px; height: 18px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; corner-shape: round;
+	-webkit-touch-callout: none; user-select: none;
+}
+.tdt-saved-swatch { position: relative; display: inline-flex; flex: none; }
+button.tdt-swatch-x {
+	display: none; position: absolute; top: -7px; right: -7px; z-index: 1;
+	width: 16px; height: 16px; min-height: 0; padding: 0; border-radius: 50%;
+	background: var(--background-primary); color: var(--text-muted);
+	border: 1px solid var(--background-modifier-border); box-shadow: none;
+	align-items: center; justify-content: center;
+}
+button.tdt-swatch-x svg { width: 10px; height: 10px; }
+@media (pointer: coarse) {
+	button.tdt-swatch-x { display: inline-flex; }
+	.tdt-color-picker .tdt-palette { gap: 14px; }
+}
+body.is-mobile button.tdt-swatch-x { display: inline-flex; }
+body.is-mobile .tdt-color-picker .tdt-palette { gap: 14px; }
+.tdt-color-label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+button.tdt-color-clear {
+	align-self: flex-start; height: auto; padding: 2px 8px; font-size: var(--font-ui-smaller);
+	background: transparent; box-shadow: none; border: 1px solid var(--background-modifier-border);
+	border-radius: 999px; color: var(--text-muted);
+}
+button.tdt-color-clear.is-selected { color: var(--text-normal); border-color: var(--text-normal); }
+.tdt-swatch-add {
+	position: relative; flex: none; width: 18px; height: 18px; border-radius: 50%;
+	border: 1px dashed var(--text-faint); color: var(--text-muted);
+	display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+}
+.tdt-swatch-add:hover { color: var(--text-normal); border-color: var(--text-muted); }
+.tdt-swatch-add-ico { display: inline-flex; pointer-events: none; }
+.tdt-swatch-add-ico svg { width: 12px; height: 12px; }
+input[type="color"].tdt-color-native {
+	position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0;
+	opacity: 0; cursor: pointer; border: 0;
+}
+.tdt-saved-colors { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.setting-item button.tdt-swatch { width: 22px; height: 22px; min-height: 0; padding: 0; }
 .tdt-check-row { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .tdt-filter-dialog .tdt-modal-footer { justify-content: space-between; }
 .tdt-footer-left, .tdt-footer-right { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -1311,7 +1418,9 @@ button.tdt-prop.is-add:hover { color: var(--text-normal); }
 
 /* the modal scrolls inside, so the footer and the focused field stay reachable */
 .tdt-modal { display: flex; flex-direction: column; overflow: hidden; }
-.tdt-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 80px; }
+.tdt-modal .modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scroll-padding-bottom: 80px; }
+/* the scroll box clips focus rings at its edge: give them room and take the room back with a negative margin */
+body:not(.is-mobile) .tdt-modal .modal-content { padding-inline: 4px; margin-inline: -4px; }
 .tdt-detail .tdt-detail-footer { margin-top: 12px; }
 /* later and more specific than the 640px card, so the shorthand margin keeps the status-bar inset */
 body.is-mobile .tdt-modal {
