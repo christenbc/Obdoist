@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/christenbc/Obdoist/main/docs/brand/lockup-dark.png">
-    <img alt="Obdoist" width="290" src="https://raw.githubusercontent.com/christenbc/Obdoist/main/docs/brand/lockup-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.png">
+    <img alt="Obdoist" width="290" src="docs/brand/lockup-light.png">
   </picture>
 </p>
 
