@@ -1,5 +1,6 @@
 import { setIcon } from "obsidian";
-import { labelColorClass } from "../codec";
+import { applyColor } from "../colors";
+import { labelColor } from "../codec";
 import { addDays, diffDays, parseYmd, weekday } from "../dates";
 import { nestedSubtasks, type Group } from "../filters";
 import {
@@ -176,10 +177,7 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 			const chev = label.createSpan({ cls: "tdt-chev" });
 			setIcon(chev, collapsed.has(r.id) ? "chevron-right" : "chevron-down");
 			const title = label.createSpan({ cls: "tdt-gantt-group-title", text: r.label });
-			if (ctx.view.groupBy === "label" && r.groupId) {
-				const color = labelColorClass(ctx.plugin.settings.labelColors, r.groupId);
-				if (color) title.addClass(color);
-			}
+			if (ctx.view.groupBy === "label" && r.groupId) applyColor(title, labelColor(ctx.plugin.settings.labelColors, r.groupId));
 			label.createSpan({ cls: "tdt-group-count", text: String(r.count) });
 			label.addClass("is-clickable");
 			ctx.owner.registerDomEvent(label, "click", () => {

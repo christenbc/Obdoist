@@ -1,5 +1,6 @@
 import { App, Notice, TFile, normalizePath } from "obsidian";
 import { blockEnd, classifyChild, directChildren, frontmatterEnd, indentWidth, isDoneStatus, isLabelName, parseFrontmatterParent, parseLine, patchLine, projectDescriptionAnchor, renameLabelInText, type ParsedLine, plainTextLine, scanHeadings, sectionDescriptionRange, type LinePatch, type ProjectColor } from "./codec";
+import { normalizeColor } from "./colors";
 import { addDays, diffDays, isoLocal, today } from "./dates";
 import { genId, wouldCycle } from "./deps";
 import {
@@ -22,7 +23,9 @@ import type { GoalDatesPatch } from "./goalsgantt";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
 import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
-import type { ChildLine, Priority, ReminderOffset, Task } from "./model";
+import type { ChildLine, CustomFilter, Priority, ReminderOffset, Task } from "./model";
+import { filterFileName, freeFilterPath, renderFilterNote } from "./filternotes";
+import { rewriteLabelQuery, rewriteProjectQuery } from "./query";
 import { nextOccurrence, parseRecurrence } from "./recurrence";
 import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
@@ -44,6 +47,20 @@ export interface MemberEdits {
 	name?: string;
 	color?: string | null;
 	avatar?: string | null;
+}
+
+/** Fields of a new custom filter. */
+export interface FilterFields {
+	name: string;
+	query: string;
+	color?: string;
+}
+
+/** What `updateFilter` can change. `undefined` leaves a field alone; `null` removes the colour. */
+export interface FilterEdits {
+	name?: string;
+	query?: string;
+	color?: string | null;
 }
 
 /** Reference to a project section (a heading). `line` is only a hint: the heading text is what is verified. */
@@ -288,6 +305,10 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	createMember: "undo.memberCreated",
 	updateMember: "undo.memberUpdated",
 	deleteMember: "undo.memberDeleted",
+	createFilter: "undo.filterCreated",
+	duplicateFilter: "undo.filterCreated",
+	updateFilter: "undo.filterUpdated",
+	deleteFilter: "undo.filterDeleted",
 	renameSection: "undo.sectionUpdated",
 	setSectionDescription: "undo.sectionUpdated",
 	moveSection: "undo.sectionUpdated",
@@ -409,6 +430,7 @@ export class TaskEditor {
 		};
 		const res = await this.undo.undo(fs);
 		this.index.refreshMembers();
+		this.index.refreshFilters();
 		await this.index.refreshHabits();
 		await this.index.refreshGoals();
 		return res;
@@ -1601,6 +1623,7 @@ export class TaskEditor {
 			});
 			await this.index.reindexPath(path);
 		}
+		await this.rewriteFilterQueries((q) => rewriteLabelQuery(q, from, next));
 		return next;
 	}
 
@@ -1659,6 +1682,7 @@ export class TaskEditor {
 				return updateMeta(data, { title: log.title, project: next });
 			});
 		}
+		await this.rewriteFilterQueries((q) => rewriteProjectQuery(q, name, next));
 		return next;
 	}
 
@@ -1831,13 +1855,15 @@ export class TaskEditor {
 		await this.index.refreshGoals();
 	}
 
-	/** Colour a project's `#` in the sidebar (`color:` in its note); null removes the property. */
+	/** Colour a project's `#` in the sidebar (`color:` in its note); null removes the property. A hex is stored lower-case. */
 	async setProjectColor(name: string, color: ProjectColor | null): Promise<void> {
+		const stored = color == null ? null : normalizeColor(color);
+		if (color != null && !stored) return;
 		const path = this.targetPath(name);
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) throw new StaleError();
 		await this.fm(file, (fm: Record<string, unknown>) => {
-			if (color) fm.color = color;
+			if (stored) fm.color = stored;
 			else delete fm.color;
 		});
 		await this.index.reindexPath(path);
@@ -1933,6 +1959,109 @@ export class TaskEditor {
 		await this.trash(file);
 		this.index.refreshMembers();
 		return true;
+	}
+
+	// ----------------------------------------------------------------- filters
+
+	/**
+	 * Create a custom filter: a note in the filters folder with `type: filter`, a new `id` and the
+	 * query. A taken name gets a number (`Name 2`). Returns undefined when the name or the query is
+	 * empty or there is no filters folder.
+	 */
+	createFilter(fields: FilterFields): Promise<CustomFilter | undefined> {
+		return this.importFilter(fields);
+	}
+
+	/**
+	 * Write a filter note with the given `id`, as the migration from `data.json` does. It is not an undo
+	 * step: nobody asked for it, so there is no toast.
+	 */
+	async importFilter(fields: FilterFields, id?: string): Promise<CustomFilter | undefined> {
+		const folder = this.settings().filtersFolder.trim().replace(/\/+$/, "");
+		const name = fields.name.trim();
+		const query = fields.query.replace(/\s+/g, " ").trim();
+		if (!folder || !name || !query) return undefined;
+		const taken = new Set(this.index.filters.map((f) => f.id));
+		const filter: CustomFilter = { id: id ?? genId(taken), name, query, color: fields.color?.trim() || undefined };
+		const path = normalizePath(freeFilterPath(folder, name, (p) => !!this.app.vault.getAbstractFileByPath(normalizePath(p))));
+		const file = await this.ensureFile(path);
+		await this.proc(file, () => renderFilterNote(filter));
+		// the note's name stands for the filter's name unless a character forced it to differ
+		const made: CustomFilter = { ...filter, name: filterFileName(name) === name ? file.basename : name, path };
+		this.index.upsertFilter(made);
+		return made;
+	}
+
+	/** A copy of `source` under `name` with a new id. */
+	async duplicateFilter(source: CustomFilter, name: string): Promise<CustomFilter | undefined> {
+		return this.createFilter({ name, query: source.query, color: source.color });
+	}
+
+	/**
+	 * Change a filter: `name` renames the note too (the id, and so every pin and layout, stays), `query`
+	 * and `color` are properties. Other frontmatter and the text of the note are left alone.
+	 */
+	async updateFilter(filter: CustomFilter, edits: FilterEdits): Promise<CustomFilter> {
+		const file = filter.path ? this.app.vault.getAbstractFileByPath(filter.path) : null;
+		if (!(file instanceof TFile)) throw new StaleError();
+		let path = file.path;
+		let name = filter.name;
+		const next = edits.name === undefined ? "" : edits.name.trim();
+		if (next && next !== filter.name) {
+			name = next;
+			const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+			const wanted = filterFileName(next);
+			if (wanted && wanted !== file.basename) {
+				const target = normalizePath(freeFilterPath(dir, next, (p) => p !== path && !!this.app.vault.getAbstractFileByPath(normalizePath(p))));
+				await this.rename(file, target);
+				path = target;
+			}
+			// the note's name stands for the filter's name unless a character forced it to differ
+			if (filterFileName(next) === next) name = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+		}
+		const query = edits.query === undefined ? filter.query : edits.query.replace(/\s+/g, " ").trim() || filter.query;
+		const color = edits.color === undefined ? filter.color : edits.color?.trim() || undefined;
+		await this.fm(file, (fm: Record<string, unknown>) => {
+			fm.type = "filter";
+			fm.id = filter.id;
+			if (filterFileName(name) === name) delete fm.name;
+			else fm.name = name;
+			fm.query = query;
+			if (color) fm.color = color;
+			else delete fm.color;
+		});
+		const updated: CustomFilter = { ...filter, name, query, color, path };
+		this.index.upsertFilter(updated);
+		return updated;
+	}
+
+	/** Send the filter's note to the trash. No-op when the note is missing. */
+	async deleteFilter(filter: CustomFilter): Promise<boolean> {
+		const file = filter.path ? this.app.vault.getAbstractFileByPath(filter.path) : null;
+		if (!(file instanceof TFile)) return false;
+		await this.trash(file);
+		this.index.dropFilter(filter.id);
+		return true;
+	}
+
+	/**
+	 * Write `rewrite(query)` into every filter note whose query it changes. A rename of a project or a label
+	 * calls it with the matching `rewrite*Query`. Returns how many notes changed.
+	 */
+	async rewriteFilterQueries(rewrite: (query: string) => string): Promise<number> {
+		let n = 0;
+		for (const f of [...this.index.filters]) {
+			const next = rewrite(f.query);
+			if (next === f.query) continue;
+			const file = f.path ? this.app.vault.getAbstractFileByPath(f.path) : null;
+			if (!(file instanceof TFile)) continue;
+			await this.fm(file, (fm: Record<string, unknown>) => {
+				fm.query = next;
+			});
+			this.index.upsertFilter({ ...f, query: next });
+			n++;
+		}
+		return n;
 	}
 
 	// ---------------------------------------------------------------- sections

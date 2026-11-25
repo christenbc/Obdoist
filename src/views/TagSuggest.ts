@@ -1,5 +1,6 @@
 import { AbstractInputSuggest, App, prepareFuzzySearch } from "obsidian";
-import { labelColorClass } from "../codec";
+import { applyColor } from "../colors";
+import { labelColor } from "../codec";
 import type ObdoistPlugin from "../main";
 import { norm } from "../query";
 import { applyTag, currentTagToken, tagsIn } from "../tagtoken";
@@ -62,8 +63,7 @@ class TagSuggest extends AbstractInputSuggest<string> {
 
 	renderSuggestion(tag: string, el: HTMLElement): void {
 		const title = el.createSpan({ cls: "suggestion-title", text: `#${tag}` });
-		const color = labelColorClass(this.plugin.settings.labelColors, tag);
-		if (color) title.addClass(color);
+		applyColor(title, labelColor(this.plugin.settings.labelColors, tag));
 	}
 
 	selectSuggestion(tag: string): void {

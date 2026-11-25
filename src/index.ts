@@ -3,8 +3,9 @@ import { parseHabitLog, type HabitLog } from "./habitlog";
 import { App, Events, Plugin, TAbstractFile, TFile, debounce } from "obsidian";
 import { isArchivedStatus, parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseFrontmatterStatus, parseProjectDescription, type ProjectColor } from "./codec";
 import { linkDependencies } from "./deps";
+import { filterFromFile, isFilterPath, resolveFilters, type FilterNote } from "./filternotes";
 import { memberFromFile, memberKey, type Member } from "./members";
-import type { Section, Task } from "./model";
+import type { CustomFilter, Section, Task } from "./model";
 import { ancestorsOf, buildProjectTree, childrenMap, descendantsOf, type ProjectNode } from "./projects";
 import { inObdoistFolder, type Settings } from "./settings";
 
@@ -21,7 +22,7 @@ export class TaskIndex extends Events {
 	private statuses = new Map<string, string>();
 	/** project note path -> `parent:` of its frontmatter */
 	private parents = new Map<string, string>();
-	/** project note path -> `color:` of its frontmatter (palette names only) */
+	/** project note path -> `color:` of its frontmatter (a palette name or `#rrggbb`) */
 	private colors = new Map<string, ProjectColor>();
 	/** project note path -> description paragraph (plain lines under the level-1 heading) */
 	private descriptions = new Map<string, string[]>();
@@ -36,6 +37,10 @@ export class TaskIndex extends Events {
 	activeTasks: Task[] = [];
 	/** notes in the members folder */
 	members: Member[] = [];
+	/** custom filters: notes in the filters folder, sorted by name */
+	filters: CustomFilter[] = [];
+	/** filter notes whose `id` another, more recently edited note also has */
+	filterConflicts: string[] = [];
 	all: Task[] = [];
 	byId = new Map<string, Task>();
 	duplicateIds: string[] = [];
@@ -72,6 +77,7 @@ export class TaskIndex extends Events {
 		plugin.registerEvent(
 			metadataCache.on("changed", (file, data) => {
 				if (this.isMember(file.path)) this.refreshMembers();
+				if (this.isFilterFile(file.path)) this.refreshFilters();
 				if (!this.built) return;
 				if (this.isGoalFile(file.path)) this.applyGoal(file.path, data);
 				if (this.isHabitLog(file.path)) {
@@ -84,6 +90,7 @@ export class TaskIndex extends Events {
 		plugin.registerEvent(
 			vault.on("delete", (f: TAbstractFile) => {
 				if (this.isMember(f.path)) this.refreshMembers();
+				if (this.isFilterFile(f.path)) this.refreshFilters();
 				if (!this.built) return;
 				const droppedGoal = this.goalByPath.delete(f.path);
 				if (this.areaByPath.delete(f.path) || droppedGoal) this.publishGoals();
@@ -105,6 +112,7 @@ export class TaskIndex extends Events {
 		plugin.registerEvent(
 			vault.on("rename", async (f: TAbstractFile, oldPath: string) => {
 				if (this.isMember(f.path) || this.isMember(oldPath)) this.refreshMembers();
+				if (this.isFilterFile(f.path) || this.isFilterFile(oldPath)) this.refreshFilters();
 				if (!this.built) return;
 				const wasGoal = this.goalByPath.delete(oldPath) || this.areaByPath.delete(oldPath);
 				if (f instanceof TFile && this.isGoalFile(f.path)) this.applyGoal(f.path, await vault.cachedRead(f));
@@ -147,6 +155,39 @@ export class TaskIndex extends Events {
 		}
 		list.sort((a, b) => a.name.localeCompare(b.name));
 		this.members = list;
+		this.emitChanged();
+	}
+
+	/** a note in the filters folder: a custom filter, never a source of tasks */
+	isFilterFile(path: string): boolean {
+		return isFilterPath(path, this.getSettings().filtersFolder);
+	}
+
+	/** Re-read the filter notes (cheap: a folder listing plus cached frontmatter). */
+	refreshFilters(): void {
+		const notes: FilterNote[] = [];
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			if (!this.isFilterFile(f.path)) continue;
+			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter as Record<string, unknown> | undefined;
+			const filter = filterFromFile(f.path, f.basename, fm);
+			if (filter) notes.push({ filter, mtime: f.stat?.mtime ?? 0 });
+		}
+		const { filters, conflicts } = resolveFilters(notes);
+		this.filters = filters;
+		this.filterConflicts = conflicts;
+		this.emitChanged();
+	}
+
+	/** Show a filter the editor has just written, before the metadata cache has read its note. */
+	upsertFilter(filter: CustomFilter): void {
+		const rest = this.filters.filter((f) => f.id !== filter.id);
+		this.filters = [...rest, filter].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+		this.emitChanged();
+	}
+
+	/** Drop a filter the editor has just trashed. */
+	dropFilter(id: string): void {
+		this.filters = this.filters.filter((f) => f.id !== id);
 		this.emitChanged();
 	}
 
@@ -245,6 +286,7 @@ export class TaskIndex extends Events {
 		if (path.startsWith(".obsidian/")) return true;
 		if (this.isHabitLog(path)) return true;
 		if (this.isGoalFile(path)) return true;
+		if (this.isFilterFile(path)) return true;
 		if (!inObdoistFolder(path, s)) return true;
 		const ex = s.excludeFolders
 			.split(",")
@@ -338,6 +380,7 @@ export class TaskIndex extends Events {
 		this.built = true;
 		this.building = null;
 		this.refreshMembers();
+		this.refreshFilters();
 		await this.refreshHabits();
 		await this.refreshGoals();
 		this.relink();

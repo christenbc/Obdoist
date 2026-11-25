@@ -333,8 +333,15 @@ describe("parseFrontmatterColor", () => {
 		expect(parseFrontmatterColor(fm('color: "P1"'))).toBe("p1");
 		expect(parseFrontmatterColor(fm("color: gray # muted"))).toBe("gray");
 	});
-	it("ignores anything outside the palette, an empty value, or a note without frontmatter", () => {
+	it("reads a quoted hex and the wider palette, and ignores an unquoted hash (it is a YAML comment)", () => {
+		expect(parseFrontmatterColor(fm('color: "#E5527A"'))).toBe("#e5527a");
+		expect(parseFrontmatterColor(fm("color: '#abc'"))).toBe("#aabbcc");
+		expect(parseFrontmatterColor(fm('color: "#e5527a" # brand'))).toBe("#e5527a");
+		expect(parseFrontmatterColor(fm("color: berry"))).toBe("berry");
+		expect(parseFrontmatterColor(fm('color: "Berry"'))).toBe("berry");
 		expect(parseFrontmatterColor(fm("color: #ff0000"))).toBeUndefined();
+	});
+	it("ignores anything outside the palette, an empty value, or a note without frontmatter", () => {
 		expect(parseFrontmatterColor(fm("color: tomato"))).toBeUndefined();
 		expect(parseFrontmatterColor(fm("color:"))).toBeUndefined();
 		expect(parseFrontmatterColor("# Tasks\ncolor: p1\n")).toBeUndefined();
@@ -343,9 +350,15 @@ describe("parseFrontmatterColor", () => {
 
 describe("label colors", () => {
 	it("keeps palette colours and drops the rest", () => {
-		expect(cleanLabelColors({ work: "p1", home: "nope", "": "gray", later: "accent" })).toEqual({ work: "p1", later: "accent" });
+		expect(cleanLabelColors({ work: "p1", home: "nope", "": "gray", later: "accent", pin: "#ABC", ink: "Berry" })).toEqual({
+			work: "p1",
+			later: "accent",
+			pin: "#aabbcc",
+			ink: "berry",
+		});
 		expect(cleanLabelColors(null)).toEqual({});
 		expect(labelColor({ work: "p3", home: "tomato" }, "work")).toBe("p3");
+		expect(labelColor({ home: "#ff0000" }, "home")).toBe("#ff0000");
 		expect(labelColor({ home: "tomato" }, "home")).toBeUndefined();
 		expect(labelColor(undefined, "work")).toBeUndefined();
 	});

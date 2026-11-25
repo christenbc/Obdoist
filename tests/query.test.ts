@@ -202,6 +202,8 @@ describe("legacy Spanish queries are upgraded", () => {
 			return extra.filter((x) => c.test(x)).map((x) => x.title);
 		};
 		expect(titles("goal: salud")).toEqual(["kettle"]);
+		expect(titles("goal")).toEqual(["kettle"]);
+		expect(titles("!goal")).toEqual(["laundry"]);
 		expect(titles("no goal")).toEqual(["laundry"]);
 		expect(titles("nogoal")).toEqual(["laundry"]);
 		expect(translateLegacyQuery("sin objetivo")).toBe("no goal");

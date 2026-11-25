@@ -67,7 +67,7 @@ function trackSheetKeyboard(pop: HTMLElement, win: Window): () => void {
  * Small popover anchored to `anchor` (a bottom sheet on phones). It sits above
  * Obsidian modals, so dialogs can use it for their pickers.
  */
-export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => void, opts: { width?: number } = {}): PopoverCtx {
+export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => void, opts: { width?: number; at?: { x: number; y: number } } = {}): PopoverCtx {
 	active?.close();
 	const doc = anchor.ownerDocument;
 	const compact = isCompactScreen();
@@ -96,14 +96,15 @@ export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => voi
 	doc.addEventListener("keydown", onKey, true);
 	backdrop.addEventListener("click", close);
 
+	const origin = opts.at ? { left: opts.at.x, top: opts.at.y, bottom: opts.at.y } : rect;
 	const place = () => {
 		if (compact) return;
 		const width = opts.width ?? 280;
 		pop.style.width = `${width}px`;
-		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(rect.left)))}px`;
+		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(origin.left)))}px`;
 		const h = pop.offsetHeight;
-		let top = rect.bottom + 6;
-		if (top + h > window.innerHeight - 8) top = rect.top - h - 6 >= 8 ? rect.top - h - 6 : Math.max(8, window.innerHeight - h - 8);
+		let top = origin.bottom + 6;
+		if (top + h > window.innerHeight - 8) top = origin.top - h - 6 >= 8 ? origin.top - h - 6 : Math.max(8, window.innerHeight - h - 8);
 		pop.style.top = `${Math.round(top)}px`;
 	};
 	const ctx: PopoverCtx = { pop, close, place };

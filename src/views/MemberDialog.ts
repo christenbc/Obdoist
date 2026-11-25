@@ -1,7 +1,8 @@
 import { FuzzySuggestModal, Modal, TFile, type App } from "obsidian";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
-import { colorForInput, isCssColor, memberColor, memberKey, memberReferences, parseAvatar, sanitizeMemberName, type Member } from "../members";
+import { isCssColor, memberKey, memberReferences, parseAvatar, sanitizeMemberName, type Member } from "../members";
+import { renderColorPicker } from "./ColorPicker";
 import { memberAvatar } from "./Avatar";
 import { fitModalToViewport } from "./viewport";
 
@@ -63,7 +64,6 @@ export async function confirmDeleteMember(plugin: ObdoistPlugin, member: Member)
 export class MemberDialog extends Modal {
 	private nameEl!: HTMLInputElement;
 	private avatarEl!: HTMLInputElement;
-	private colorEl!: HTMLInputElement;
 	private previewEl!: HTMLElement;
 	private statusEl!: HTMLElement;
 	private saveBtn!: HTMLButtonElement;
@@ -93,18 +93,18 @@ export class MemberDialog extends Modal {
 
 		const f2 = el.createDiv({ cls: "tdt-field" });
 		f2.createEl("label", { text: t("member.color") });
-		const colorRow = f2.createDiv({ cls: "tdt-member-colorrow" });
-		this.colorEl = colorRow.createEl("input", { type: "color" });
-		const auto = colorRow.createEl("button", { text: t("member.auto"), type: "button" });
-		this.colorEl.addEventListener("input", () => {
-			this.color = this.colorEl.value;
-			this.colorTouched = true;
-			this.refresh();
-		});
-		auto.addEventListener("click", () => {
-			this.color = undefined;
-			this.colorTouched = true;
-			this.refresh();
+		renderColorPicker(f2.createDiv(), {
+			value: this.color,
+			asHex: true,
+			clear: { label: t("member.auto") },
+			saved: this.plugin.settings.savedColors,
+			onPick: (color) => {
+				this.color = color ?? undefined;
+				this.colorTouched = true;
+				this.refresh();
+			},
+			onRemember: (hex) => void this.plugin.rememberSavedColor(hex),
+			onForget: (hex) => void this.plugin.forgetSavedColor(hex),
 		});
 
 		const f3 = el.createDiv({ cls: "tdt-field" });
@@ -184,7 +184,6 @@ export class MemberDialog extends Modal {
 		const d = this.draft();
 		this.previewEl.empty();
 		memberAvatar(this.previewEl, this.app, d);
-		this.colorEl.value = colorForInput(this.color ?? memberColor(d));
 		const name = sanitizeMemberName(this.nameEl.value);
 		const avatar = this.avatarEl.value.trim();
 		const nameOk = !!name && !this.taken(name);

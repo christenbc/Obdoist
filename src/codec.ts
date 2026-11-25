@@ -5,6 +5,7 @@
  * model: it patches the raw string so unknown tokens (⏱️ time tracking, ➕, …)
  * survive untouched.
  */
+import { colorAttrs, isStoredColor, normalizeColor, type StoredColor } from "./colors";
 import type { ChildKind, ChildLine, Priority, ReminderOffset, Section, Task } from "./model";
 import { mergeReminderValue, parseReminderValue } from "./reminders";
 
@@ -475,47 +476,62 @@ export function parseFrontmatterStatus(content: string): string | undefined {
 	return undefined;
 }
 
-/** Colours a project's `#` can take in the sidebar: the same palette as saved filters. */
+/**
+ * The original five names. The full palette, and custom `#rrggbb`, live in `colors.ts`.
+ * Kept so notes that already say `color: p1` stay valid.
+ */
 export const PROJECT_COLORS = ["accent", "p1", "p2", "p3", "gray"] as const;
-export type ProjectColor = (typeof PROJECT_COLORS)[number];
+
+/** A palette name or a custom `#rrggbb`. */
+export type ProjectColor = StoredColor;
 
 export function isProjectColor(value: string): value is ProjectColor {
-	return (PROJECT_COLORS as readonly string[]).includes(value);
+	return isStoredColor(value);
 }
 
-/** Palette colour saved for a label, if it has one. */
+/** Colour saved for a label: a palette name or `#rrggbb`. */
 export function labelColor(colors: Record<string, string> | undefined, name: string): ProjectColor | undefined {
-	const c = colors?.[name];
-	return c && isProjectColor(c) ? c : undefined;
+	return normalizeColor(colors?.[name]);
 }
 
-/** `tdt-fcolor-*` for a label, or "" when it has no colour. */
+/** `tdt-fcolor-*` for a label, or "" when it has no colour. A custom colour also needs `--tdt-fc` (see `applyColor`). */
 export function labelColorClass(colors: Record<string, string> | undefined, name: string): string {
-	const c = labelColor(colors, name);
-	return c ? `tdt-fcolor-${c}` : "";
+	return colorAttrs(labelColor(colors, name)).cls;
 }
 
-/** Drop anything that is not a label name mapped to a palette colour. */
+/** Drop anything that is not a label name mapped to a palette colour or `#rrggbb`. */
 export function cleanLabelColors(value: unknown): Record<string, ProjectColor> {
 	const out: Record<string, ProjectColor> = {};
 	if (!value || typeof value !== "object") return out;
 	for (const [name, color] of Object.entries(value as Record<string, unknown>)) {
-		if (name && typeof color === "string" && isProjectColor(color)) out[name] = color;
+		const c = name && typeof color === "string" ? normalizeColor(color) : undefined;
+		if (c) out[name] = c;
 	}
 	return out;
 }
 
-/** `color:` of a project note when it is one of the palette names (accent, p1, p2, p3, gray). */
+/**
+ * `color:` of a project note when it is a palette name or a quoted hex (`color: "#e5527a"`).
+ * An unquoted `#` is a YAML comment, so `color: #ff0000` is empty.
+ */
 export function parseFrontmatterColor(content: string): ProjectColor | undefined {
 	const lines = content.split(/\r?\n/);
 	const end = frontmatterEnd(lines);
 	for (let i = 1; i < end - 1; i++) {
-		const m = /^color:\s*["']?([^"'#\s]+)["']?\s*(?:#.*)?$/i.exec(lines[i]);
+		const m = /^color:\s*(.*?)\s*$/i.exec(lines[i]);
 		if (!m) continue;
-		const c = m[1].toLowerCase();
-		return (PROJECT_COLORS as readonly string[]).includes(c) ? (c as ProjectColor) : undefined;
+		return normalizeColor(frontmatterColorValue(m[1]));
 	}
 	return undefined;
+}
+
+/** The value of a `color:` line: quoted (hex needs quotes) or a bare name, comment stripped. */
+function frontmatterColorValue(raw: string): string | undefined {
+	const trimmed = raw.trim();
+	const quoted = /^(?:"([^"]*)"|'([^']*)')\s*(?:#.*)?$/.exec(trimmed);
+	if (quoted) return quoted[1] ?? quoted[2] ?? "";
+	if (trimmed.startsWith("#")) return undefined;
+	return trimmed.replace(/\s+#.*$/, "").trim();
 }
 
 /**

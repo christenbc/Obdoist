@@ -36,7 +36,7 @@ function hostFor(plugin: ObdoistPlugin): CalendarHost {
 		matcher: () => {
 			if (!settings.calendarFilter) return () => true;
 			// a filter that was deleted syncs nothing, rather than everything
-			const filter = settings.filters.find((f) => f.id === settings.calendarFilter);
+			const filter = plugin.index.filters.find((f) => f.id === settings.calendarFilter);
 			if (!filter) return () => false;
 			const compiled = compileFilter(filter.query, today(), { me: settings.me });
 			if (!compiled.ok) return () => false;

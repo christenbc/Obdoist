@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { TFile } from "obsidian";
 import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseProjectDescription, siblingSection } from "../src/codec";
 import { memberFromFile } from "../src/members";
+import { filterFromFile } from "../src/filternotes";
 import { ancestorsOf, childrenMap, descendantsOf } from "../src/projects";
 import { linkDependencies } from "../src/deps";
 import { BlockedError, CycleError, MemberExistsError, NestError, ProjectCycleError, ProjectExistsError, TaskEditor, moveSectionLines } from "../src/editor";
@@ -12,7 +13,7 @@ import { labelsAfter, withoutDescendants } from "../src/bulk";
 import { parseHabitLog, periodOf } from "../src/habitlog";
 import { t as tr } from "../src/i18n";
 
-const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members", habitsFolder: "habits" };
+const DEFAULT_SETTINGS = { ...DEFAULTS, inboxFile: "tasks/active.md", projectsFolder: "projects", membersFolder: "members", habitsFolder: "habits", filtersFolder: "filters" };
 
 /** Frontmatter of a note as key -> value (quotes dropped, empty value = null): enough for member and project notes. */
 function frontmatterOf(text: string): Record<string, string | null> {
@@ -88,6 +89,15 @@ function setup(files: Record<string, string>) {
 				.filter(([p]) => p.startsWith("members/"))
 				.map(([p, c]) => memberFromFile(p, p.replace(/^.*\//, "").replace(/\.md$/, ""), frontmatterOf(c) as Record<string, unknown>));
 		},
+		/** filters as the index would list them: every filter note of the filters folder */
+		get filters() {
+			return [...vault.files.entries()]
+				.filter(([p]) => p.startsWith("filters/"))
+				.flatMap(([p, c]) => filterFromFile(p, p.replace(/^.*\//, "").replace(/\.md$/, ""), frontmatterOf(c) as Record<string, unknown>) ?? []);
+		},
+		upsertFilter: () => {},
+		dropFilter: () => {},
+		refreshFilters: () => {},
 		parentOf,
 		childrenOf: (n: string) => childrenMap(projectNames(), parentOf).get(n) ?? [],
 		descendantsOf: (n: string) => descendantsOf(n, projectNames(), parentOf),
@@ -1139,21 +1149,19 @@ describe("renaming projects", () => {
 		expect([...ctx.vault.files.entries()].sort(([a], [b]) => a.localeCompare(b))).toEqual(before);
 	});
 
-	it("follows the name in saved views, sidebar order and filters", () => {
+	it("follows the name in saved views and sidebar order", () => {
 		const view = { mode: "board" } as (typeof DEFAULT_SETTINGS)["views"][string];
 		const s = {
 			...DEFAULT_SETTINGS,
 			views: { "project:Casa": view },
 			projectOrder: ["Otro", "Casa"],
 			lastNav: "project:Casa",
-			filters: [{ id: "f", name: "F", query: '/Casa & /Casa* & /"Web launch"', sidebar: false }],
 		};
 		expect(followProjectRename(s, "Casa", "Mi casa")).toBe(true);
 		expect(s.views["project:Mi casa"]).toBe(view);
 		expect(s.views["project:Casa"]).toBeUndefined();
 		expect(s.projectOrder).toEqual(["Otro", "Mi casa"]);
 		expect(s.lastNav).toBe("project:Mi casa");
-		expect(s.filters[0].query).toBe('/"Mi casa" & /Casa* & /"Web launch"');
 		expect(followProjectRename(s, "Mi casa", "Mi casa")).toBe(false);
 	});
 });
@@ -1198,7 +1206,7 @@ describe("renaming labels", () => {
 		expect(ctx.ed.undo.size).toBe(0);
 	});
 
-	it("follows the name in saved views, pins, colours and filters", () => {
+	it("follows the name in saved views, pins and colours", () => {
 		const view = { mode: "list", label: "errands" } as (typeof DEFAULT_SETTINGS)["views"][string];
 		const other = { mode: "board", label: "errands" } as (typeof DEFAULT_SETTINGS)["views"][string];
 		const s = {
@@ -1207,7 +1215,6 @@ describe("renaming labels", () => {
 			pinnedLabels: ["home", "errands", "compras"],
 			labelColors: { errands: "p1", compras: "gray" },
 			lastNav: "label:errands",
-			filters: [{ id: "f", name: "F", query: "#errands & #errands* & #home", sidebar: false }],
 		};
 		expect(followLabelRename(s, "errands", "compras")).toBe(true);
 		expect(s.views["label:compras"]).toBe(view);
@@ -1217,7 +1224,6 @@ describe("renaming labels", () => {
 		expect(s.pinnedLabels).toEqual(["home", "compras"]);
 		expect(s.labelColors).toEqual({ compras: "gray" });
 		expect(s.lastNav).toBe("label:compras");
-		expect(s.filters[0].query).toBe("#compras & #errands* & #home");
 		expect(followLabelRename(s, "compras", "compras")).toBe(false);
 	});
 });
@@ -1239,6 +1245,17 @@ describe("project colours", () => {
 		await ctx.ed.setProjectColor("A", "p1");
 		expect(ctx.vault.files.get("projects/A.md")).toBe("---\ncolor: p1\n---\n# Tasks\n- [ ] t\n");
 		await expect(ctx.ed.setProjectColor("Nadie", "p1")).rejects.toThrow();
+	});
+	it("stores a custom hex in quotes and a palette name as written", async () => {
+		const ctx = setup({ "projects/A.md": "# Tasks\n- [ ] t\n" });
+		await ctx.ed.setProjectColor("A", "#E5527A");
+		expect(parseFrontmatterColor(ctx.vault.files.get("projects/A.md")!)).toBe("#e5527a");
+		expect(ctx.vault.files.get("projects/A.md")).toContain('color: "#e5527a"');
+		await ctx.ed.setProjectColor("A", "berry");
+		expect(parseFrontmatterColor(ctx.vault.files.get("projects/A.md")!)).toBe("berry");
+		expect(ctx.vault.files.get("projects/A.md")).toContain("color: berry");
+		await ctx.ed.setProjectColor("A", "tomato" as never);
+		expect(parseFrontmatterColor(ctx.vault.files.get("projects/A.md")!)).toBe("berry");
 	});
 });
 
@@ -1969,5 +1986,97 @@ describe("default reminders", () => {
 		} finally {
 			DEFAULT_SETTINGS.defaultReminders = saved;
 		}
+	});
+});
+
+describe("custom filter notes", () => {
+	const note = (id: string, query: string, extra = "") => `---\ntype: filter\nid: ${id}\nquery: ${query}\n${extra}---\n`;
+
+	it("creates a note with the query quoted, then lists it, and undoes the creation", async () => {
+		const ctx = setup({});
+		const made = await ctx.ed.createFilter({ name: "Urgent today", query: '#work & after: "friday"', color: "p1" });
+		expect(made).toMatchObject({ name: "Urgent today", query: '#work & after: "friday"', color: "p1", path: "filters/Urgent today.md" });
+		expect(made!.id).toMatch(/^[a-z0-9]{8}$/);
+		expect(ctx.vault.files.get("filters/Urgent today.md")).toBe(
+			`---\ntype: filter\nid: "${made!.id}"\nquery: "#work & after: \\"friday\\""\ncolor: "p1"\n---\n`,
+		);
+		expect(ctx.index.filters).toHaveLength(1);
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.has("filters/Urgent today.md")).toBe(false);
+	});
+
+	it("numbers a name that is taken and refuses an empty name or query", async () => {
+		const ctx = setup({ "filters/Urgent.md": note("a", '"p1"') });
+		expect((await ctx.ed.createFilter({ name: "Urgent", query: "p2" }))?.path).toBe("filters/Urgent 2.md");
+		expect((await ctx.ed.createFilter({ name: "Urgent", query: "p3" }))?.path).toBe("filters/Urgent 3.md");
+		expect(await ctx.ed.createFilter({ name: " ", query: "p1" })).toBeUndefined();
+		expect(await ctx.ed.createFilter({ name: "Empty", query: "  " })).toBeUndefined();
+	});
+
+	it("keeps a name a file cannot hold in the name property", async () => {
+		const ctx = setup({});
+		const made = await ctx.ed.createFilter({ name: "A/B", query: "p1" });
+		expect(made).toMatchObject({ name: "A/B", path: "filters/A B.md" });
+		expect(frontmatterOf(ctx.vault.files.get("filters/A B.md")!).name).toBe("A/B");
+	});
+
+	it("updates the query and colour, and renames the note without touching the id or other properties", async () => {
+		const ctx = setup({ "filters/Old.md": note("k1", '"p1"', "owner: Ana\n") });
+		const f = ctx.index.filters[0];
+		const updated = await ctx.ed.updateFilter(f, { name: "New", query: "p1 & today", color: "gray" });
+		expect(updated).toMatchObject({ id: "k1", name: "New", path: "filters/New.md", query: "p1 & today", color: "gray" });
+		expect(ctx.vault.files.has("filters/Old.md")).toBe(false);
+		expect(frontmatterOf(ctx.vault.files.get("filters/New.md")!)).toMatchObject({ type: "filter", id: "k1", query: "p1 & today", color: "gray", owner: "Ana" });
+		await ctx.ed.updateFilter(ctx.index.filters[0], { color: null });
+		expect(frontmatterOf(ctx.vault.files.get("filters/New.md")!).color).toBeUndefined();
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(frontmatterOf(ctx.vault.files.get("filters/New.md")!).color).toBe("gray");
+	});
+
+	it("does not rename onto another note", async () => {
+		const ctx = setup({ "filters/A.md": note("a", '"p1"'), "filters/B.md": note("b", '"p2"') });
+		const a = ctx.index.filters.find((f) => f.id === "a")!;
+		const updated = await ctx.ed.updateFilter(a, { name: "B" });
+		expect(updated.path).toBe("filters/B 2.md");
+		expect(updated.name).toBe("B 2");
+		expect(ctx.vault.files.get("filters/B.md")).toBe(note("b", '"p2"'));
+	});
+
+	it("duplicates under a new id and deletes the note", async () => {
+		const ctx = setup({ "filters/A.md": note("a", '"p1"', "color: p2\n") });
+		const src = ctx.index.filters[0];
+		const copy = await ctx.ed.duplicateFilter(src, "A (copy)");
+		expect(copy).toMatchObject({ name: "A (copy)", query: "p1", color: "p2" });
+		expect(copy!.id).not.toBe("a");
+		expect(await ctx.ed.deleteFilter(src)).toBe(true);
+		expect(ctx.vault.files.has("filters/A.md")).toBe(false);
+		expect(await ctx.ed.deleteFilter(src)).toBe(false);
+	});
+
+	it("rewrites the queries that name a renamed project or label, in the same undo step", async () => {
+		const ctx = setup({
+			"projects/Casa.md": "---\nstatus: wip\n---\n# Tasks\n- [ ] a #errands",
+			"filters/P.md": note("p", '"/Casa & /Casa* & #errands"'),
+			"filters/Q.md": note("q", '"p1"'),
+		});
+		const before = ctx.vault.files.get("filters/Q.md");
+		await ctx.ed.renameProject("Casa", "Mi casa");
+		expect(frontmatterOf(ctx.vault.files.get("filters/P.md")!).query).toBe('/"Mi casa" & /Casa* & #errands');
+		expect(ctx.vault.files.get("filters/Q.md")).toBe(before);
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(frontmatterOf(ctx.vault.files.get("filters/P.md")!).query).toBe("/Casa & /Casa* & #errands");
+
+		await ctx.ed.renameLabel("errands", "compras");
+		expect(frontmatterOf(ctx.vault.files.get("filters/P.md")!).query).toBe("/Casa & /Casa* & #compras");
+	});
+
+	it("imports a filter with its id and no undo step", async () => {
+		const ctx = setup({});
+		const made = await ctx.ed.importFilter({ name: "Old one", query: "recurring" }, "k7m2pqa1");
+		expect(made?.id).toBe("k7m2pqa1");
+		expect(frontmatterOf(ctx.vault.files.get("filters/Old one.md")!)).toMatchObject({ type: "filter", id: "k7m2pqa1", query: "recurring" });
+		expect(ctx.ed.undo.size).toBe(0);
 	});
 });

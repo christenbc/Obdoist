@@ -211,6 +211,57 @@ describe("members in the index", () => {
 	});
 });
 
+describe("filters in the index", () => {
+	const files = [
+		{ path: "Obdoist/filters/Urgent.md", basename: "Urgent", stat: { mtime: 5 } },
+		{ path: "Obdoist/filters/Urgent 1.md", basename: "Urgent 1", stat: { mtime: 2 } },
+		{ path: "Obdoist/filters/Later.md", basename: "Later", stat: { mtime: 1 } },
+		{ path: "Obdoist/filters/Half.md", basename: "Half", stat: { mtime: 1 } },
+		{ path: "Obdoist/filters/sub/Nested.md", basename: "Nested", stat: { mtime: 1 } },
+		{ path: "Obdoist/projects/Casa.md", basename: "Casa", stat: { mtime: 1 } },
+	];
+	const fm: Record<string, Record<string, unknown>> = {
+		"Obdoist/filters/Urgent.md": { type: "filter", id: "a", query: "p1 & today", color: "p1" },
+		"Obdoist/filters/Urgent 1.md": { type: "filter", id: "a", query: "p1" },
+		"Obdoist/filters/Later.md": { type: "filter", id: "b", query: "7 days" },
+		"Obdoist/filters/Half.md": { type: "filter" },
+		"Obdoist/filters/sub/Nested.md": { type: "filter", id: "n", query: "p2" },
+		"Obdoist/projects/Casa.md": { type: "filter", id: "z", query: "p3" },
+	};
+	const app = { vault: { getMarkdownFiles: () => files }, metadataCache: { getFileCache: (f: { path: string }) => ({ frontmatter: fm[f.path] }) } };
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const make = () => new TaskIndex(app as any, () => DEFAULT_SETTINGS);
+
+	it("lists the filter notes, newest note per id, and reports the other one", () => {
+		const idx = make();
+		idx.refreshFilters();
+		expect(idx.filters.map((f) => [f.id, f.name, f.query])).toEqual([
+			["b", "Later", "7 days"],
+			["n", "Nested", "p2"],
+			["a", "Urgent", "p1 & today"],
+		]);
+		expect(idx.filters[2].color).toBe("p1");
+		expect(idx.filterConflicts).toEqual(["Obdoist/filters/Urgent 1.md"]);
+	});
+
+	it("shows a filter the editor just wrote, and drops one it just trashed", () => {
+		const idx = make();
+		idx.refreshFilters();
+		idx.upsertFilter({ id: "new", name: "Fresh", query: "p4", path: "Obdoist/filters/Fresh.md" });
+		expect(idx.filters.map((f) => f.id)).toEqual(["new", "b", "n", "a"]); // Fresh, Later, Nested, Urgent
+		idx.dropFilter("new");
+		expect(idx.filters.map((f) => f.id)).toEqual(["b", "n", "a"]);
+	});
+
+	it("keeps filter notes out of the tasks", () => {
+		const idx = make();
+		expect(idx.isFilterFile("Obdoist/filters/Urgent.md")).toBe(true);
+		expect(idx.isFilterFile("Obdoist/projects/Casa.md")).toBe(false);
+		expect(idx.isExcluded("Obdoist/filters/Urgent.md")).toBe(true);
+		expect(indexWith({ ...DEFAULT_SETTINGS, filtersFolder: "" }).isFilterFile("Obdoist/filters/Urgent.md")).toBe(false);
+	});
+});
+
 function indexWith(settings: Settings): TaskIndex {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	return new TaskIndex({ vault: { getMarkdownFiles: () => [] } } as any, () => settings);

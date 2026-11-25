@@ -169,6 +169,7 @@ const SIMPLE: { words: string[]; make: (todayS: string) => Test; done?: boolean 
 	{ words: ["inprogress"], make: () => (x) => x.inProgress && !x.done },
 	{ words: ["assigned"], make: () => (x) => !!x.assignee },
 	{ words: ["unassigned"], make: () => (x) => !x.assignee },
+	{ words: ["goal"], make: () => (x) => !!x.goal },
 	{ words: ["no", "goal"], make: () => (x) => !x.goal },
 	{ words: ["nogoal"], make: () => (x) => !x.goal },
 	{ words: ["recurring"], make: () => (x) => !!x.recurrence },

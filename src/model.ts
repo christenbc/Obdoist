@@ -114,15 +114,15 @@ function hasDoneDescendant(task: Task, isDone: (s: Task) => boolean): boolean {
 	return false;
 }
 
-/** A user-defined filter: a name plus a query (see query.ts). */
+/** A user-defined filter: a note in the filters folder, with a name plus a query (see query.ts and filternotes.ts). */
 export interface CustomFilter {
 	id: string;
 	name: string;
 	query: string;
-	/** "" = vault accent, or p1 | p2 | p3 | gray */
+	/** "" = vault accent, a palette name, or a custom `#rrggbb` */
 	color?: string;
-	/** also list it in the sidebar */
-	sidebar: boolean;
+	/** vault path of the note that holds it */
+	path?: string;
 }
 
 export type ViewMode = "list" | "board" | "calendar" | "gantt";

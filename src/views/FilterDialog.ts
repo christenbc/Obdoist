@@ -1,14 +1,13 @@
-import { Modal } from "obsidian";
+import { Modal, Notice } from "obsidian";
 import { today } from "../dates";
-import { genId } from "../deps";
+import { inSidebar } from "../filternotes";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import type { CustomFilter } from "../model";
 import { compileFilter } from "../query";
 import { fitModalToViewport } from "./viewport";
 import { attachTagSuggest } from "./TagSuggest";
-
-export const FILTER_COLORS = ["", "p1", "p2", "p3", "gray"] as const;
+import { renderColorPicker } from "./ColorPicker";
 
 /** Terms offered as one-click chips (inserted at the caret). */
 const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
@@ -27,8 +26,7 @@ const CHIPS: { text: string; label?: () => string; op?: boolean }[] = [
 	{ text: "blocked", label: () => t("chip.blocked") },
 	{ text: "assigned", label: () => t("chip.assigned") },
 	{ text: "unassigned", label: () => t("chip.unassigned") },
-	{ text: "no goal", label: () => t("chip.nogoal") },
-	{ text: "goal:", label: () => t("chip.goal") },
+	{ text: "goal", label: () => t("chip.goal") },
 	{ text: "recurring", label: () => t("chip.recurring") },
 	{ text: "time", label: () => t("chip.time") },
 	{ text: "completed", label: () => t("chip.completed") },
@@ -86,23 +84,19 @@ export class FilterDialog extends Modal {
 
 		const f3 = el.createDiv({ cls: "tdt-field" });
 		f3.createEl("label", { text: t("filter.color") });
-		const palette = f3.createDiv({ cls: "tdt-palette" });
-		const paint = () => {
-			palette.empty();
-			for (const c of FILTER_COLORS) {
-				const b = palette.createEl("button", { cls: `tdt-swatch tdt-fcolor-${c || "accent"}`, type: "button", attr: { "aria-label": c || "accent" } });
-				if (c === this.color) b.addClass("is-selected");
-				b.addEventListener("click", () => {
-					this.color = c;
-					paint();
-				});
-			}
-		};
-		paint();
+		renderColorPicker(f3.createDiv(), {
+			value: this.color || "accent",
+			saved: this.plugin.settings.savedColors,
+			onPick: (color) => {
+				this.color = color ?? "";
+			},
+			onRemember: (hex) => void this.plugin.rememberSavedColor(hex),
+			onForget: (hex) => void this.plugin.forgetSavedColor(hex),
+		});
 
 		const row = el.createDiv({ cls: "tdt-check-row" });
 		this.sidebarEl = row.createEl("input", { type: "checkbox", attr: { id: "tdt-filter-sidebar" } });
-		this.sidebarEl.checked = this.existing?.sidebar ?? true;
+		this.sidebarEl.checked = this.existing ? inSidebar(this.plugin.settings, this.existing.id) : true;
 		row.createEl("label", { text: t("filter.sidebar"), attr: { for: "tdt-filter-sidebar" } });
 
 		const footer = el.createDiv({ cls: "tdt-modal-footer" });
@@ -188,44 +182,38 @@ export class FilterDialog extends Modal {
 		return c.ok && nameOk;
 	}
 
-	private async persist(mutate: (filters: CustomFilter[]) => void): Promise<void> {
-		mutate(this.plugin.settings.filters);
-		await this.plugin.saveSettings();
-		this.plugin.refreshViews();
-	}
-
 	private async save(): Promise<void> {
 		if (!this.validate()) return;
-		const data = {
-			name: this.nameEl.value.trim(),
-			query: this.queryEl.value.replace(/\s+/g, " ").trim(),
-			color: this.color,
-			sidebar: this.sidebarEl.checked,
-		};
-		await this.persist((filters) => {
-			const cur = this.existing && filters.find((x) => x.id === this.existing!.id);
-			if (cur) Object.assign(cur, data);
-			else filters.push({ id: genId(new Set(filters.map((x) => x.id))), ...data });
-		});
+		if (!this.plugin.settings.filtersFolder.trim()) {
+			new Notice(t("filter.noFolder"));
+			return;
+		}
+		const editor = this.plugin.editor;
+		const name = this.nameEl.value.trim();
+		const query = this.queryEl.value.replace(/\s+/g, " ").trim();
+		const existing = this.existing;
+		const saved = existing
+			? await editor.run(() => editor.updateFilter(existing, { name, query, color: this.color || null }))
+			: await editor.run(() => editor.createFilter({ name, query, color: this.color }));
+		if (!saved) return; // the editor already said why
+		await this.plugin.setFilterInSidebar(saved.id, this.sidebarEl.checked);
+		this.plugin.refreshViews();
 		this.close();
 	}
 
 	private async duplicate(): Promise<void> {
 		const src = this.existing!;
-		await this.persist((filters) => {
-			filters.push({ ...src, id: genId(new Set(filters.map((x) => x.id))), name: `${src.name} ${t("filter.copy")}` });
-		});
+		const editor = this.plugin.editor;
+		const copy = await editor.run(() => editor.duplicateFilter(src, `${src.name} ${t("filter.copy")}`));
+		if (!copy) return;
+		await this.plugin.setFilterInSidebar(copy.id, inSidebar(this.plugin.settings, src.id));
+		this.plugin.refreshViews();
 		this.close();
 	}
 
 	private async remove(): Promise<void> {
 		if (!window.confirm(t("filter.delete.confirm"))) return;
-		const id = this.existing!.id;
-		await this.persist((filters) => {
-			const i = filters.findIndex((x) => x.id === id);
-			if (i >= 0) filters.splice(i, 1);
-			delete this.plugin.settings.views[`custom:${id}`];
-		});
+		await this.plugin.deleteFilter(this.existing!);
 		this.close();
 	}
 }

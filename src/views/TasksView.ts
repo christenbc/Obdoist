@@ -9,7 +9,7 @@ import { renderInline } from "../inline";
 import type ObdoistPlugin from "../main";
 import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
 import { compileFilter } from "../query";
-import { genId } from "../deps";
+import { inSidebar } from "../filternotes";
 import { TaskEditor } from "../editor";
 import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
@@ -42,7 +42,9 @@ import { Selection } from "./selection";
 import { enableDrawerSwipe } from "./drawerswipe";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
-import { labelColor, labelColorClass, PROJECT_COLORS, type ProjectColor } from "../codec";
+import { applyColor, normalizeColor } from "../colors";
+import { labelColor } from "../codec";
+import { colorMenuItem, openColorPopover } from "./ColorPicker";
 import { activeViewFilters, clearAll, type ActiveViewFilter } from "../viewfilters";
 
 export const VIEW_TYPE = "obdoist-view";
@@ -340,8 +342,11 @@ export class TasksView extends ItemView {
 		tree?: { depth: number },
 		/** rows that can be dragged (mouse) to another place among their siblings: same `group` */
 		reorder?: { group: string; key: string; onDrop(from: string, where: "before" | "after"): void },
+		/** palette name or `#rrggbb` painted on the row */
+		tint?: string,
 	): void {
 		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
+		if (tint) applyColor(item, tint);
 		// a habit in detail still belongs to the Habits entry
 		const active = navKey(nav) === navKey(this.nav) || (nav.type === "habits" && this.nav.type === "habit") || (nav.type === "goals" && this.nav.type === "goal");
 		if (active) item.addClass("is-active");
@@ -446,11 +451,11 @@ export class TasksView extends ItemView {
 	}
 
 	private customFilter(id: string): CustomFilter | undefined {
-		return this.plugin.settings.filters.find((f) => f.id === id);
+		return this.plugin.index.filters.find((f) => f.id === id);
 	}
 
 	private sortedFilters(): CustomFilter[] {
-		return sortByOrder(this.plugin.settings.filters, this.plugin.settings.filterOrder, (f) => f.id, (f) => f.name);
+		return sortByOrder(this.plugin.index.filters, this.plugin.settings.filterOrder, (f) => f.id, (f) => f.name);
 	}
 
 	private customCount(f: CustomFilter): number {
@@ -546,32 +551,31 @@ export class TasksView extends ItemView {
 	}
 
 	private async toggleCustomSidebar(f: CustomFilter): Promise<void> {
-		f.sidebar = !f.sidebar;
-		await this.plugin.saveSettings();
+		await this.plugin.setFilterInSidebar(f.id, !inSidebar(this.plugin.settings, f.id));
 		this.plugin.refreshViews();
 	}
 
-	/** Palette shared with projects and saved filters. `null` clears the colour. */
-	private fillLabelColors(menu: Menu, name: string): void {
+	/** Palette, saved colours and a custom hex. `null` clears the colour. */
+	private pickLabelColor(anchor: HTMLElement, name: string, at?: { x: number; y: number }): void {
 		const current = labelColor(this.plugin.settings.labelColors, name);
-		const pick = (color: ProjectColor | null) => {
-			if ((current ?? null) !== color) void this.setLabelColor(name, color);
-		};
-		menu.addItem((i) => i.setTitle(t("color.default")).setIcon("tag").setChecked(!current).onClick(() => pick(null)));
-		for (const c of PROJECT_COLORS) {
-			menu.addItem((i) => {
-				i.setTitle(t(`color.${c}`))
-					.setIcon("tag")
-					.setChecked(c === current)
-					.onClick(() => pick(c));
-				(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-fcolor-${c}`);
-			});
-		}
+		openColorPopover(anchor, {
+			value: current,
+			clear: { label: t("color.default") },
+			saved: this.plugin.settings.savedColors,
+			onPick: (color) => {
+				const next = color ? normalizeColor(color) ?? null : null;
+				if ((current ?? null) !== next) void this.setLabelColor(name, next);
+			},
+			onRemember: (hex) => void this.plugin.rememberSavedColor(hex),
+			onForget: (hex) => void this.plugin.forgetSavedColor(hex),
+		}, at);
 	}
 
-	private async setLabelColor(name: string, color: ProjectColor | null): Promise<void> {
+	private async setLabelColor(name: string, color: string | null): Promise<void> {
 		const map = this.plugin.settings.labelColors;
-		if (color) map[name] = color;
+		const stored = color ? normalizeColor(color) : undefined;
+		if (color && !stored) return;
+		if (stored) map[name] = stored;
 		else delete map[name];
 		await this.plugin.saveSettings();
 		this.plugin.refreshViews();
@@ -617,7 +621,7 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "users", t("nav.members"), { type: "members" });
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
 
-		const customPinned = this.sortedFilters().filter((f) => f.sidebar);
+		const customPinned = this.sortedFilters().filter((f) => inSidebar(this.plugin.settings, f.id));
 		const builtinPinned = this.plugin.settings.pinnedFilters.filter(isBuiltinFilterId);
 		const labelPinned = this.plugin.settings.pinnedLabels.filter((name) => name.length > 0);
 		if ((customPinned.length || builtinPinned.length || labelPinned.length) && idx.built) {
@@ -645,7 +649,7 @@ export class TasksView extends ItemView {
 					f.name,
 					{ type: "custom", id: f.id },
 					this.customCount(f),
-					`tdt-fcolor-${f.color || "accent"}`,
+					"",
 					(at) => {
 						const menu = new Menu();
 						menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, f).open()));
@@ -655,6 +659,7 @@ export class TasksView extends ItemView {
 					},
 					undefined,
 					{ group: "filters", key: f.id, onDrop: (from, where) => void this.reorderNav("filter", ids, from, f.id, where) },
+					normalizeColor(f.color) ?? "accent",
 				);
 			}
 			for (const id of builtinPinned) {
@@ -684,17 +689,18 @@ export class TasksView extends ItemView {
 					name,
 					{ type: "label", name },
 					labelCounts.get(name) ?? 0,
-					labelColorClass(this.plugin.settings.labelColors, name),
+					"",
 					(at) => {
 						const menu = new Menu();
 						menu.addItem((i) => i.setTitle(t("label.rename")).setIcon("pencil").onClick(() => void this.renameLabel(name)));
-						submenu(menu, t("label.color"), "palette", (sub) => this.fillLabelColors(sub, name));
+						colorMenuItem(menu, t("label.color"), (x, y) => this.pickLabelColor(document.body, name, { x, y }));
 						this.addMoveItems(menu, "pinnedLabel", labelPinned, name);
 						menu.addItem((i) => i.setTitle(t("pin.remove")).setIcon("pin-off").onClick(() => void this.togglePin("pinnedLabels", name)));
 						show(menu, at);
 					},
 					undefined,
 					{ group: "pinned-labels", key: name, onDrop: (from, where) => void this.reorderNav("pinnedLabel", labelPinned, from, name, where) },
+					labelColor(this.plugin.settings.labelColors, name),
 				);
 			}
 		}
@@ -755,10 +761,11 @@ export class TasksView extends ItemView {
 						name,
 						{ type: "project", name },
 						countOpen(idx.all, (x) => !!x.project && scope.has(x.project) && !x.parent),
-						idx.projectColor(name) ? `tdt-fcolor-${idx.projectColor(name)}` : "",
+						"",
 						this.projectFile(name) ? (at) => this.projectMenu(name, at, siblings) : undefined,
 						{ depth: node.depth },
 						{ group, key: name, onDrop: (from, where) => void this.reorderNav("project", siblings, from, name, where) },
+						idx.projectColor(name),
 					);
 					if (node.children.length) {
 						const kids = into.createDiv({ cls: "tdt-nav-children" });
@@ -859,14 +866,10 @@ export class TasksView extends ItemView {
 			const rename = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("label.rename"), type: "button" } });
 			setIcon(rename, "pencil");
 			this.registerDomEvent(rename, "click", () => void this.renameLabel(n.name));
-			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
-			const paint = row.createEl("button", { cls: `clickable-icon tdt-label-color${color ? ` ${color}` : ""}`, attr: { "aria-label": t("label.color"), type: "button" } });
+			const paint = row.createEl("button", { cls: "clickable-icon tdt-label-color", attr: { "aria-label": t("label.color"), type: "button" } });
+			applyColor(paint, labelColor(this.plugin.settings.labelColors, n.name));
 			setIcon(paint, "palette");
-			this.registerDomEvent(paint, "click", (e) => {
-				const menu = new Menu();
-				this.fillLabelColors(menu, n.name);
-				menu.showAtMouseEvent(e);
-			});
+			this.registerDomEvent(paint, "click", () => this.pickLabelColor(paint, n.name));
 		}
 		if (this.showsViewSearch(n)) {
 			const key = navKey(n);
@@ -970,10 +973,7 @@ export class TasksView extends ItemView {
 		const line = helps ? titleBox.createDiv({ cls: "tdt-page-title-line" }) : titleBox;
 		const heading = line.createEl("h1", { text: this.titleFor(n) });
 		if (helps) conceptHelpButton(line, n.type === "goals" ? "kr" : "habit");
-		if (n.type === "label") {
-			const color = labelColorClass(this.plugin.settings.labelColors, n.name);
-			if (color) heading.addClass(color);
-		}
+		if (n.type === "label") applyColor(heading, labelColor(this.plugin.settings.labelColors, n.name));
 		if (n.type === "project") this.mountProjectDescription(titleBox, n.name);
 		if (focused && this.searchInput) {
 			this.searchInput.focus();
@@ -1215,30 +1215,6 @@ export class TasksView extends ItemView {
 					);
 				}
 			});
-		const color = idx.projectColor(name);
-		submenu(menu, t("project.color"), "palette", (sub) => {
-			sub.addItem((i) =>
-				i
-					.setTitle(t("color.default"))
-					.setIcon("hash")
-					.setChecked(!color)
-					.onClick(() => {
-						if (color) void this.plugin.editor.run(() => this.plugin.editor.setProjectColor(name, null));
-					}),
-			);
-			for (const c of PROJECT_COLORS) {
-				sub.addItem((i) => {
-					i.setTitle(t(`color.${c}`))
-						.setIcon("hash")
-						.setChecked(c === color)
-						.onClick(() => {
-							if (c !== color) void this.plugin.editor.run(() => this.plugin.editor.setProjectColor(name, c));
-						});
-					// colour the # like the sidebar (MenuItem.dom is not in the public typings)
-					(i as unknown as { dom?: HTMLElement }).dom?.addClass(`tdt-menu-fcolor-${c}`);
-				});
-			}
-		});
 		this.addMoveItems(menu, "project", siblings, name);
 		menu.addSeparator();
 		menu.addItem((i) =>
@@ -1358,10 +1334,23 @@ export class TasksView extends ItemView {
 		});
 	}
 
-	/** Ask for a new name and description, then keep the open view on the project. */
+	/** Ask for a new name, description and colour, then keep the open view on the project. */
 	private async renameProject(name: string): Promise<void> {
 		const before = this.plugin.index.projectDescription(name).join("\n");
-		const r = await promptSection(this.app, t("project.edit"), { name, description: before, placeholder: t("project.name") });
+		const beforeColor = this.plugin.index.projectColor(name) ?? null;
+		const r = await promptSection(this.app, t("project.edit"), {
+			name,
+			description: before,
+			placeholder: t("project.name"),
+			color: {
+				label: t("project.color"),
+				value: beforeColor ?? undefined,
+				clearLabel: t("color.default"),
+				saved: this.plugin.settings.savedColors,
+				onRemember: (hex) => void this.plugin.rememberSavedColor(hex),
+				onForget: (hex) => void this.plugin.forgetSavedColor(hex),
+			},
+		});
 		if (!r) return;
 		const clean = TaskEditor.projectName(r.name);
 		if (!clean) {
@@ -1369,11 +1358,14 @@ export class TasksView extends ItemView {
 			return;
 		}
 		const descChanged = r.description !== before;
-		if (clean === name && !descChanged) return;
+		const nextColor = r.color ? normalizeColor(r.color) ?? null : null;
+		const colorChanged = nextColor !== beforeColor;
+		if (clean === name && !descChanged && !colorChanged) return;
 		const next = await this.plugin.editor.run(async () => {
 			const renamed = clean === name ? name : await this.plugin.editor.renameProject(name, clean);
 			if (!renamed) return;
 			if (descChanged) await this.plugin.editor.setProjectDescription(renamed, r.description);
+			if (colorChanged) await this.plugin.editor.setProjectColor(renamed, nextColor);
 			return renamed;
 		});
 		if (!next || next === name) return;
@@ -1487,10 +1479,7 @@ export class TasksView extends ItemView {
 		for (const f of active) {
 			const chip = bar.createSpan({ cls: "tdt-filter-chip" });
 			const text = chip.createSpan({ text: this.filterText(f, view) });
-			if (f.key === "label") {
-				const color = labelColorClass(this.plugin.settings.labelColors, view.label);
-				if (color) text.addClass(color);
-			}
+			if (f.key === "label") applyColor(text, labelColor(this.plugin.settings.labelColors, view.label));
 			const x = chip.createEl("button", { cls: "clickable-icon tdt-filter-chip-x", attr: { "aria-label": t("filter.clear"), type: "button" } });
 			setIcon(x, "x");
 			this.registerDomEvent(x, "click", () => this.setViewState({ ...view, ...f.clear }));
@@ -1523,8 +1512,8 @@ export class TasksView extends ItemView {
 		const pool = this.poolFor(nav);
 		const q = this.viewQuery();
 		const tasks = q.trim()
-			? selectTasks(nav, pool, todayS, this.plugin.settings, view, wide).filter((x) => taskMatchesQuery(x, q))
-			: selectTasks(nav, pool, todayS, this.plugin.settings, view, wide);
+			? selectTasks(nav, pool, todayS, this.plugin.settings, view, wide, this.plugin.index.filters).filter((x) => taskMatchesQuery(x, q))
+			: selectTasks(nav, pool, todayS, this.plugin.settings, view, wide, this.plugin.index.filters);
 		const ctx = this.makeCtx(view, new Set(tasks));
 		if (nav.type === "project" && this.plugin.index.archived.has(nav.name)) this.renderArchivedBanner(el, nav.name);
 		if (nav.type !== "completed") this.renderFilterNotice(el, view);
@@ -1599,7 +1588,7 @@ export class TasksView extends ItemView {
 			const shown = selectTasks(nav, this.poolFor(nav), todayS, this.plugin.settings, {
 				...view,
 				...(kind === "completed" ? { showCompleted: true } : { showCancelled: true }),
-			});
+			}, false, this.plugin.index.filters);
 			const n = shown.filter((x) => (kind === "completed" ? x.done && !x.cancelled : x.cancelled)).length;
 			if (!n) return;
 			label = t(kind === "completed" ? "completed.show" : "cancelled.show", n);
@@ -1802,9 +1791,11 @@ export class TasksView extends ItemView {
 			wrap.createDiv({ cls: "tdt-filters-title", text: title });
 			return wrap.createDiv({ cls: "tdt-filters-list" });
 		};
-		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "", pin?: { on: boolean; toggle(): void }, onMenu?: (e: MouseEvent) => void) => {
+		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "", pin?: { on: boolean; toggle(): void }, onMenu?: (e: MouseEvent) => void, tint?: string) => {
 			const r = parent.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
-			setIcon(r.createSpan({ cls: `tdt-ico ${cls}` }), icon);
+			const ico = r.createSpan({ cls: `tdt-ico${cls ? ` ${cls}` : ""}` });
+			if (tint) applyColor(ico, tint);
+			setIcon(ico, icon);
 			r.createSpan({ cls: "tdt-filters-label", text: label });
 			r.createSpan({ cls: "tdt-nav-count", text: String(count) });
 			if (pin) this.pinButton(r, pin.on, pin.toggle);
@@ -1834,10 +1825,12 @@ export class TasksView extends ItemView {
 		for (const cf of custom) {
 			const nav: NavTarget = { type: "custom", id: cf.id };
 			const r = mylist.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
-			setIcon(r.createSpan({ cls: `tdt-ico tdt-fcolor-${cf.color || "accent"}` }), "filter");
+			const ico = r.createSpan({ cls: "tdt-ico" });
+			applyColor(ico, normalizeColor(cf.color) ?? "accent");
+			setIcon(ico, "filter");
 			r.createSpan({ cls: "tdt-filters-label", text: cf.name });
 			r.createSpan({ cls: "tdt-nav-count", text: String(this.customCount(cf)) });
-			this.pinButton(r, cf.sidebar, () => void this.toggleCustomSidebar(cf));
+			this.pinButton(r, inSidebar(this.plugin.settings, cf.id), () => void this.toggleCustomSidebar(cf));
 			const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": "More", type: "button" } });
 			setIcon(more, "more-horizontal");
 			this.registerDomEvent(more, "click", (e) => {
@@ -1846,8 +1839,8 @@ export class TasksView extends ItemView {
 				menu.addItem((i) => i.setTitle(t("filter.edit")).setIcon("pencil").onClick(() => new FilterDialog(this.plugin, cf).open()));
 				menu.addItem((i) =>
 					i
-						.setTitle(cf.sidebar ? t("pin.remove") : t("pin.add"))
-						.setIcon(cf.sidebar ? "pin-off" : "pin")
+						.setTitle(inSidebar(this.plugin.settings, cf.id) ? t("pin.remove") : t("pin.add"))
+						.setIcon(inSidebar(this.plugin.settings, cf.id) ? "pin-off" : "pin")
 						.onClick(() => void this.toggleCustomSidebar(cf)),
 				);
 				this.addMoveItems(menu, "filter", custom.map((x) => x.id), cf.id);
@@ -1856,8 +1849,9 @@ export class TasksView extends ItemView {
 						.setTitle(t("filter.duplicate"))
 						.setIcon("copy")
 						.onClick(async () => {
-							this.plugin.settings.filters.push({ ...cf, id: genId(new Set(this.plugin.settings.filters.map((x) => x.id))), name: `${cf.name} ${t("filter.copy")}` });
-							await this.plugin.saveSettings();
+							const editor = this.plugin.editor;
+							const copy = await editor.run(() => editor.duplicateFilter(cf, `${cf.name} ${t("filter.copy")}`));
+							if (copy) await this.plugin.setFilterInSidebar(copy.id, inSidebar(this.plugin.settings, cf.id));
 							this.render();
 						}),
 				);
@@ -1868,10 +1862,7 @@ export class TasksView extends ItemView {
 						.setIcon("trash-2")
 						.onClick(async () => {
 							if (!window.confirm(t("filter.delete.confirm"))) return;
-							const fl = this.plugin.settings.filters;
-							fl.splice(fl.findIndex((x) => x.id === cf.id), 1);
-							delete this.plugin.settings.views[`custom:${cf.id}`];
-							await this.plugin.saveSettings();
+							await this.plugin.deleteFilter(cf);
 							this.render();
 						}),
 				);
@@ -1897,16 +1888,15 @@ export class TasksView extends ItemView {
 		const labels = [...names].sort((a, b) => a.localeCompare(b));
 		const l = section(t("nav.labels"));
 		for (const name of labels) {
-			row(l, "tag", name, counts.get(name) ?? 0, { type: "label", name }, labelColorClass(this.plugin.settings.labelColors, name), {
+			row(l, "tag", name, counts.get(name) ?? 0, { type: "label", name }, "", {
 				on: this.plugin.settings.pinnedLabels.includes(name),
 				toggle: () => void this.togglePin("pinnedLabels", name),
 			}, (e) => {
 				const menu = new Menu();
 				menu.addItem((i) => i.setTitle(t("label.rename")).setIcon("pencil").onClick(() => void this.renameLabel(name)));
-				menu.addSeparator();
-				this.fillLabelColors(menu, name);
+				colorMenuItem(menu, t("label.color"), (x, y) => this.pickLabelColor(document.body, name, { x, y }));
 				menu.showAtMouseEvent(e);
-			});
+			}, labelColor(this.plugin.settings.labelColors, name));
 		}
 	}
 

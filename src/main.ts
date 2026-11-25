@@ -3,14 +3,15 @@ import { OBDOIST_ICON } from "./brandIcon";
 import { TaskEditor } from "./editor";
 import { languageSetting, setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
+import { cleanSavedColors, forgetColor, rememberColor } from "./colors";
 import { cleanLabelColors, isDoneStatus, parseLine } from "./codec";
 import { canSkipOccurrence, taskCovering } from "./cursor";
 import { addDays, today } from "./dates";
 import { datePatch, taskDate } from "./taskdates";
 import { cleanFeeds, feedSecretId, type CalendarFeed } from "./ics";
 import { IcsService, type CacheMap } from "./icsService";
-import { isBuiltinFilterId, navKey, type NavTarget, type Task } from "./model";
-import { translateLegacyQuery } from "./query";
+import { isBuiltinFilterId, navKey, type CustomFilter, type NavTarget, type Task } from "./model";
+import { idInNote, legacyFilters, planMigration, withSidebar } from "./filternotes";
 import { QuickAddModal, type QuickAddPrefill } from "./quickadd";
 import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
 import { clientConfig, preferredPort, serverName } from "./mcp/config";
@@ -39,6 +40,9 @@ export default class ObdoistPlugin extends Plugin {
 	mcpPort: number | null = null;
 	mcpError: string | null = null;
 	private mcpClose: (() => Promise<void>) | null = null;
+	/** The `filters` array of an older `data.json`, kept (and written back) until the migration to notes has worked. */
+	private legacyFilters: unknown[] | null = null;
+	private filterConflictShown = false;
 
 	async onload(): Promise<void> {
 		addIcon("obdoist", OBDOIST_ICON);
@@ -60,18 +64,12 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.pinnedFilters = unique(strings(saved?.pinnedFilters), isBuiltinFilterId);
 		this.settings.pinnedLabels = unique(strings(saved?.pinnedLabels), (s) => s.length > 0);
 		this.settings.labelColors = cleanLabelColors(saved?.labelColors);
-		this.settings.filters = (Array.isArray(saved?.filters) ? saved.filters : []).filter(
-			(f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.query === "string",
-		);
-		// queries are English-only now: upgrade any saved with the old Spanish keywords
-		let upgraded = false;
-		for (const f of this.settings.filters) {
-			const q = translateLegacyQuery(f.query);
-			if (q !== f.query) {
-				f.query = q;
-				upgraded = true;
-			}
-		}
+		this.settings.savedColors = cleanSavedColors(saved?.savedColors);
+		this.settings.sidebarFilters = unique(strings(saved?.sidebarFilters), (s) => s.length > 0);
+		// Filters used to live here. They stay in `data.json`, untouched, until each one is a note.
+		const oldFilters = (saved as Record<string, unknown> | null)?.filters;
+		delete legacy.filters;
+		this.legacyFilters = Array.isArray(oldFilters) ? oldFilters : null;
 		this.settings.calendarFeeds = cleanFeeds(saved?.calendarFeeds);
 		Object.assign(this.settings, cleanCalendarSync(this.settings));
 		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
@@ -101,7 +99,7 @@ export default class ObdoistPlugin extends Plugin {
 		const language = languageSetting(this.settings.language);
 		const languageFixed = language !== this.settings.language;
 		this.settings.language = language;
-		if (upgraded || droppedInboxScope || languageFixed || !hadVaultKey || !hadRefSalt) void this.saveSettings();
+		if (droppedInboxScope || languageFixed || !hadVaultKey || !hadRefSalt) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 
@@ -126,6 +124,7 @@ export default class ObdoistPlugin extends Plugin {
 
 		this.index = new TaskIndex(this.app, () => this.settings);
 		this.index.attach(this);
+		this.registerEvent(this.index.on("changed", () => this.warnFilterConflicts()));
 		this.editor = new TaskEditor(this.app, this.index, () => this.settings);
 		// every change offers to be undone
 		this.editor.onCommit = (entry) => showUndoToast(entry.label, () => void this.undoLast());
@@ -157,6 +156,8 @@ export default class ObdoistPlugin extends Plugin {
 		const settingTab = new ObdoistSettingTab(this.app, this);
 		this.addSettingTab(settingTab);
 		if (this.settings.aiAccess && Platform.isDesktopApp) await this.syncMcp();
+		// notes are listed by now: the filters an older data.json held can become notes
+		this.app.workspace.onLayoutReady(() => void this.migrateLegacyFilters());
 		startReminderWatch(this);
 		startScheduleSync(this);
 		this.calendarSync = startCalendarSync(this);
@@ -268,7 +269,92 @@ export default class ObdoistPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		this.applyCheckboxShape();
-		await this.saveData(this.settings);
+		await this.saveData(this.legacyFilters ? { ...this.settings, filters: this.legacyFilters } : this.settings);
+	}
+
+	/**
+	 * Move the filters an older `data.json` held into notes in the filters folder. A filter whose `id`
+	 * already has a note is not written again (another device may have done it), but the sidebar
+	 * choice is still taken. `filters` leaves `data.json` only when every note is there; any failure
+	 * keeps it for the next start.
+	 */
+	async migrateLegacyFilters(): Promise<void> {
+		if (!this.legacyFilters) return;
+		try {
+			const list = legacyFilters(this.legacyFilters);
+			if (list.length) {
+				if (!this.settings.filtersFolder.trim()) return;
+				await this.index.ensureBuilt();
+				// ids that already have a note. The metadata cache can lag at startup, so the notes are read too,
+				// and again before each write: another device (or a second load of the plugin) may be writing them.
+				const noteIds = async (): Promise<Set<string>> => {
+					this.index.refreshFilters();
+					const have = new Set(this.index.filters.map((f) => f.id));
+					for (const f of this.app.vault.getMarkdownFiles()) {
+						if (!this.index.isFilterFile(f.path)) continue;
+						const id = idInNote(await this.app.vault.cachedRead(f));
+						if (id) have.add(id);
+					}
+					return have;
+				};
+				const plan = planMigration(list, await noteIds(), this.settings.sidebarFilters);
+				for (const f of plan.create) {
+					if ((await noteIds()).has(f.id)) continue;
+					const made = await this.editor.importFilter({ name: f.name, query: f.query, color: f.color }, f.id);
+					if (!made) throw new Error(`could not write the note of filter ${f.id}`);
+				}
+				this.settings.sidebarFilters = plan.sidebar;
+			}
+			this.legacyFilters = null;
+			await this.saveSettings();
+			this.refreshViews();
+		} catch (e) {
+			console.error("[obdoist] filter migration", e);
+		}
+	}
+
+	/** Say once that two filter notes share an id. */
+	private warnFilterConflicts(): void {
+		if (this.filterConflictShown || !this.index.filterConflicts.length) return;
+		this.filterConflictShown = true;
+		new Notice(t("filter.conflict", this.index.filterConflicts.join(", ")));
+	}
+
+	/** Put a filter in this user's sidebar, or take it out. The filters themselves are notes; this choice stays in `data.json`. */
+	async setFilterInSidebar(id: string, on: boolean): Promise<void> {
+		const next = withSidebar(this.settings.sidebarFilters, id, on);
+		if (next === this.settings.sidebarFilters) return;
+		this.settings.sidebarFilters = next;
+		await this.saveSettings();
+	}
+
+	/** Trash a filter's note, then forget what this device kept about it: sidebar place, order and layout. */
+	async deleteFilter(filter: CustomFilter): Promise<boolean> {
+		const gone = await this.editor.run(() => this.editor.deleteFilter(filter));
+		if (!gone) return false;
+		const s = this.settings;
+		s.sidebarFilters = s.sidebarFilters.filter((x) => x !== filter.id);
+		s.filterOrder = s.filterOrder.filter((x) => x !== filter.id);
+		delete s.views[`custom:${filter.id}`];
+		await this.saveSettings();
+		this.refreshViews();
+		return true;
+	}
+
+	/** Remember a custom colour, newest first, so every picker can offer it again. */
+	async rememberSavedColor(hex: string): Promise<void> {
+		const next = rememberColor(this.settings.savedColors, hex);
+		if (next === this.settings.savedColors) return;
+		this.settings.savedColors = next;
+		await this.saveSettings();
+	}
+
+	/** Drop a custom colour from the shared library. */
+	async forgetSavedColor(hex: string): Promise<void> {
+		const next = forgetColor(this.settings.savedColors, hex);
+		if (next === this.settings.savedColors) return;
+		this.settings.savedColors = next;
+		await this.saveSettings();
 	}
 
 	/** The task dialog lives outside the view, so the shape is a class on the page. */

@@ -20,20 +20,18 @@ const sel = (nav: Parameters<typeof selectTasks>[0], showCompleted = false) =>
 	selectTasks(nav, tasks, TODAY, DEFAULT_SETTINGS, { ...DEFAULT_VIEW, showCompleted }).map((t) => t.title);
 
 describe("custom filters", () => {
-	const settings = {
-		...DEFAULT_SETTINGS,
-		filters: [
-			{ id: "f1", name: "Urgent", query: "p1 & (today | overdue)", sidebar: false },
-			{ id: "f2", name: "Broken", query: "p1 &", sidebar: false },
-		],
-	};
+	const settings = DEFAULT_SETTINGS;
+	const filters = [
+		{ id: "f1", name: "Urgent", query: "p1 & (today | overdue)" },
+		{ id: "f2", name: "Broken", query: "p1 &" },
+	];
 	const t = parseFileTasks("p.md", ["- [ ] a 🔺 📅 2026-11-11", "- [ ] b 🔺 📅 2026-11-20", "- [ ] c ⏫ 📅 2026-11-11", "- [x] d 🔺 📅 2026-11-11 ✅ 2026-11-11"].join("\n"));
 	it("selects tasks with the saved query, open ones only", () => {
-		expect(selectTasks({ type: "custom", id: "f1" }, t, TODAY, settings, DEFAULT_VIEW).map((x) => x.title)).toEqual(["a"]);
+		expect(selectTasks({ type: "custom", id: "f1" }, t, TODAY, settings, DEFAULT_VIEW, false, filters).map((x) => x.title)).toEqual(["a"]);
 	});
 	it("an invalid or missing filter selects nothing", () => {
-		expect(selectTasks({ type: "custom", id: "f2" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
-		expect(selectTasks({ type: "custom", id: "nope" }, t, TODAY, settings, DEFAULT_VIEW)).toEqual([]);
+		expect(selectTasks({ type: "custom", id: "f2" }, t, TODAY, settings, DEFAULT_VIEW, false, filters)).toEqual([]);
+		expect(selectTasks({ type: "custom", id: "nope" }, t, TODAY, settings, DEFAULT_VIEW, false, filters)).toEqual([]);
 	});
 });
 

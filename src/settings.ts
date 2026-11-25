@@ -1,18 +1,19 @@
 import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
-import type { CustomFilter, ReminderOffset, ViewState } from "./model";
+import type { ReminderOffset, ViewState } from "./model";
 import { locale, t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { connectAccountUrl, openExternal } from "./connect/client";
+import { forgetColor } from "./colors";
 import { FEED_COLORS, feedRequestUrl, type CalendarFeed } from "./ics";
+import { openColorPopover } from "./views/ColorPicker";
 import type { CalendarLink } from "./connect/calendarSync";
 import type { CalendarProviderId } from "./connect/calendarPlan";
 import { appendFundingNote } from "./views/FundingNote";
 import { memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
-import { rewriteLabelQuery, rewriteProjectQuery } from "./query";
 
 export interface Settings {
 	inboxFile: string;
@@ -25,6 +26,8 @@ export interface Settings {
 	notesFolder: string;
 	/** folder of goal notes (`type: goal`). `Obdoist/goals` by default. Empty turns the page off. */
 	goalsFolder: string;
+	/** folder of the custom filters (one note per filter, `type: filter`). `Obdoist/filters` by default. Empty turns custom filters off. */
+	filtersFolder: string;
 	/** key of the member that means "me" (default author of comments) */
 	me: string;
 	language: LanguagePref;
@@ -53,7 +56,8 @@ export interface Settings {
 	goalsLayout: GoalsLayout;
 	/** manual order of the goals (their keys); the rest follow alphabetically */
 	goalOrder: string[];
-	filters: CustomFilter[];
+	/** ids of the custom filters this user keeps in the sidebar. Personal: the filters themselves are notes. */
+	sidebarFilters: string[];
 	/** manual order of the sidebar's projects (names) and saved filters (ids); the rest follow alphabetically */
 	projectOrder: string[];
 	filterOrder: string[];
@@ -61,8 +65,10 @@ export interface Settings {
 	pinnedFilters: string[];
 	/** label names pinned in the sidebar, in that order */
 	pinnedLabels: string[];
-	/** label name -> palette colour (accent, p1, p2, p3, gray) */
+	/** label name -> palette name or `#rrggbb` */
 	labelColors: Record<string, string>;
+	/** custom `#rrggbb` colours, newest first, shared by every colour picker */
+	savedColors: string[];
 	/** Subscribed calendars (ICS URLs), shown read only in the Calendar view. */
 	calendarFeeds: CalendarFeed[];
 	/** Pro: keep a calendar named Obdoist in Google or Outlook with the tasks that have a date and a time, and take its moves back. */
@@ -129,8 +135,9 @@ export function countSetting(value: unknown, fallback: number, max = 99): number
 }
 
 /**
- * Saved layout, sidebar order, the last open view and filter queries hold a project by name.
+ * Saved layout, sidebar order and the last open view hold a project by name.
  * Point them at `to` after a rename. Returns whether anything changed.
+ * Filter queries live in notes: `TaskEditor.rewriteFilterQueries` follows the rename there.
  */
 export function followProjectRename(s: Settings, from: string, to: string): boolean {
 	if (!from || from === to) return false;
@@ -149,13 +156,6 @@ export function followProjectRename(s: Settings, from: string, to: string): bool
 	if (s.lastNav === oldKey) {
 		s.lastNav = newKey;
 		changed = true;
-	}
-	for (const f of s.filters) {
-		const next = rewriteProjectQuery(f.query, from, to);
-		if (next !== f.query) {
-			f.query = next;
-			changed = true;
-		}
 	}
 	return changed;
 }
@@ -188,8 +188,9 @@ export function followGoalRename(s: Settings, from: string, to: string): boolean
 }
 
 /**
- * Saved layout, the last open view, pins, colours and filter queries hold a label by name.
+ * Saved layout, the last open view, pins and colours hold a label by name.
  * Point them at `to` after a rename. Returns whether anything changed.
+ * Filter queries live in notes: `TaskEditor.rewriteFilterQueries` follows the rename there.
  */
 export function followLabelRename(s: Settings, from: string, to: string): boolean {
 	if (!from || from === to) return false;
@@ -225,13 +226,6 @@ export function followLabelRename(s: Settings, from: string, to: string): boolea
 		s.lastNav = newKey;
 		changed = true;
 	}
-	for (const f of s.filters) {
-		const next = rewriteLabelQuery(f.query, from, to);
-		if (next !== f.query) {
-			f.query = next;
-			changed = true;
-		}
-	}
 	return changed;
 }
 
@@ -242,6 +236,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	habitsFolder: "Obdoist/habits",
 	notesFolder: "Obdoist/notes",
 	goalsFolder: "Obdoist/goals",
+	filtersFolder: "Obdoist/filters",
 	me: "",
 	language: "auto",
 	weekStart: 1,
@@ -259,12 +254,13 @@ export const DEFAULT_SETTINGS: Settings = {
 	views: {},
 	goalsLayout: { ...DEFAULT_GOALS_LAYOUT },
 	goalOrder: [],
-	filters: [],
+	sidebarFilters: [],
 	projectOrder: [],
 	filterOrder: [],
 	pinnedFilters: [],
 	pinnedLabels: [],
 	labelColors: {},
+	savedColors: [],
 	calendarFeeds: [],
 	calendarSync: false,
 	calendarFilter: "",
@@ -413,6 +409,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		pathSetting(t("set.habits"), t("set.habits.desc"), s.habitsFolder, "folder", (v) => { s.habitsFolder = folder(v); });
 		pathSetting(t("set.notes"), t("set.notes.desc"), s.notesFolder, "folder", (v) => { s.notesFolder = folder(v); });
 		pathSetting(t("set.goals"), t("set.goals.desc"), s.goalsFolder, "folder", (v) => { s.goalsFolder = folder(v); });
+		pathSetting(t("set.filters"), t("set.filters.desc"), s.filtersFolder, "folder", (v) => { s.filtersFolder = folder(v); });
 		pathSetting(t("set.exclude"), t("set.exclude.desc"), s.excludeFolders, "folders", (v) => { s.excludeFolders = v; });
 
 		// "Me": the default member (author of your comments). Typing a new name creates the member note.
@@ -552,6 +549,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			.setName(t("set.swipeDrawer"))
 			.setDesc(t("set.swipeDrawer.desc"))
 			.addToggle((tg) => tg.setValue(s.swipeDrawer).onChange(async (v) => { s.swipeDrawer = v; await save(); }));
+		this.renderSavedColors(el);
 		const reminders = new SettingGroup(el).addClass("tdt-setting-group");
 		reminders.addSetting((setting) =>
 			setting
@@ -631,6 +629,29 @@ export class ObdoistSettingTab extends PluginSettingTab {
 	}
 
 	/** Subscribed calendars. The URL is a secret: it goes to the device's secret storage when Obsidian has one. */
+	/** Custom colours the pickers offer again. A click removes one. */
+	private renderSavedColors(el: HTMLElement): void {
+		const s = this.plugin.settings;
+		const setting = new Setting(el).setName(t("set.savedColors")).setDesc(t("set.savedColors.desc"));
+		const box = setting.settingEl.createDiv({ cls: "tdt-saved-colors" });
+		if (!s.savedColors.length) {
+			box.createSpan({ cls: "tdt-muted", text: t("set.savedColors.empty") });
+			return;
+		}
+		for (const hex of s.savedColors) {
+			const b = box.createEl("button", {
+				cls: "tdt-swatch tdt-fcolor-custom",
+				attr: { type: "button", "aria-label": t("color.forget"), title: hex },
+			});
+			b.style.setProperty("--tdt-fc", hex);
+			b.addEventListener("click", async () => {
+				s.savedColors = forgetColor(s.savedColors, hex);
+				await this.plugin.saveSettings();
+				this.display();
+			});
+		}
+	}
+
 	private renderCalendars(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
@@ -677,7 +698,26 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					x.setValue(feed.name).onChange(async (v) => { feed.name = v; await this.plugin.saveSettings(); });
 					x.inputEl.setAttr("aria-label", t("set.cal.name"));
 				});
-				setting.addColorPicker((c) => c.setValue(feed.color).onChange(async (v) => { feed.color = v; await persist(); }));
+				const colorBtn = setting.controlEl.createEl("button", {
+					cls: "tdt-swatch tdt-fcolor-custom",
+					attr: { type: "button", "aria-label": t("color.custom") },
+				});
+				colorBtn.style.setProperty("--tdt-fc", feed.color);
+				colorBtn.addEventListener("click", () => {
+					openColorPopover(colorBtn, {
+						value: feed.color,
+						asHex: true,
+						saved: this.plugin.settings.savedColors,
+						onPick: (color) => {
+							if (!color) return;
+							feed.color = color;
+							colorBtn.style.setProperty("--tdt-fc", color);
+							void persist();
+						},
+						onRemember: (hex) => void this.plugin.rememberSavedColor(hex),
+						onForget: (hex) => void this.plugin.forgetSavedColor(hex),
+					});
+				});
 				setting.addToggle((tg) => tg.setValue(feed.enabled).onChange(async (v) => { feed.enabled = v; await persist(); void this.plugin.ics.refresh().then(() => this.plugin.refreshViews()); }));
 				setting.addExtraButton((b) =>
 					b
@@ -786,8 +826,9 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		group.addSetting((setting) =>
 			setting.setName(t("cal.sync.filter")).setDesc(t("cal.sync.filter.desc")).addDropdown((d) => {
 				d.addOption("", t("cal.sync.filter.all"));
-				for (const f of s.filters) d.addOption(f.id, f.name);
-				if (s.calendarFilter && !s.filters.some((f) => f.id === s.calendarFilter)) d.addOption(s.calendarFilter, t("cal.sync.filter.gone"));
+				const filters = this.plugin.index.filters;
+				for (const f of filters) d.addOption(f.id, f.name);
+				if (s.calendarFilter && !filters.some((f) => f.id === s.calendarFilter)) d.addOption(s.calendarFilter, t("cal.sync.filter.gone"));
 				d.setValue(s.calendarFilter).onChange(async (v) => {
 					s.calendarFilter = v;
 					await save();

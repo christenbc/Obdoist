@@ -1,6 +1,7 @@
 import { App, Component, Menu, Notice, Platform, setIcon } from "obsidian";
 import { formatDateLabel, addDays, diffDays, nextWeekday } from "../dates";
-import { labelColorClass } from "../codec";
+import { applyColor } from "../colors";
+import { labelColor } from "../codec";
 import { listedSubtasks, markCompletedWithAncestors, markRecentlyDone, unmarkRecentlyDone } from "../filters";
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
@@ -758,8 +759,8 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		queryText(chip, name, ctx.query, task.goal);
 	}
 	for (const l of task.labels) {
-		const color = labelColorClass(ctx.plugin.settings.labelColors, l);
-		const chip = meta.createSpan({ cls: `tdt-chip tdt-label${color ? ` ${color}` : ""}` });
+		const chip = meta.createSpan({ cls: "tdt-chip tdt-label" });
+		applyColor(chip, labelColor(ctx.plugin.settings.labelColors, l));
 		setIcon(chip.createSpan({ cls: "tdt-ico" }), "tag");
 		appendHighlighted(chip.createSpan(), l, ctx.query);
 	}

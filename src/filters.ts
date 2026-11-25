@@ -4,7 +4,7 @@ import { locale, t } from "./i18n";
 import { compileFilter, norm } from "./query";
 import { goalKey, type Goal } from "./goals";
 import { memberKey, type Member } from "./members";
-import type { NavTarget, Section, Task, ViewState } from "./model";
+import type { CustomFilter, NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
 
 export interface Group {
@@ -77,6 +77,8 @@ export function selectTasks(
 	settings: Settings,
 	view: ViewState,
 	calendar = false,
+	/** the custom filters (notes in the filters folder): `TaskIndex.filters` */
+	filters: readonly CustomFilter[] = [],
 ): Task[] {
 	let list: Task[];
 	if (calendar && (nav.type === "today" || nav.type === "upcoming")) {
@@ -150,7 +152,7 @@ export function selectTasks(
 			});
 			break;
 		case "custom": {
-			const f = settings.filters.find((x) => x.id === nav.id);
+			const f = filters.find((x) => x.id === nav.id);
 			const c = f ? compileFilter(f.query, todayS, { me: settings.me }) : null;
 			list = c && c.ok ? all.filter((x) => (c.includesDone || !isDone(x)) && c.test(x)) : [];
 			break;

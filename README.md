@@ -64,7 +64,7 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 
 **Calendar.** Year, month, week, 3 days or day. The year shows twelve small months, each day shaded by how much is on it, and a click opens that day in the month view. In the week, 3-day and day views, a task with `⏰` sits at that time, and one without is all day. Those timed views shade **Settings → Rest hours** (the window can cross midnight; **Shade rest hours** turns the shading off). All-day tasks fold after **Settings → All-day tasks**, and the rest open with +N, unless **Expanded by default** is on. In those timed views, a horizontal two-finger swipe (or a sideways wheel) slides through the days as you drag, one day at a time, like the Calendar app on macOS, and lands on a whole day when you let go; the arrows still move by a whole week or 3 days. On a touch screen a finger does the same, and a flick carries on to the next day; a grid wider than the pane (a week on a phone) first scrolls sideways under the finger, and once it reaches its edge the swipe goes on through the days.
 
-**Subscribed calendars (read only).** **Settings → Calendars** takes the ICS link of a Google, Outlook, Apple or any other calendar. Its events appear in the Calendar view under your tasks: translucent blocks in the week, 3-day and day views, muted chips in the month, and a list in the agenda of the selected day. Click one for its detail. Nothing is written back and nothing goes through a server: Obdoist downloads the link directly, at most every 15 minutes while Obsidian is open, and keeps the last copy if the link goes down. Recurring events, exceptions, deleted occurrences and time zones are expanded for the days on screen. The link is a secret, since anyone who has it can read that calendar. It is kept in Obsidian's secret storage on this device when Obsidian offers one (1.11.4 and later), and in this plugin's `data.json` otherwise; a vault synced to another device asks for the link again. The downloaded copy is stored in `ics-cache.json` in the plugin folder. In Google Calendar the link is **Settings → your calendar → Secret address in iCal format**; in Outlook, **Settings → Calendar → Shared calendars → Publish a calendar** (some work accounts block publishing); in Apple Calendar, share the calendar publicly and copy the `webcal` link.
+**Subscribed calendars (read only).** **Settings → Calendars** takes the ICS link of a Google, Outlook, Apple or any other calendar. Each calendar has a colour from the same palette, or a custom one. Its events appear in the Calendar view under your tasks: translucent blocks in the week, 3-day and day views, muted chips in the month, and a list in the agenda of the selected day. Click one for its detail. Nothing is written back and nothing goes through a server: Obdoist downloads the link directly, at most every 15 minutes while Obsidian is open, and keeps the last copy if the link goes down. Recurring events, exceptions, deleted occurrences and time zones are expanded for the days on screen. The link is a secret, since anyone who has it can read that calendar. It is kept in Obsidian's secret storage on this device when Obsidian offers one (1.11.4 and later), and in this plugin's `data.json` otherwise; a vault synced to another device asks for the link again. The downloaded copy is stored in `ics-cache.json` in the plugin folder. In Google Calendar the link is **Settings → your calendar → Secret address in iCal format**; in Outlook, **Settings → Calendar → Shared calendars → Publish a calendar** (some work accounts block publishing); in Apple Calendar, share the calendar publicly and copy the `webcal` link.
 
 **Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left edge to set `🛫` or its right edge to set `📅`, click it to open the task. A repeating task has no deadline, so its bar does not run out to `📅` and it has no right edge. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
 
@@ -147,7 +147,7 @@ A **member** is a note in the members folder (default `Obdoist/members`; optiona
 
 `avatar` is a wikilink or vault path to an image (`[[avatars/ana.jpg]]`), or an `https://` URL. Without one, the avatar is the member's initials on their colour. A missing image falls back to the initials.
 
-The **Members** page in the sidebar manages them without opening the notes. **+** creates a member; click one to edit its **name**, **colour** and **avatar** (a vault image picker, or paste an `https://` URL), with a live preview.
+The **Members** page in the sidebar manages them without opening the notes. **+** creates a member; click one to edit its **name**, **colour** and **avatar** (a vault image picker, or paste an `https://` URL), with a live preview. The colour picker is the shared palette; **Automatic** keeps a colour derived from the name.
 
 Changing the name **renames the note** too, so with Obsidian's "Automatically update internal links" on, every `👤 [[Name]]` follows. If that option is off, Obdoist warns you first. Other frontmatter (`email`, `role`...) and the note's text are never touched. "Me" and any saved Layout assignee filter follow a rename.
 
@@ -217,7 +217,7 @@ The key results are the headline of the goal (the thickest bar, with a bolder pe
 
 **Areas.** A note in the goals folder with `type: area` and a `direction:` line shows that line under the area's name. The note's name is the area unless it sets `area:`.
 
-The same chip is on the row, in the task dialog, in quick add (`~`) and in the bulk bar. **Group** by goal, and filter with `goal:` or `no goal`. **Overview** adds a strip for the current week: each active goal, the dated tasks and habits that point at it, then the dated tasks that point at none. An active goal with nothing this week is the hint. Checking a habit does not move `progreso`.
+The same chip is on the row, in the task dialog, in quick add (`~`) and in the bulk bar. **Group** by goal, and filter with `goal`, `!goal`, or `goal:`. **Overview** adds a strip for the current week: each active goal, the dated tasks and habits that point at it, then the dated tasks that point at none. An active goal with nothing this week is the hint. Checking a habit does not move `progreso`.
 
 ## Archiving projects
 
@@ -225,13 +225,13 @@ A project is a note in the projects folder (create one with the **+** next to **
 
 ## Reordering the sidebar
 
-Projects, and the filters and labels pinned to the sidebar, start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered; anything you have not moved yet follows alphabetically.
+Projects, and the filters and labels pinned to the sidebar, start in alphabetical order. Drag a row with the mouse to put it before or after another one, or open its **⋯** menu (a long press on touch) and choose **Move up** / **Move down**. Projects only move among their siblings: to change a project's parent use **Move to…**. Saved filters can also be moved from **Filters & Labels → My filters**. The order is remembered on each device; anything you have not moved yet follows alphabetically.
 
 ## Project colours
 
-Open a project's **⋯** menu in the sidebar and choose **Color** to tint its `#` with the accent, red, orange, blue or gray, the same palette as saved filters. The colour is stored in the project's note (`color: p1`, using `accent`, `p1`, `p2`, `p3` or `gray`), so it travels with your vault. Choose **Default** to remove it.
+Open a project's **⋯** menu in the sidebar and choose **Edit**. The dialog changes the name and the description, and under those **Color** uses the same picker as a custom filter: the accent, red, orange, blue and gray, plus berry, yellow, olive, green, mint, teal, sky, blue, violet, grape, pink and taupe. **Custom color** picks any colour. A custom colour is saved and shown as **My colors** in every colour picker (projects, labels, filters, members and calendars); right-click one to remove it, or manage them under **Settings → Saved colors**. The colour is stored in the project's note (`color: berry`, or `color: "#e5527a"`), so it travels with the vault. Names already in use (`accent`, `p1`, `p2`, `p3`, `gray`) stay as they are. **Default** removes it. The colour is written when you save the dialog.
 
-**Edit**, in the same menu, changes the name and the description. The name is the project. Sub-projects stay under it (`parent:` follows), habit logs keep the project, and the saved layout, the sidebar order and filter queries that name it follow too. The tasks are lines in the note, so they move with it. A name another project already has is refused. `\ / : * ? " < > | # ^ [ ]` cannot be part of a name.
+The name is the project. Sub-projects stay under it (`parent:` follows), habit logs keep the project, and the saved layout, the sidebar order and filter queries that name it follow too. The tasks are lines in the note, so they move with it. A name another project already has is refused. `\ / : * ? " < > | # ^ [ ]` cannot be part of a name.
 
 A project description is the plain paragraph under `# Tasks`, the same kind of paragraph a section keeps under its heading. It shows under the project title; click it to edit. A new project can start with one.
 
@@ -259,13 +259,31 @@ With no other grouping, the board uses those sections as its columns.
 
 ## Labels
 
-A label is a `#name` on the task line. **Filters & Labels** lists them. Pin one to the sidebar for a count of open tasks, and tint it from the same palette as a project (accent, red, orange, blue, gray).
+A label is a `#name` on the task line. **Filters & Labels** lists them. Pin one to the sidebar for a count of open tasks, and tint it from the same palette as a project, or with a custom colour.
 
 **Rename** rewrites the label on every task. If the new name already exists, the tasks join that label. The pin, saved filters and the colour follow the new name. A colour the destination already has is kept.
 
 ## Custom filters
 
 Create your own filters from **Filters & Labels → My filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
+
+A filter is a note in the filters folder (**Settings → Filters folder**, `Obdoist/filters` by default), one note per filter:
+
+```yaml
+---
+type: filter
+id: k7m2pqa1
+query: "p1 & (today | overdue)"
+color: p1
+---
+Optional description for the team.
+```
+
+The note's name is the filter's name (a `name` property is added only when the name holds a character a file name cannot). `id` is stable: rename the note and the pin, order and layout that go by the `id` stay. You can create or edit a filter from the dialog or by hand in the note; a note without `type: filter`, an `id` and a `query` (one Sync has not finished delivering) is ignored. Renaming a project or a label rewrites the queries that name it, in the same undo step.
+
+Because filters are notes, a vault shared with Obsidian Sync shares them, and two people who edit different filters never overwrite each other (Sync merges notes, but replaces a settings file as a whole). If two notes end up with the same `id` (Sync keeps both when two devices change the same file), Obdoist uses the one edited last and says which it ignored. What is personal stays in the plugin's `data.json` on each device: whether a filter is pinned to the sidebar (a filter someone else made starts unpinned), the sidebar order, a filter's layout, and the filter that picks tasks for calendar sync.
+
+Filters saved by an older version in `data.json` become notes the first time this version starts. A filter that already has a note with its `id` is not written again, and `data.json` drops them only when every note is in place.
 
 | Kind              | Terms                                                                                                                          |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -274,14 +292,14 @@ Create your own filters from **Filters & Labels → My filters → +**, with a T
 | Priority          | `p1` … `p4`                                                                                                                    |
 | Labels / projects | `#label`, `/project`, `/"with spaces"`, trailing `*` as wildcard, `/inbox`                                                     |
 | People            | `assigned`, `unassigned`, `assigned: ana` (a word of the name; quote names with spaces), `assigned: me`                        |
-| Goals             | `goal: name` (a word of the note), `no goal`                                                                                   |
+| Goals             | `goal` (has one), `!goal` (none), `goal: name` (a word of the note)                                                           |
 | State             | `in progress`, `blocked`, `recurring`, `subtask`, `time` (has a time), `description`, `completed`, `cancelled`                 |
 | Text              | `"a phrase"`, `search: word`                                                                                                   |
 | Operators         | `&` / `and`, `\|` / `or`, `!` / `not`, parentheses                                                                             |
 
 Examples: `p1 & (today | overdue)` · `#work & !blocked` · `/"Web launch" & after: friday` · `deadline & overdue deadline` · `7 days & p1 | p2` (AND binds tighter than OR).
 
-Filters only return open tasks unless the query contains `completed` or `cancelled`. They are stored in the plugin's `data.json`.
+Filters only return open tasks unless the query contains `completed` or `cancelled`.
 
 ## AI clients
 
