@@ -1,6 +1,8 @@
 /**
  * Task names are one markdown line. The field still wraps and grows so a long
- * name stays fully visible in the create and edit dialogs.
+ * name stays fully visible in the create and edit dialogs. While the field is
+ * not being edited, a preview shows the same bold, italic, highlight and strike
+ * the task row does. Click the preview to edit the markers.
  */
 
 /** Collapse line breaks into spaces and keep the caret on the same character. */
@@ -53,5 +55,72 @@ export function bindTitleField(el: HTMLTextAreaElement): () => void {
 		ro.disconnect();
 		el.removeEventListener("beforeinput", onBefore);
 		el.removeEventListener("input", onInput);
+	};
+}
+
+/**
+ * Show `render` over the title until the field is focused. `startInSource` keeps
+ * the markers visible at first, for a dialog that focuses the field to type.
+ */
+export function bindTitlePreview(el: HTMLTextAreaElement, render: (host: HTMLElement, text: string) => void, startInSource = false): () => void {
+	const parent = el.parentElement;
+	if (!parent) return () => {};
+	const field = document.createElement("div");
+	field.className = "tdt-title-field";
+	parent.insertBefore(field, el);
+	field.appendChild(el);
+	const preview = document.createElement("div");
+	preview.className = "tdt-title-preview";
+	preview.setAttribute("aria-hidden", "true");
+	field.appendChild(preview);
+
+	let source = startInSource;
+	const paint = () => {
+		const show = !source && el.value !== "";
+		field.classList.toggle("is-source", !show);
+		if (!show) return;
+		const cs = getComputedStyle(el);
+		preview.style.padding = cs.padding;
+		preview.style.fontSize = cs.fontSize;
+		preview.style.fontWeight = cs.fontWeight;
+		preview.style.lineHeight = cs.lineHeight;
+		preview.style.fontFamily = cs.fontFamily;
+		render(preview, el.value);
+	};
+	const onFocus = () => {
+		source = true;
+		paint();
+	};
+	const onBlur = () => {
+		source = false;
+		paint();
+	};
+	const onDown = (ev: MouseEvent) => {
+		if (ev.target instanceof Element && ev.target.closest("a")) return;
+		ev.preventDefault();
+		source = true;
+		paint();
+		el.focus();
+		const n = el.value.length;
+		el.setSelectionRange(n, n);
+	};
+	el.addEventListener("focus", onFocus);
+	el.addEventListener("blur", onBlur);
+	preview.addEventListener("mousedown", onDown);
+	let width = -1;
+	const ro = new ResizeObserver(() => {
+		const w = el.clientWidth;
+		if (w === width) return;
+		width = w;
+		if (!source && el.value) paint();
+	});
+	ro.observe(el);
+	paint();
+
+	return () => {
+		ro.disconnect();
+		el.removeEventListener("focus", onFocus);
+		el.removeEventListener("blur", onBlur);
+		preview.removeEventListener("mousedown", onDown);
 	};
 }

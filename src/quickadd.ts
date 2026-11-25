@@ -1,4 +1,4 @@
-import { App, Modal, Notice, prepareFuzzySearch, setIcon } from "obsidian";
+import { App, Component, Modal, Notice, prepareFuzzySearch, setIcon } from "obsidian";
 import { setLabelsInTitle } from "./codec";
 import { parseNatural } from "./dates";
 import { t } from "./i18n";
@@ -20,7 +20,9 @@ import { attachTagSuggest } from "./views/TagSuggest";
 import { TaskPicker } from "./views/TaskPicker";
 import { drawTaskProps, parseLabels, type NoteAttach, type PropDraft } from "./views/TaskProps";
 import { openPopover, popItem } from "./views/Popover";
-import { autosizeTextarea, bindTitleField } from "./views/titlefield";
+import { renderInline } from "./inline";
+import { inboxFileOf } from "./settings";
+import { autosizeTextarea, bindTitleField, bindTitlePreview } from "./views/titlefield";
 import { fitModalToViewport } from "./views/viewport";
 
 export interface QuickAddPrefill {
@@ -254,7 +256,24 @@ export class QuickAddModal extends Modal {
 
 		this.input = contentEl.createEl("textarea", { cls: "tdt-qa-title", attr: { placeholder: t("task.title.ph"), rows: "1", enterkeyhint: "done" } });
 		if (this.prefill.label) this.input.value = `#${this.prefill.label} `;
-		this.unbindTitle = bindTitleField(this.input);
+		const unbindSize = bindTitleField(this.input);
+		let links = new Component();
+		links.load();
+		const unbindPreview = bindTitlePreview(
+			this.input,
+			(host, text) => {
+				links.unload();
+				links = new Component();
+				links.load();
+				renderInline(host, text, this.app, inboxFileOf(this.plugin.settings.inboxFile), links);
+			},
+			true,
+		);
+		this.unbindTitle = () => {
+			unbindSize();
+			unbindPreview();
+			links.unload();
+		};
 		this.titleLinks = attachLinkSuggest(this.app, this.input);
 		this.titleTags = attachTagSuggest(this.plugin, this.input, true);
 		this.titleProjects = attachProjectSuggest(this.plugin, this.input);

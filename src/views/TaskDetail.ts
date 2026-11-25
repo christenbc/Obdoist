@@ -14,7 +14,7 @@ import { remindersEqual } from "../reminders";
 import { detailDatePatch, scheduleFromTitle, taskDate, taskDeadline, UNLINKED_SCHEDULE, type ScheduleLink } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
-import { bindTitleField } from "./titlefield";
+import { bindTitleField, bindTitlePreview } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 import { closeActivePopover } from "./Popover";
 import { confirmTaskDelete } from "./DeleteTask";
@@ -502,7 +502,20 @@ export class TaskDetailModal extends Modal {
 		void effectivelyDone;
 		const title = head.createEl("textarea", { cls: "tdt-detail-title", attr: { rows: "1", enterkeyhint: "done" } });
 		title.value = d.title;
-		this.unbindTitle = bindTitleField(title);
+		const unbindSize = bindTitleField(title);
+		let links = new Component();
+		links.load();
+		const unbindPreview = bindTitlePreview(title, (host, text) => {
+			links.unload();
+			links = new Component();
+			links.load();
+			renderInline(host, text, this.app, task.path, links);
+		});
+		this.unbindTitle = () => {
+			unbindSize();
+			unbindPreview();
+			links.unload();
+		};
 		title.addEventListener("input", () => {
 			d.title = title.value;
 			// Rewriting the name reconnects it to the schedule. The words stay; the chips follow.
