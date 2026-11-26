@@ -135,6 +135,7 @@ export function openLayoutMenu(opts: Opts): void {
 					[
 						["priority", t("layout.priority")],
 						["date", t("layout.date")],
+						["created", t("layout.created")],
 						["name", t("layout.name")],
 						["manual", t("layout.manual")],
 					],

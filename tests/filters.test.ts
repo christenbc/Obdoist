@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, selectTasks, taskMatchesQuery } from "../src/filters";
+import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, selectTasks, sortTasks, taskMatchesQuery } from "../src/filters";
 import { linkDependencies } from "../src/deps";
 import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
@@ -166,6 +166,43 @@ describe("cancelled tasks", () => {
 		expect(groups.map((g) => g.id)).toEqual(["all", "cancelled"]);
 		expect(groups.find((g) => g.id === "all")!.tasks.map((t) => t.title)).toContain("gone earlier");
 		expect(groups.find((g) => g.id === "cancelled")!.tasks.map((t) => t.title)).toEqual(["gone today"]);
+	});
+});
+
+describe("sortTasks", () => {
+	const titles = (lines: string[], view: Partial<typeof DEFAULT_VIEW> = {}) =>
+		sortTasks(parseFileTasks("s.md", lines.join("\n")), { ...DEFAULT_VIEW, ...view }).map((t) => t.title);
+
+	it("breaks a shared date by when the task was created", () => {
+		const lines = [
+			"- [ ] newer 📅 2026-11-11 ➕ 2026-11-10",
+			"- [ ] older 📅 2026-11-11 ➕ 2026-11-01",
+			"- [ ] none 📅 2026-11-11",
+			"- [ ] sooner 📅 2026-11-09 ➕ 2026-11-12",
+		];
+		expect(titles(lines, { sortBy: "date", descending: false })).toEqual(["sooner", "older", "newer", "none"]);
+		expect(titles(lines, { sortBy: "date", descending: true })).toEqual(["none", "newer", "older", "sooner"]);
+	});
+
+	it("keeps an earlier time ahead of an older task on the same date", () => {
+		const lines = ["- [ ] afternoon 📅 2026-11-11 ⏰ 15:00 ➕ 2026-11-01", "- [ ] morning 📅 2026-11-11 ⏰ 09:00 ➕ 2026-11-10"];
+		expect(titles(lines, { sortBy: "date", descending: false })).toEqual(["morning", "afternoon"]);
+	});
+
+	it("sorts by creation date, newest first when descending, with undated-creation tasks last", () => {
+		const lines = ["- [ ] mid ➕ 2026-11-05", "- [ ] none", "- [ ] old ➕ 2026-11-01", "- [ ] new ➕ 2026-11-10"];
+		expect(titles(lines, { sortBy: "created", descending: true })).toEqual(["new", "mid", "old", "none"]);
+		expect(titles(lines, { sortBy: "created", descending: false })).toEqual(["old", "mid", "new", "none"]);
+	});
+
+	it("breaks a shared creation date by the task date", () => {
+		const lines = ["- [ ] later 📅 2026-11-20 ➕ 2026-11-05", "- [ ] sooner 📅 2026-11-12 ➕ 2026-11-05"];
+		expect(titles(lines, { sortBy: "created", descending: true })).toEqual(["sooner", "later"]);
+	});
+
+	it("uses the creation date after the date when sorting by priority", () => {
+		const lines = ["- [ ] newer 🔺 📅 2026-11-11 ➕ 2026-11-10", "- [ ] older 🔺 📅 2026-11-11 ➕ 2026-11-01", "- [ ] low 📅 2026-11-01 ➕ 2026-11-01"];
+		expect(titles(lines, { sortBy: "priority" })).toEqual(["older", "newer", "low"]);
 	});
 });
 

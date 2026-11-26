@@ -231,6 +231,7 @@ export const de: Dict = {
 	"layout.none": "Keine",
 	"layout.date": "Datum",
 	"layout.project": "Projekt",
+	"layout.created": "Erstellungsdatum",
 	"layout.name": "Name",
 	"layout.manual": "Manuell",
 	"task.manualSort": "Manuelle Reihenfolge aktiv",

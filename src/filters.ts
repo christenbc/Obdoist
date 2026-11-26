@@ -200,18 +200,25 @@ export function sortTasks(list: Task[], view: ViewState): Task[] {
 		// the order of the lines in the notes: what drag & drop reordering writes
 		return [...list].sort((a, b) => (a.path === b.path ? a.line - b.line : a.path.localeCompare(b.path)));
 	}
+	const dateKey = (x: Task) => taskDate(x) ?? "9999-99-99";
+	// a task with no ➕ sorts after one that has a creation date
+	const createdKey = (x: Task) => x.created ?? "9999-99-99";
 	const cmp = (a: Task, b: Task): number => {
 		let r = 0;
 		if (view.sortBy === "priority") r = (a.priority - b.priority) * dir;
-		else if (view.sortBy === "date") {
-			const da = taskDate(a) ?? "9999-99-99";
-			const db = taskDate(b) ?? "9999-99-99";
-			r = da.localeCompare(db) * -dir;
+		else if (view.sortBy === "date") r = dateKey(a).localeCompare(dateKey(b)) * -dir;
+		else if (view.sortBy === "created") {
+			// newest first when descending; a task with no ➕ goes last either way
+			if (!a.created !== !b.created) return a.created ? -1 : 1;
+			r = createdKey(a).localeCompare(createdKey(b)) * -dir;
 		} else r = a.title.localeCompare(b.title) * -dir;
 		if (r) return r;
-		const da = taskDate(a) ?? "9999-99-99";
-		const db = taskDate(b) ?? "9999-99-99";
-		r = da.localeCompare(db) || (a.time ?? "99:99").localeCompare(b.time ?? "99:99");
+		// same primary key: earlier date, then earlier time, then when the task was created.
+		// A date sort follows its direction for that last step, so newest-first reverses it too.
+		r = dateKey(a).localeCompare(dateKey(b)) || (a.time ?? "99:99").localeCompare(b.time ?? "99:99");
+		if (r) return r;
+		const created = createdKey(a).localeCompare(createdKey(b));
+		r = view.sortBy === "date" ? created * -dir : created;
 		if (r) return r;
 		if (view.sortBy !== "priority") {
 			r = a.priority - b.priority;

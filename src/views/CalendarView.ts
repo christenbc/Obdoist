@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import { addDays, addMonths, diffDays, parseYmd, restBands, startOfWeek } from "../dates";
-import { taskDate } from "../filters";
+import { sortTasks, taskDate } from "../filters";
 import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
@@ -154,8 +154,10 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 	selected ??= ctx.todayS;
 	const range: CalRange = RANGES.includes(ctx.view.calRange) ? ctx.view.calRange : "month";
 
+	// same order as the list: priority, date, name or manual, then the creation date breaks a tie
+	const ordered = sortTasks(tasks, ctx.view);
 	const byDate = new Map<string, Task[]>();
-	for (const task of tasks) {
+	for (const task of ordered) {
 		const d = taskDate(task);
 		if (!d) continue;
 		let l = byDate.get(d);
@@ -164,7 +166,7 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 	}
 	// deadlines (📅 next to a ⏳ date) also show on their own day, as dashed markers
 	const deadlines = new Map<string, Task[]>();
-	for (const task of tasks) {
+	for (const task of ordered) {
 		const d = taskDeadline(task);
 		if (!d || task.done || d === taskDate(task)) continue;
 		let l = deadlines.get(d);

@@ -231,6 +231,7 @@ export const ptBR: Dict = {
 	"layout.none": "Nenhum",
 	"layout.date": "Data",
 	"layout.project": "Projeto",
+	"layout.created": "Data de criação",
 	"layout.name": "Nome",
 	"layout.manual": "Manual",
 	"task.manualSort": "Ordem manual ativada",

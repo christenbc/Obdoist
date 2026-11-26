@@ -56,7 +56,7 @@ The inbox file is read even when it sits outside that folder. If the configured 
 
 ## Layouts
 
-List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date, project, priority, label, assignee or goal, and **sort** by priority, date, name or **Manual**. The same menu can narrow the view to one priority, one label or one assignee (**Me**, **Me and unassigned**, **Unassigned**, or one member). **Hide blocked** leaves out tasks waiting on a dependency. In the list, each group heading (with the section description, if any) stays pinned at the top while its tasks scroll.
+List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date, project, priority, label, assignee or goal, and **sort** by priority, date, creation date (`➕`), name or **Manual**. Tasks that tie on the main key are ordered by date, time and then creation date. The same menu can narrow the view to one priority, one label or one assignee (**Me**, **Me and unassigned**, **Unassigned**, or one member). **Hide blocked** leaves out tasks waiting on a dependency. In the list, each group heading (with the section description, if any) stays pinned at the top while its tasks scroll.
 
 **Reordering (list):** drag a task onto the middle of another to make it a sub-task, or onto its top/bottom edge to place it before/after (same note; it takes that row's level). On touch, long-press a row to pick it up. Reordering switches **Layout → Sort** to **Manual**, which shows the tasks in the order of the lines in the notes.
 
