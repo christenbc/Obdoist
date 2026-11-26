@@ -1,10 +1,11 @@
 /**
- * What may leave the vault for the paid Connect server: titles, times, projects, a reminder key, and a salted `ref` per task.
+ * What may leave the vault for the paid Connect server: titles, times, projects, a priority, a reminder key, and a salted `ref` per task.
  * Paths, note bodies, comments, and member emails stay here. The local reminder watch does not use this.
  */
 import { habitUnits } from "../habits";
 import type { HabitLog } from "../habitlog";
 import { memberKey } from "../members";
+import type { Priority } from "../model";
 import { fireAt, normalizeClock, normalizeReminders, reminderKey, taskReminderIdentity } from "../reminders";
 import { taskDate } from "../taskdates";
 
@@ -20,6 +21,8 @@ export interface ScheduleItem {
 	ref?: string;
 	/** Assignee as a name, never an address. */
 	who?: string;
+	/** 1 red, 2 orange, 3 blue. Omitted for 4, the default grey check. */
+	priority?: 1 | 2 | 3;
 }
 
 export interface ScheduleBell {
@@ -28,6 +31,8 @@ export interface ScheduleBell {
 	title: string;
 	project?: string;
 	ref?: string;
+	/** 1 red, 2 orange, 3 blue. Omitted for 4, the default grey check. */
+	priority?: 1 | 2 | 3;
 }
 
 export interface ScheduleAssignment {
@@ -36,6 +41,8 @@ export interface ScheduleAssignment {
 	title: string;
 	project?: string;
 	when?: string;
+	/** 1 red, 2 orange, 3 blue. Omitted for 4, the default grey check. */
+	priority?: 1 | 2 | 3;
 }
 
 export interface Schedule {
@@ -67,6 +74,7 @@ export interface ScheduleTask {
 	due?: string;
 	project?: string;
 	assignee?: string;
+	priority?: Priority;
 }
 
 /** `[[Note]]` and `[[Note|shown]]` read as plain text in a mail, not as brackets. */
@@ -99,12 +107,18 @@ export function taskRef(salt: string, task: Pick<ScheduleTask, "id" | "habitId" 
 	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+/** Only a priority above the default travels. 4 is the grey check and needs no field. */
+function priorityField(priority: Priority | undefined): { priority?: 1 | 2 | 3 } {
+	if (priority === 1 || priority === 2 || priority === 3) return { priority };
+	return {};
+}
+
 function item(task: ScheduleTask, refSalt?: string): ScheduleItem {
 	const title = clip(task.title || task.titleRaw || "—");
 	const project = task.project ? clip(task.project) : undefined;
 	const who = task.assignee && !task.assignee.includes("@") ? clip(task.assignee) : undefined;
 	const ref = refSalt ? taskRef(refSalt, task) : undefined;
-	return { title, ...(project ? { project } : {}), ...(who ? { who } : {}), ...(ref ? { ref } : {}) };
+	return { title, ...(project ? { project } : {}), ...(who ? { who } : {}), ...(ref ? { ref } : {}), ...priorityField(task.priority) };
 }
 
 /** Habits still pending for today, using the same unit the habit view judges. */
@@ -158,6 +172,7 @@ export function bellsForSchedule(
 				title: clip(task.title || task.titleRaw || "—"),
 				...(task.project ? { project: clip(task.project) } : {}),
 				...(refSalt ? { ref: taskRef(refSalt, task) } : {}),
+				...priorityField(task.priority),
 			});
 		}
 	}
@@ -182,6 +197,7 @@ function assignmentsFor(tasks: readonly ScheduleTask[], me: string): ScheduleAss
 			title: clip(task.title || task.titleRaw || "—"),
 			...(task.project ? { project: clip(task.project) } : {}),
 			...(when ? { when } : {}),
+			...priorityField(task.priority),
 		});
 		if (out.length >= SCHEDULE_MAX_LINES) break;
 	}

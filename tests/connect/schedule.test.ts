@@ -177,6 +177,23 @@ describe("links back from an email", () => {
 		expect(findByRef([water], "s", schedule.bells[0].ref!)).toBe(water);
 	});
 
+	it("sends a priority above the default and leaves the grey one out", () => {
+		const schedule = buildSchedule({
+			...base,
+			tasks: [
+				task({ id: "a", title: "Urgent", due: "2026-11-20", priority: 1 }),
+				task({ id: "b", title: "Soon", due: "2026-11-21", time: "10:00", reminders: [{ n: 0, unit: "m" }], priority: 2, assignee: "Ana López" }),
+				task({ id: "c", title: "Normal", due: "2026-11-21", priority: 4 }),
+			],
+			vaultId: "11111111-1111-4111-8111-111111111111",
+			me: "christen",
+		});
+		expect(schedule.digest.overdue.map((row) => row.priority)).toEqual([1]);
+		expect(schedule.digest.today.map((row) => row.priority)).toEqual([2, undefined]);
+		expect(schedule.bells.map((row) => row.priority)).toEqual([2]);
+		expect(schedule.assignments.map((row) => row.priority)).toEqual([2]);
+	});
+
 	it("shows a wikilink as its text", () => {
 		const schedule = buildSchedule({
 			...base,
