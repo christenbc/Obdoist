@@ -11,6 +11,8 @@
 
 Vistas de tareas para Obsidian, inspiradas en Todoist, sobre tareas en Markdown: Bandeja de entrada, Hoy, Próximo, un Resumen, proyectos, etiquetas, hábitos y objetivos, en lista, tablero, calendario y Gantt. Lee y escribe el formato de emojis de Obsidian Tasks (fecha, programada, inicio y hecha, prioridades, repetición, dependencias), así que las tareas que ya tienes sirven como están. Solo lee las tareas de su propia carpeta, descrita más abajo. También lee las convenciones extra de [Abyss Tasks](https://github.com/flowing-abyss/obsidian-abyss-tasks), otro plugin: hora (`⏰`), duración (`⏱️`), y descripciones y comentarios como líneas hijas. Obdoist escribe además recordatorios (`🔔`), asignados (`👤`), un objetivo (`🧭`) y un recuento flexible de hábito (`🎯`), y tiene filtros guardados. En la aplicación de escritorio, un servidor local opcional deja que un cliente de IA consulte y edite tareas sin reescribir las notas.
 
+![La bandeja de entrada de Obdoist, con la barra lateral, los filtros fijados y los proyectos](docs/screenshots/hero-inbox.webp)
+
 Adaptable: la barra lateral se vuelve un cajón en paneles estrechos y en el teléfono. En el móvil, deslizar a la derecha sobre el contenido abre ese cajón en lugar del panel lateral de Obsidian (deslizar a la izquierda lo cierra; se apaga en **Ajustes → Deslizar para abrir el menú**). **Ajustes → Color de la barra lateral** tiñe esa barra con el acento, o la iguala al fondo del contenido, o al panel lateral de Obsidian. **Ajustes → Forma de las casillas** dibuja el botón de completar como un círculo o un cuadrado redondeado.
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
@@ -60,15 +62,25 @@ El archivo de bandeja se lee aunque esté fuera de esa carpeta. Si las rutas con
 
 Lista, Tablero, Calendario y **Gantt**, desde el menú **Diseño**. **Agrupar** por fecha, proyecto, prioridad, etiqueta, asignado u objetivo, y **ordenar** por prioridad, fecha, fecha de creación (`➕`), nombre o **Manual**. Las tareas que empatan en la clave principal se ordenan por fecha, hora y después fecha de creación. El mismo menú puede reducir la vista a una prioridad, una etiqueta o un asignado (**Yo**, **Yo y sin asignar**, **Sin asignar**, o un miembro). **Ocultar bloqueadas** deja fuera las tareas que esperan una dependencia. En la lista, cada encabezado de grupo (con la descripción de la sección, si la hay) se queda fijo arriba mientras sus tareas se desplazan.
 
+![Un proyecto en diseño de lista, agrupado por sección](docs/screenshots/layout-list.webp)
+
 **Reordenar (lista):** arrastra una tarea al centro de otra para hacerla subtarea, o a su borde superior o inferior para ponerla antes o después (la misma nota; toma el nivel de esa fila). En táctil, mantén pulsada una fila para cogerla. Reordenar pasa **Diseño → Ordenar** a **Manual**, que muestra las tareas en el orden de las líneas de las notas.
 
 **Tablero.** Las columnas siguen la agrupación. En un proyecto que tiene secciones y ninguna agrupación propia, las columnas son las secciones. Con el ratón, arrastra una tarjeta a una columna para darle esa fecha, prioridad, proyecto, asignado o sección. Una columna de etiqueta añade esa etiqueta. El título y la descripción de cada columna se quedan fijos mientras sus tarjetas se desplazan.
 
+![Un proyecto en diseño de tablero, una columna por sección](docs/screenshots/layout-board.webp)
+
 **Calendario.** Año, mes, semana, 3 días o día. El año muestra doce meses pequeños, cada día sombreado según cuánto hay, y un clic abre ese día en la vista de mes. En las vistas de semana, 3 días y día, una tarea con `⏰` se coloca a esa hora, y una sin hora es de todo el día. Esas vistas con hora sombrean **Ajustes → Horas de descanso** (la ventana puede cruzar la medianoche; **Sombrear horas de descanso** apaga el sombreado). Las tareas de todo el día se pliegan a partir de **Ajustes → Tareas de todo el día**, y el resto se abre con +N, salvo que **Desplegadas por defecto** esté activo. En esas vistas con hora, un deslizamiento horizontal con dos dedos (o una rueda de lado) recorre los días mientras arrastras, un día cada vez, como la app Calendario de macOS, y cae en un día entero al soltar; las flechas siguen moviendo una semana entera o 3 días. En una pantalla táctil un dedo hace lo mismo, y un gesto sigue hasta el día siguiente; una cuadrícula más ancha que el panel (una semana en el teléfono) primero se desplaza de lado bajo el dedo y, al llegar al borde, el gesto sigue por los días.
+
+![Un proyecto en el calendario mensual](docs/screenshots/layout-calendar.webp)
+
+![Un proyecto en el calendario semanal, con tareas con hora](docs/screenshots/layout-calendar-week.webp)
 
 **Calendarios suscritos (solo lectura).** **Ajustes → Calendarios** toma el enlace ICS de un calendario de Google, Outlook, Apple o cualquier otro. Cada calendario tiene un color de la misma paleta, o uno personalizado. Sus eventos aparecen en la vista Calendario bajo tus tareas: bloques translúcidos en semana, 3 días y día, fichas atenuadas en el mes, y una lista en la agenda del día elegido. Pulsa uno para ver el detalle. No se escribe nada de vuelta y no pasa por un servidor: Obdoist descarga el enlace directamente, como máximo cada 15 minutos mientras Obsidian está abierto, y guarda la última copia si el enlace cae. Los eventos repetidos, las excepciones, las ocurrencias borradas y las zonas horarias se expanden para los días en pantalla. El enlace es un secreto, porque quien lo tiene puede leer ese calendario. Se guarda en el almacén secreto de Obsidian de este dispositivo cuando Obsidian ofrece uno (1.11.4 y posterior), y si no en el `data.json` de este plugin; un vault sincronizado a otro dispositivo pide el enlace otra vez. La copia descargada se guarda en `ics-cache.json`, en la carpeta del plugin. En Google Calendar el enlace es **Ajustes → tu calendario → Dirección secreta en formato iCal**; en Outlook, **Configuración → Calendario → Calendarios compartidos → Publicar un calendario** (algunas cuentas de trabajo bloquean la publicación); en Calendario de Apple, comparte el calendario de forma pública y copia el enlace `webcal`.
 
 **Gantt:** una fila por tarea. La barra va desde la más temprana de inicio `🛫` / fecha `⏳` hasta la más tardía de fecha `⏳` / límite `📅`, así que una tarea con solo una fecha es una barra de un día y una con fecha y límite abarca entre ambas, con un blanco en el extremo del límite y un rombo en la fecha. Arrastra una barra para mover todas sus fechas, arrastra el borde izquierdo para poner `🛫` o el derecho para poner `📅`, púlsala para abrir la tarea. Una tarea repetitiva no tiene límite, así que su barra no llega hasta `📅` y no tiene borde derecho. Las dependencias (`⛔` / `🆔`) se dibujan como flechas de la tarea que bloquea a la bloqueada. Las tareas sin fecha se listan abajo: pulsa su fila para darles una fecha. Zoom por días, semanas o meses.
+
+![Un proyecto en diseño Gantt, con flechas de dependencia](docs/screenshots/layout-gantt.webp)
 
 **Sincronización de calendario (Obdoist Pro).** Conecta Google Calendar u Outlook en la página de tu cuenta en `connect.obdoist.com`, y después activa **Ajustes → Sincronizar tareas con el calendario**. Las tareas abiertas que tienen fecha y hora (`⏰`) y pasan el filtro que eliges (o todas) aparecen como eventos en un calendario llamado **Obdoist** que el servidor crea en tu cuenta. Obdoist lee y cambia solo ese calendario, nunca los demás. Los eventos cubren desde una semana atrás hasta 90 días adelante, como máximo 300.
 
@@ -113,6 +125,8 @@ Obdoist sigue a Todoist aquí: la **fecha** es `⏳` y el **límite** es `📅`.
 
 ## Añadir una tarea
 
+![Añadir rápido leyendo la fecha, la prioridad, la etiqueta, el proyecto y la subtarea del texto escrito](docs/screenshots/add-task.webp)
+
 Añadir tarea rápida lee estos signos de lo que escribes:
 
 | Escrito                              | Pone                                                                                                            |
@@ -140,6 +154,8 @@ Una tarea es una línea. Un párrafo de contexto cabe debajo como descripción (
 ```
 
 El wikilink es un enlace normal de Obsidian. Púlsalo para abrir la nota, pásale el cursor para previsualizarla. En una fila de tarea el título también pinta un enlace markdown, código en línea, **negrita**, *cursiva*, ==resaltado== y ~~tachado~~. Se anidan, así que `==**negrita**==`, `~~*cursiva*~~` y `==🔴***texto***==` conservan cada estilo. El diálogo de la tarea muestra ese mismo formato en el título; pulsa el título para editar las marcas. Un resaltado de color conserva el color: `==🔴urgente==` es rojo, y lo mismo para naranja, amarillo, verde, azul y morado, círculo o cuadrado. El emoji no se muestra. El diálogo de la tarea muestra **Abrir nota** siempre que el título contiene un wikilink, sea el título entero o esté junto a otras palabras (`Revisar el briefing [[Notas de la reunión de diseño]]`). Marcar la casilla completa la tarea; la nota se queda donde está.
+
+![El diálogo de la tarea, con subtareas y comentarios](docs/screenshots/task-detail.webp)
 
 Desde el diálogo de la tarea o desde añadir tarea rápida, **Adjuntar** pone archivos en cola. **Crear nota**, el interruptor de al lado, crea una nota aunque no haya archivos. El interruptor se oculta cuando el título ya enlaza una nota. Al guardar, Obdoist crea la nota en la carpeta de notas (`Obdoist/notes` por defecto; **Ajustes → Carpeta de notas**) cuando el título todavía no es un wikilink, convierte el título en ese enlace y añade los archivos al final. Los archivos viven en `files` dentro de esa carpeta (`![[Obdoist/notes/files/foto.png]]`). Si el título ya enlaza una nota, los archivos se añaden a esa nota esté donde esté. Cancelar el diálogo no escribe nada. Borrar una tarea pregunta si tirar también su nota a la papelera. Cuando el borrado abarca varias notas distintas, cada una se puede conservar o tirar por separado. Un archivo se quita solo cuando ninguna otra nota lo enlaza.
 
@@ -188,6 +204,10 @@ schedule:
 
 La página **Hábitos** lista cada hábito con sus últimos 56 días, la racha actual y la mejor, y el cumplimiento de 30 días. Abre uno para su mapa de calor de 12 meses, el cumplimiento por periodo (30 días, 90 días, 12 meses), un patrón por día de la semana y una tendencia semanal. Pulsa un día pasado en el mapa de calor para marcarlo hecho, saltado o vacío, que es como rellenas un día que olvidaste. Una racha cuenta días seguidos pedidos (o semanas/meses en un hábito flexible); los días saltados no la rompen. Un hábito que apunta a un objetivo muestra ese objetivo en la fila; completarlo no cambia el progreso del objetivo.
 
+![La página Hábitos, con los últimos 56 días de cada hábito](docs/screenshots/habits.webp)
+
+![Un hábito con su mapa de calor de 12 meses, tasas de cumplimiento y tendencia semanal](docs/screenshots/habit-detail.webp)
+
 ## Objetivos
 
 Un objetivo es una nota, no un proyecto. El proyecto es donde vive la línea; el objetivo es para qué es. Una tarea tiene como máximo un objetivo, y no tener ninguno está bien.
@@ -206,9 +226,13 @@ La línea es la fuente de verdad. Un registro de hábito copia `goal:` a su fron
 
 **Objetivos** en la barra lateral muestra primero los objetivos **En foco** (hasta tres, marcados `focus: true`; con un foco puesto, los demás objetivos activos se retiran), y después el resto agrupado por área. Los que están en pausa se atenúan. Los completados y abandonados se quedan en un bloque cerrado. Abre un objetivo para ver sus tareas, con **Añadir tarea** al final de la lista (crea la línea en el proyecto que eliges, ya enlazada) y **Asociar existente** al lado. Esa búsqueda lista tareas que todavía no están en este objetivo, primero las abiertas sin objetivo; pulsa una para escribir `🧭` en su línea, y el cuadro sigue abierto para poder asociar varias. Después van sus hábitos, con la racha y el cumplimiento de 30 días. Los dos iconos arriba a la derecha de la página de un objetivo abren la nota en Obsidian (el markdown) y editan el objetivo.
 
+![La página Objetivos: objetivos en foco, con barras de progreso, y objetivos en pausa](docs/screenshots/goals.webp)
+
 La página de Objetivos muestra sus tarjetas en una cuadrícula: una columna en un teléfono en vertical, dos o tres en horizontal o en un panel ancho. El botón **Diseño** (arriba a la derecha, como en las vistas de tareas) las agrupa por área, estado u horizonte, o no las agrupa, las ordena por nombre, fecha de fin, fecha de inicio o progreso en cualquier dirección (o **Manual**: cada tarjeta tiene entonces un asa para arrastrarla junto a otra tarjeta de la misma sección, y el orden se recuerda, también en el Gantt), fija el número de columnas (o lo deja automático) y filtra a un área. La elección se recuerda. El primer botón del menú cambia **Tarjetas** a **Gantt**: cada objetivo se vuelve una barra desde su `start` hasta su `end` (un objetivo con una sola fecha es una barra de un día, uno sin fechas se lista bajo *Sin fecha*), la parte rellena de la barra es su progreso, y una barra pasada su fin que no está hecha se pone roja. La línea de tiempo usa la misma agrupación, orden y filtro de área, tiene escalas de día, semana y mes y un botón **Hoy**, y puedes arrastrar una barra para mover el objetivo o arrastrar un borde para cambiar `start` o `end` en la nota. Pulsa una barra o un nombre para abrir el objetivo. Agrupados por estado, cada objetivo se lista bajo Activo, En pausa, Completado o Abandonado; si no, los objetivos son los activos. Los objetivos en pausa, completados y abandonados están ocultos; **Mostrar pausados (N)**, **Mostrar completados (N)** y **Mostrar abandonados (N)** bajo los objetivos (en las tarjetas y en el Gantt) los listan, cada uno en su sección, y **Ocultar** los guarda otra vez. La elección se recuerda.
 
 Los **resultados clave** se listan en la página del objetivo: marca uno, púlsalo para reformularlo, arrastra su casilla para cambiar el orden, quítalo, o pulsa **Añadir resultado clave** abajo y escribe uno nuevo. Se guardan como casillas bajo un encabezado `## Key results` en la nota, así que también puedes editarlos ahí. El botón **ⓘ** junto al título de las páginas de Objetivos y Hábitos, y junto a *Resultados clave* en la página de un objetivo, abre una explicación corta de en qué se diferencian los resultados clave, las tareas y los hábitos.
+
+![La página de un objetivo con su portada, resultados clave y tareas vinculadas](docs/screenshots/goal-detail.webp)
 
 Los resultados clave son el titular del objetivo (la barra más gruesa, con un porcentaje más marcado al lado). Debajo, como dos barras finas, cada objetivo muestra dos medidas más cuando tiene algo que contar: **Tareas** (hechas de entre todas las tareas del objetivo, dejando fuera hábitos y canceladas) y **Hábitos** (el cumplimiento medio de 30 días de sus hábitos). Una tercera, **Tiempo**, muestra cuánto del tiempo entre `start` y `end` ha pasado y cuánto queda (objetivos activos con ambas fechas). Por debajo de un mes cuenta días; a partir de un mes dice meses y días (`quedan 3 meses y 12 días`), y a partir de un año, años y meses. Cuando la tarjeta es demasiado estrecha para eso, vuelve al número de días. Una marca pequeña en la barra de resultados clave señala el mismo punto, así que un relleno que se queda antes de la marca va por detrás del calendario. El relleno toma el color de esa distancia: verde a 10 puntos del calendario o por delante, naranja hasta 25 puntos por detrás, y rojo más allá o cuando la fecha de fin ha pasado sin terminar. Tareas y hábitos usan los mismos colores contra el mismo punto, y también el relleno del Gantt; la barra de tiempo se queda gris. Solo los resultados clave son el *progreso* con el que Diseño ordena y con el que el Gantt rellena sus barras.
 
@@ -267,6 +291,8 @@ Una etiqueta es un `#nombre` en la línea de la tarea. **Filtros y etiquetas** l
 ## Filtros personalizados
 
 Crea tus propios filtros desde **Filtros y etiquetas → Filtros personalizados → +**, con una consulta al estilo de Todoist. Fija un filtro en la barra lateral para tener un contador en vivo. Las palabras clave de la consulta son siempre inglés; las fichas de sugerencia bajo el campo se muestran en tu idioma e insertan el término en inglés al pulsarlas.
+
+![El diálogo de nuevo filtro, con la consulta, las sugerencias y el color](docs/screenshots/filters.webp)
 
 Un filtro es una nota en la carpeta de filtros (**Ajustes → Carpeta de filtros**, `Obdoist/filters` por defecto), una nota por filtro:
 

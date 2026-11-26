@@ -11,6 +11,8 @@
 
 Task views for Obsidian, inspired by Todoist, built on plain Markdown tasks: Inbox, Today, Upcoming, an Overview, projects, labels, habits and goals, in list, board, calendar and Gantt. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its own folder, described below. It also reads the extra conventions of [Abyss Tasks](https://github.com/flowing-abyss/obsidian-abyss-tasks), another plugin: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines. Obdoist also writes reminders (`🔔`), assignees (`👤`), a goal (`🧭`) and a flexible habit count (`🎯`), and it has saved filters. On the desktop app, an optional local server lets an AI client query and edit tasks without rewriting the notes.
 
+![The Inbox in Obdoist, with the sidebar, pinned filters and projects](docs/screenshots/hero-inbox.webp)
+
 Responsive: the sidebar becomes a drawer on narrow panes and phones. On a phone, swiping right over the content opens that drawer instead of Obsidian's side panel (swiping left closes it; turn it off in **Settings → Swipe to open the menu**). **Settings → Sidebar color** tints that sidebar with the accent, or matches the content background, or Obsidian's own sidebar. **Settings → Checkbox shape** draws the complete button as a circle or a rounded square.
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-If%20it%20changed%20your%20days-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/christen.bc)
@@ -60,15 +62,25 @@ The inbox file is read even when it sits outside that folder. If the configured 
 
 List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date, project, priority, label, assignee or goal, and **sort** by priority, date, creation date (`➕`), name or **Manual**. Tasks that tie on the main key are ordered by date, time and then creation date. The same menu can narrow the view to one priority, one label or one assignee (**Me**, **Me and unassigned**, **Unassigned**, or one member). **Hide blocked** leaves out tasks waiting on a dependency. In the list, each group heading (with the section description, if any) stays pinned at the top while its tasks scroll.
 
+![A project in list layout, grouped by section](docs/screenshots/layout-list.webp)
+
 **Reordering (list):** drag a task onto the middle of another to make it a sub-task, or onto its top/bottom edge to place it before/after (same note; it takes that row's level). On touch, long-press a row to pick it up. Reordering switches **Layout → Sort** to **Manual**, which shows the tasks in the order of the lines in the notes.
 
 **Board.** Columns follow the grouping. In a project that has sections and no grouping of its own, the columns are the sections. With the mouse, drag a card onto a column to give it that date, priority, project, assignee or section. A label column adds that label. Each column's title and description stay pinned while its cards scroll.
 
+![A project in board layout, one column per section](docs/screenshots/layout-board.webp)
+
 **Calendar.** Year, month, week, 3 days or day. The year shows twelve small months, each day shaded by how much is on it, and a click opens that day in the month view. In the week, 3-day and day views, a task with `⏰` sits at that time, and one without is all day. Those timed views shade **Settings → Rest hours** (the window can cross midnight; **Shade rest hours** turns the shading off). All-day tasks fold after **Settings → All-day tasks**, and the rest open with +N, unless **Expanded by default** is on. In those timed views, a horizontal two-finger swipe (or a sideways wheel) slides through the days as you drag, one day at a time, like the Calendar app on macOS, and lands on a whole day when you let go; the arrows still move by a whole week or 3 days. On a touch screen a finger does the same, and a flick carries on to the next day; a grid wider than the pane (a week on a phone) first scrolls sideways under the finger, and once it reaches its edge the swipe goes on through the days.
+
+![A project in the month calendar](docs/screenshots/layout-calendar.webp)
+
+![A project in the week calendar, with timed tasks](docs/screenshots/layout-calendar-week.webp)
 
 **Subscribed calendars (read only).** **Settings → Calendars** takes the ICS link of a Google, Outlook, Apple or any other calendar. Each calendar has a colour from the same palette, or a custom one. Its events appear in the Calendar view under your tasks: translucent blocks in the week, 3-day and day views, muted chips in the month, and a list in the agenda of the selected day. Click one for its detail. Nothing is written back and nothing goes through a server: Obdoist downloads the link directly, at most every 15 minutes while Obsidian is open, and keeps the last copy if the link goes down. Recurring events, exceptions, deleted occurrences and time zones are expanded for the days on screen. The link is a secret, since anyone who has it can read that calendar. It is kept in Obsidian's secret storage on this device when Obsidian offers one (1.11.4 and later), and in this plugin's `data.json` otherwise; a vault synced to another device asks for the link again. The downloaded copy is stored in `ics-cache.json` in the plugin folder. In Google Calendar the link is **Settings → your calendar → Secret address in iCal format**; in Outlook, **Settings → Calendar → Shared calendars → Publish a calendar** (some work accounts block publishing); in Apple Calendar, share the calendar publicly and copy the `webcal` link.
 
 **Gantt:** one row per task. The bar runs from the earliest of `🛫` start / `⏳` date to the latest of `⏳` date / `📅` deadline, so a task with only a date is a one-day bar and one with a date and a deadline spans between them, with a target at the deadline end and a diamond on the date. Drag a bar to move all its dates, drag its left edge to set `🛫` or its right edge to set `📅`, click it to open the task. A repeating task has no deadline, so its bar does not run out to `📅` and it has no right edge. Dependencies (`⛔` / `🆔`) are drawn as arrows from the blocking task to the blocked one. Tasks without dates are listed at the bottom: click their row to give them a date. Zoom by days, weeks or months.
+
+![A project in the Gantt layout, with dependency arrows](docs/screenshots/layout-gantt.webp)
 
 **Calendar sync (Obdoist Pro).** Connect Google Calendar or Outlook on your account page at `connect.obdoist.com`, then turn on **Settings → Calendar sync**. Open tasks that have a date and a time (`⏰`) and pass the filter you choose (or every one) appear as events in a calendar named **Obdoist** that the server creates in your account. Obdoist reads and changes only that calendar, never the others. The events cover a week back to 90 days ahead, at most 300.
 
@@ -113,6 +125,8 @@ Obdoist follows Todoist here: the **date** is `⏳` and the **deadline** is `�
 
 ## Adding a task
 
+![Quick add reading the date, priority, label, project and sub-task out of the typed text](docs/screenshots/add-task.webp)
+
 Quick add reads these tokens out of what you type:
 
 | Typed                                | Sets                                                                                                            |
@@ -140,6 +154,8 @@ A task is a line. A paragraph of context fits under it as a description (`- >`) 
 ```
 
 The wikilink is an ordinary Obsidian link. Click it to open the note, hover it to preview it. In a task row the title also renders a markdown link, inline code, **bold**, *italic*, ==highlight== and ~~strike~~. They nest, so `==**bold**==`, `~~*italic*~~` and `==🔴***text***==` keep every style. The task dialog shows that same formatting on the title; click the title to edit the markers. A colored highlight keeps its color: `==🔴urgent==` is red, and the same for orange, yellow, green, blue and purple, circle or square. The emoji is not shown. The task dialog shows **Open note** whenever the title contains a wikilink, whether the link is the whole title or sits next to other words (`Review the brief [[Design meeting notes]]`). Checking the box completes the task; the note stays where it is.
+
+![The task dialog, with sub-tasks and comments](docs/screenshots/task-detail.webp)
 
 From the task dialog or quick add, **Attach** queues files. **Create note**, the switch beside it, makes a note even when there are none. The switch stays hidden when the title already links a note. On save, Obdoist creates the note in the notes folder (`Obdoist/notes` by default; **Settings → Notes folder**) when the title is not already a wikilink, turns the title into that link, and appends the files at the end. The files live in `files` inside that folder (`![[Obdoist/notes/files/photo.png]]`). If the title already links a note, the files are added to that note wherever it is. Cancelling the dialog writes nothing. Deleting a task asks whether to trash its note too. When the deletion covers several different notes, each one can be kept or trashed on its own. A file is removed only when no other note links it.
 
@@ -188,6 +204,10 @@ schedule:
 
 The **Habits** page lists every habit with its last 56 days, current and best streak and 30-day completion rate. Open one for its 12-month heatmap, completion by period (30 days, 90 days, 12 months), a pattern by day of the week and a weekly trend. Click a past day in the heatmap to mark it done, skipped or empty, which is how you fill in a day you forgot. A streak counts days in a row asked for (or weeks/months for a flexible habit); skipped days do not break it. A habit that points at a goal shows that goal on the row; completing it does not change the goal's progress.
 
+![The Habits page, with the last 56 days of each habit](docs/screenshots/habits.webp)
+
+![A habit with its 12-month heatmap, completion rates and weekly trend](docs/screenshots/habit-detail.webp)
+
 ## Goals
 
 A goal is a note, not a project. The project is where the line lives; the goal is what it is for. One task has at most one goal, and having none is fine.
@@ -206,9 +226,13 @@ The line is the source of truth. A habit log copies `goal:` into its frontmatter
 
 **Goals** in the sidebar shows the **In focus** goals first (up to three, flagged `focus: true`; with a focus set, the other active goals step back), then the rest grouped by area. Paused ones are dimmed. Completed and abandoned ones stay in a closed block. Open a goal for its tasks, with **Add task** at the end of the list (it creates the line in the project you pick, already linked) and **Link existing** beside it. That search lists tasks that are not already on this goal, open ones with no goal first; click one to write `🧭` on its line, and the popover stays open so several can be linked. Its habits follow, with the streak and the 30-day rate. The two icons at the top right of a goal's page open the note in Obsidian (the markdown) and edit the goal.
 
+![The Goals page: goals in focus, with progress bars, and paused goals](docs/screenshots/goals.webp)
+
 The Goals page shows its cards in a grid: one column on a portrait phone, two or three in landscape or in a wide pane. The **Layout** button (top right, as in the task views) groups them by area, status or horizon, or not at all, sorts by name, end date, start date or progress in either direction (or **Manual**: each card then has a grip to drag it next to another card of the same section, and the order is remembered, also in the Gantt), sets the number of columns (or leaves it automatic), and filters to one area. The choice is remembered. The first button of the menu switches **Cards** to **Gantt**: each goal becomes a bar from its `start` to its `end` (a goal with one date is a one-day bar, one with none is listed under *No date*), the filled part of the bar is its progress, and a bar past its end that is not done turns red. The timeline takes the same group, sort and area filter, has day, week and month scales and a **Today** button, and you can drag a bar to move the goal or drag an edge to change `start` or `end` in the note. Click a bar or a name to open the goal. Grouped by status, every goal is listed under Active, Paused, Completed or Abandoned; otherwise the goals are the active ones. Paused, completed and abandoned goals are hidden; **Show paused (N)**, **Show completed (N)** and **Show abandoned (N)** under the goals (in the cards and in the Gantt) list them, each in its own section, and **Hide** puts them away again. The choice is remembered.
 
 **Key results** are listed on the goal's page: tick one, click it to reword it, drag its checkbox to change the order, remove it, or press **Add key result** at the bottom and type a new one. They are kept as checkboxes under a `## Key results` heading in the note, so you can also edit them there. The **ⓘ** button next to the title of the Goals and Habits pages, and next to *Key results* on a goal's page, opens a short explanation of how key results, tasks and habits differ.
+
+![A goal page with its cover, key results and linked tasks](docs/screenshots/goal-detail.webp)
 
 The key results are the headline of the goal (the thickest bar, with a bolder percentage beside it). Under it, as two thin bars, each goal shows two more measures when it has something to count: **Tasks** (done out of all the goal's tasks, leaving out habits and cancelled ones) and **Habits** (the average 30-day completion rate of its habits). A third, **Time**, shows how much of the time between `start` and `end` has gone by and how much is left (active goals with both dates). Under a month it counts days; from a month on it says months and days (`3 months and 12 days left`), and from a year years and months. When the card is too narrow for that, it falls back to the number of days. A small tick on the key results bar marks the same point, so a fill that stops short of the tick is behind the calendar. The fill takes the colour of that gap: green within 10 points of the calendar or ahead, orange up to 25 points behind, and red beyond that or once the end date has passed unfinished. Tasks and habits use the same colours against the same point, and so does the Gantt fill; the time bar stays grey. Only the key results are *progress* as the Layout sorts it and as the Gantt fills its bars.
 
@@ -267,6 +291,8 @@ A label is a `#name` on the task line. **Filters & Labels** lists them. Pin one 
 ## Custom filters
 
 Create your own filters from **Filters & Labels → Custom filters → +**, with a Todoist-like query. Pin a filter to the sidebar to get a live counter. The query keywords are always English; the suggestion chips under the field are shown in your language and insert the English term when you click them.
+
+![The new filter dialog, with the query, suggestion chips and colour](docs/screenshots/filters.webp)
 
 A filter is a note in the filters folder (**Settings → Filters folder**, `Obdoist/filters` by default), one note per filter:
 
