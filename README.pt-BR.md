@@ -27,7 +27,7 @@ Os lembretes com o Obsidian aberto ficam no dispositivo. O Obdoist Pro, 36 € p
 
 ## Requisitos
 
-Obsidian 1.7.2 ou posterior, no computador e no celular. **Configurações → Idioma** segue o idioma do sistema, ou você pode escolher um.
+Obsidian 1.7.2 ou posterior, no computador e no celular. A interface se adapta a painéis estreitos e a celulares, com gestos de toque, e todos os recursos são iguais nos dois, exceto o acesso por IA, que é só para computador. **Configurações → Idioma** segue o idioma do sistema, ou você pode escolher um.
 
 Comandos: **Abrir tarefas**, **Abrir tarefas: Caixa de entrada**, **Abrir tarefas: Hoje**, **Abrir tarefas: Em breve**, **Abrir tarefas: Visão geral**, **Abrir tarefas: Objetivos**, **Abrir tarefas: Hábitos**, **Abrir tarefas: Filtros e etiquetas**, **Abrir tarefas: Membros**, **Abrir tarefas: Concluídas**, **Adicionar tarefa rápida**, **Desfazer a última alteração**. Numa nota, com o cursor numa tarefa (ou numa linha abaixo): **Concluir ou reabrir a tarefa sob o cursor**, **Agendar a tarefa sob o cursor para hoje**, **Agendar a tarefa sob o cursor para amanhã**, **Abrir a tarefa sob o cursor**, **Pular esta ocorrência da tarefa sob o cursor**. O acesso para IA, descrito abaixo, faz parte do aplicativo de mesa.
 

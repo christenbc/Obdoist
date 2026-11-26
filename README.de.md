@@ -27,7 +27,7 @@ Erinnerungen, solange Obsidian offen ist, bleiben auf dem Gerät. Obdoist Pro, 3
 
 ## Voraussetzungen
 
-Obsidian 1.7.2 oder neuer, auf dem Desktop und auf dem Mobilgerät. **Einstellungen → Sprache** folgt der Systemsprache, oder du wählst eine.
+Obsidian 1.7.2 oder neuer, auf dem Desktop und auf dem Mobilgerät. Das Layout passt sich schmalen Bereichen und Smartphones an, mit Touch-Gesten, und alle Funktionen sind auf beiden gleich, außer dem KI-Zugriff, der nur auf dem Desktop läuft. **Einstellungen → Sprache** folgt der Systemsprache, oder du wählst eine.
 
 Befehle: **Aufgaben öffnen**, **Aufgaben öffnen: Eingang**, **Aufgaben öffnen: Heute**, **Aufgaben öffnen: Demnächst**, **Aufgaben öffnen: Übersicht**, **Aufgaben öffnen: Ziele**, **Aufgaben öffnen: Gewohnheiten**, **Aufgaben öffnen: Filter und Etiketten**, **Aufgaben öffnen: Mitglieder**, **Aufgaben öffnen: Erledigt**, **Schnell Aufgabe hinzufügen**, **Letzte Änderung rückgängig machen**. In einer Notiz, mit dem Cursor auf einer Aufgabe (oder auf einer Zeile darunter): **Aufgabe unter dem Cursor erledigen oder wieder öffnen**, **Aufgabe unter dem Cursor auf heute legen**, **Aufgabe unter dem Cursor auf morgen legen**, **Aufgabe unter dem Cursor öffnen**, **Dieses Vorkommen der Aufgabe unter dem Cursor überspringen**. Der KI-Zugang, unten beschrieben, gehört zur Desktop-App.
 
