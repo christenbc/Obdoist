@@ -414,7 +414,6 @@ export const es: Dict = {
 	"note.attach": "Adjuntar",
 	"note.file": "1 archivo",
 	"note.files": "{0} archivos",
-	"note.chip": "Nota",
 	"note.addFiles": "Adjuntar archivos…",
 	"note.create": "Crear nota",
 	"note.remove": "Quitar",

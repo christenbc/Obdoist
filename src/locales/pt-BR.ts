@@ -414,7 +414,6 @@ export const ptBR: Dict = {
 	"note.attach": "Anexar",
 	"note.file": "1 arquivo",
 	"note.files": "{0} arquivos",
-	"note.chip": "Nota",
 	"note.addFiles": "Anexar arquivos…",
 	"note.create": "Criar nota",
 	"note.remove": "Remover",

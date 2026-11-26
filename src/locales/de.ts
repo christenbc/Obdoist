@@ -414,7 +414,6 @@ export const de: Dict = {
 	"note.attach": "Anhängen",
 	"note.file": "1 Datei",
 	"note.files": "{0} Dateien",
-	"note.chip": "Notiz",
 	"note.addFiles": "Dateien anhängen…",
 	"note.create": "Notiz erstellen",
 	"note.remove": "Entfernen",

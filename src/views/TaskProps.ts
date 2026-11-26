@@ -448,27 +448,14 @@ function openAttachments(anchor: HTMLElement, note: NoteAttach): void {
 				row.setAttr("aria-label", `${f.name}. ${t("note.remove")}`);
 			});
 			const link = titleNoteLink(note.title());
-			if (link) {
-				ctx.pop.createDiv({ cls: "tdt-pop-hint", text: t("note.append", link) });
-			} else {
-				const create = ctx.pop.createDiv({ cls: "tdt-pop-list is-separated" });
-				popItem(create, {
-					icon: "file-text",
-					label: t("note.create"),
-					checked: note.makeNote,
-					onClick: () => {
-						note.toggleNote();
-						render();
-					},
-				});
-			}
+			if (link) ctx.pop.createDiv({ cls: "tdt-pop-hint", text: t("note.append", link) });
 			ctx.place();
 		};
 		render();
 	}, { width: 280 });
 }
 
-/** One chip per property; each opens its own picker. Does not empty `box` first. */
+/** One chip per property. Each picker opens on click; the note switch toggles in place. Does not empty `box` first. */
 export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 	const d = host.draft;
 	const todayS = today();
@@ -560,12 +547,26 @@ export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 		const note = host.note;
 		const count = note.files.length;
 		const linked = !!titleNoteLink(note.title());
-		const text = count > 1 ? t("note.files", count) : count === 1 ? t("note.file") : !linked && note.makeNote ? t("note.chip") : t("note.attach");
+		const text = count > 1 ? t("note.files", count) : count === 1 ? t("note.file") : t("note.attach");
 		chip({
 			icon: "paperclip",
 			text,
-			empty: count === 0 && (linked || !note.makeNote),
+			empty: count === 0,
 			open: (a) => openAttachments(a, note),
 		});
+		// A linked title already has its note; files are appended there. The switch is only for a new note.
+		if (!linked) {
+			chip({
+				icon: "file-text",
+				text: t("note.create"),
+				cls: `tdt-note-switch${note.makeNote ? " is-on" : ""}`,
+				open: () => note.toggleNote(),
+				extra: (b) => {
+					b.setAttr("role", "switch");
+					b.setAttr("aria-checked", String(note.makeNote));
+					b.createSpan({ cls: "tdt-switch", attr: { "aria-hidden": "true" } });
+				},
+			});
+		}
 	}
 }
