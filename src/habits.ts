@@ -272,6 +272,114 @@ export interface HabitSummary {
 	last7: HabitDay[];
 }
 
+/** How the Habits page draws each habit's days: the week grid, or one horizontal line of cells. */
+export type HabitsLayoutMode = "grid" | "line";
+export type HabitGroupBy = "none" | "project" | "goal";
+export type HabitSortBy = "name" | "streak" | "rate" | "project";
+
+/** Filter value for habits that have no project, or no goal. */
+export const HABIT_UNSET = "\u0000";
+
+export interface HabitsLayout {
+	mode: HabitsLayoutMode;
+	groupBy: HabitGroupBy;
+	sortBy: HabitSortBy;
+	descending: boolean;
+	/** "" is every project; `HABIT_UNSET` is habits with none */
+	project: string;
+	/** "" is every goal; `HABIT_UNSET` is habits with none */
+	goal: string;
+}
+
+export const DEFAULT_HABITS_LAYOUT: HabitsLayout = { mode: "grid", groupBy: "none", sortBy: "name", descending: false, project: "", goal: "" };
+
+const HABIT_GROUPS: readonly HabitGroupBy[] = ["none", "project", "goal"];
+const HABIT_SORTS: readonly HabitSortBy[] = ["name", "streak", "rate", "project"];
+
+/** A saved layout, with anything missing or unknown put back to the default. */
+export function habitsLayoutOf(value: Partial<HabitsLayout> | undefined): HabitsLayout {
+	const groupBy = value?.groupBy;
+	const sortBy = value?.sortBy;
+	return {
+		mode: value?.mode === "line" ? "line" : "grid",
+		groupBy: groupBy && (HABIT_GROUPS as readonly string[]).includes(groupBy) ? groupBy : "none",
+		sortBy: sortBy && (HABIT_SORTS as readonly string[]).includes(sortBy) ? sortBy : "name",
+		descending: value?.descending === true,
+		project: typeof value?.project === "string" ? value.project : "",
+		goal: typeof value?.goal === "string" ? value.goal : "",
+	};
+}
+
+export interface HabitListRow extends HabitSummary {
+	/** the goal the habit is aligned to, when it has one */
+	goal?: string;
+}
+
+const named = (row: { project?: string; goal?: string }, which: "project" | "goal") => (which === "project" ? row.project : row.goal) ?? "";
+const wanted = (filter: string) => (filter === HABIT_UNSET ? "" : filter);
+
+/** Habits that pass the project and goal filters. An empty filter keeps every habit. */
+export function filterHabits<T extends { project?: string; goal?: string }>(rows: T[], layout: HabitsLayout): T[] {
+	return rows.filter((row) => {
+		if (layout.project && named(row, "project") !== wanted(layout.project)) return false;
+		if (layout.goal && named(row, "goal") !== wanted(layout.goal)) return false;
+		return true;
+	});
+}
+
+/** Order by the chosen field. A habit without that value goes last either way; the title breaks ties. */
+export function sortHabits<T extends HabitListRow>(rows: T[], layout: HabitsLayout): T[] {
+	const dir = layout.descending ? -1 : 1;
+	const byName = (a: T, b: T) => a.title.localeCompare(b.title);
+	const text = (pick: (row: T) => string) => (a: T, b: T) => {
+		const x = pick(a);
+		const y = pick(b);
+		if (!x && !y) return byName(a, b);
+		if (!x) return 1;
+		if (!y) return -1;
+		return x.localeCompare(y) * dir || byName(a, b);
+	};
+	const num = (pick: (row: T) => number | null) => (a: T, b: T) => {
+		const x = pick(a);
+		const y = pick(b);
+		if (x === null && y === null) return byName(a, b);
+		if (x === null) return 1;
+		if (y === null) return -1;
+		return (x - y) * dir || byName(a, b);
+	};
+	const cmp =
+		layout.sortBy === "streak"
+			? num((row) => row.stats.current)
+			: layout.sortBy === "rate"
+				? num((row) => row.stats.rate30)
+				: layout.sortBy === "project"
+					? text((row) => row.project ?? "")
+					: (a: T, b: T) => byName(a, b) * dir;
+	return [...rows].sort(cmp);
+}
+
+export interface HabitGroup<T> {
+	/** "" when the habit has no project or no goal, or when the list is not grouped */
+	key: string;
+	rows: T[];
+}
+
+/** One group per project or goal, named ones first. `none` is a single group. */
+export function groupHabits<T extends { project?: string; goal?: string }>(rows: T[], layout: HabitsLayout): HabitGroup<T>[] {
+	if (layout.groupBy === "none") return [{ key: "", rows }];
+	const which = layout.groupBy;
+	const map = new Map<string, T[]>();
+	for (const row of rows) {
+		const key = named(row, which);
+		const list = map.get(key);
+		if (list) list.push(row);
+		else map.set(key, [row]);
+	}
+	return [...map.entries()]
+		.sort((a, b) => (!a[0] ? 1 : !b[0] ? -1 : a[0].localeCompare(b[0])))
+		.map(([key, grouped]) => ({ key, rows: grouped }));
+}
+
 /** One row per habit for the overview, ordered by title. */
 export function summarize(logs: HabitLog[], todayS: string, weekStart: number): HabitSummary[] {
 	return logs

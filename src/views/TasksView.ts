@@ -18,7 +18,7 @@ import { renderDashboard } from "./DashboardView";
 import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type Goal, type GoalsLayout } from "../goals";
-import { habitStats } from "../habits";
+import { habitStats, habitsLayoutOf, type HabitsLayout } from "../habits";
 import { FilterDialog } from "./FilterDialog";
 import { memberKey, memberReferences } from "../members";
 import { memberAvatar } from "./Avatar";
@@ -27,7 +27,8 @@ import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
 import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
-import { renderHabits } from "./HabitsView";
+import { renderHabits, type HabitTaskLink } from "./HabitsView";
+import { openHabitsLayoutMenu } from "./HabitsLayoutMenu";
 import { plainTitle } from "../parentmatch";
 import { renderGoalsGantt } from "./GoalsGanttView";
 import { appendFundingNote } from "./FundingNote";
@@ -265,6 +266,17 @@ export class TasksView extends ItemView {
 
 	private setGoalsLayout(next: GoalsLayout): void {
 		this.plugin.settings.goalsLayout = next;
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+		this.render();
+	}
+
+	private habitsLayout(): HabitsLayout {
+		return habitsLayoutOf(this.plugin.settings.habitsLayout);
+	}
+
+	private setHabitsLayout(next: HabitsLayout): void {
+		this.plugin.settings.habitsLayout = next;
 		window.clearTimeout(this.saveTimer);
 		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
 		this.render();
@@ -855,6 +867,12 @@ export class TasksView extends ItemView {
 			}
 		}
 		if (n.type === "habit") {
+			const task = this.habitTaskLink(n.id);
+			if (task) {
+				const open = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("habits.openTask"), type: "button" } });
+				setIcon(open, "check-square");
+				this.registerDomEvent(open, "click", () => task.open());
+			}
 			const path = this.plugin.index.habits.get(n.id)?.path;
 			if (path) {
 				const note = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("habits.openNote"), type: "button" } });
@@ -913,6 +931,20 @@ export class TasksView extends ItemView {
 			});
 			this.registerDomEvent(clear, "mousedown", (e) => e.preventDefault());
 			this.registerDomEvent(clear, "click", () => closeSearch());
+		}
+		if ((n.type === "habits" || n.type === "habit") && this.plugin.index.habits.size) {
+			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("layout") } });
+			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
+			this.registerDomEvent(btn, "click", () =>
+				openHabitsLayoutMenu({
+					anchor: btn,
+					layout: this.habitsLayout(),
+					projects: [...new Set([...this.plugin.index.habits.values()].map((h) => h.project).filter((p): p is string => !!p))].sort((a, b) => a.localeCompare(b)),
+					goals: [...new Set([...this.plugin.index.habits.values()].map((h) => this.goalNameOf(h.id, h.goal)).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b)),
+					compact: this.compact,
+					onChange: (next) => this.setHabitsLayout(next),
+				}),
+			);
 		}
 		if (n.type === "goals" && this.plugin.settings.goalsFolder && this.plugin.index.goals.length) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("layout") } });
@@ -1659,7 +1691,25 @@ export class TasksView extends ItemView {
 			setOpen: (id) => this.go(id ? { type: "habit", id } : { type: "habits" }),
 			setDay: (id, date, state) => void ed.run(() => ed.setHabitDay(id, date, state)),
 			goalOf: (log) => this.goalNameOf(log.id, log.goal),
+			openProject: (name) => this.go({ type: "project", name }),
+			openGoal: (name) => this.go({ type: "goal", name }),
+			task: this.nav.type === "habit" ? this.habitTaskLink(this.nav.id) : undefined,
+			layout: this.habitsLayout(),
 		});
+	}
+
+	/** The open occurrence of the recurring task that writes this log. A finished copy is the fallback. */
+	private habitTaskLink(habitId: string): HabitTaskLink | undefined {
+		const tasks = this.plugin.index.all.filter((t) => t.habitId === habitId);
+		const task = tasks.find((t) => !t.done && !t.cancelled) ?? [...tasks].sort((a, b) => (b.doneDate ?? "").localeCompare(a.doneDate ?? ""))[0];
+		if (!task) return;
+		return {
+			title: plainTitle(task.title) || task.title || t("habits.openTask"),
+			recurrence: task.recurrence,
+			target: task.target,
+			done: task.done || task.cancelled,
+			open: () => new TaskDetailModal(this.app, this.plugin, task).open(),
+		};
 	}
 
 	/** The note name of the goal a habit is aligned to. The open task wins; the log is the fallback. */

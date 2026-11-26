@@ -4,6 +4,7 @@ import type { ReminderOffset, ViewState } from "./model";
 import { locale, t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
+import { DEFAULT_HABITS_LAYOUT, type HabitsLayout } from "./habits";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { connectAccountUrl, openExternal } from "./connect/client";
 import { forgetColor } from "./colors";
@@ -54,6 +55,8 @@ export interface Settings {
 	views: Record<string, ViewState>;
 	/** how the Goals page groups, sorts and lays out its cards */
 	goalsLayout: GoalsLayout;
+	/** grid or a single line of day cells on the Habits page */
+	habitsLayout: HabitsLayout;
 	/** manual order of the goals (their keys); the rest follow alphabetically */
 	goalOrder: string[];
 	/** ids of the custom filters this user keeps in the sidebar. Personal: the filters themselves are notes. */
@@ -253,6 +256,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	checkboxShape: "circle",
 	views: {},
 	goalsLayout: { ...DEFAULT_GOALS_LAYOUT },
+	habitsLayout: { ...DEFAULT_HABITS_LAYOUT },
 	goalOrder: [],
 	sidebarFilters: [],
 	projectOrder: [],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/dates";
-import { habitDays, habitStats, habitUnits, isExpected, summarize, weeklyRates } from "../src/habits";
+import { DEFAULT_HABITS_LAYOUT, filterHabits, groupHabits, habitDays, habitStats, habitUnits, habitsLayoutOf, isExpected, sortHabits, summarize, weeklyRates, type HabitListRow } from "../src/habits";
 import type { HabitLog, HabitState, ScheduleSeg } from "../src/habitlog";
 import { parseRecurrence } from "../src/recurrence";
 
@@ -214,5 +214,38 @@ describe("series and summary", () => {
 		expect(rows[0].target).toBe(3);
 		expect(rows[1].last7).toHaveLength(7);
 		expect(rows[1].last7[6]).toEqual({ date: TODAY, state: "done" });
+	});
+});
+
+describe("habits layout", () => {
+	const row = (title: string, project: string | undefined, goal: string | undefined, current: number, rate30: number | null): HabitListRow => ({
+		id: title,
+		title,
+		project,
+		goal,
+		stats: { current, best: current, rate30, rate90: null, rateYear: null, rateAll: null, totalDone: current, unit: "day", weekdays: [] },
+		last7: [],
+	});
+
+	it("keeps a saved mode and fills in the rest", () => {
+		expect(habitsLayoutOf({ mode: "line" })).toEqual({ ...DEFAULT_HABITS_LAYOUT, mode: "line" });
+		expect(habitsLayoutOf(undefined).groupBy).toBe("none");
+	});
+
+	it("filters by project and goal, including habits that have neither", () => {
+		const rows = [row("A", "Casa", "Salud"), row("B", undefined, "Salud"), row("C", "Casa", undefined)];
+		expect(filterHabits(rows, { ...DEFAULT_HABITS_LAYOUT, project: "Casa" }).map((r) => r.title)).toEqual(["A", "C"]);
+		expect(filterHabits(rows, { ...DEFAULT_HABITS_LAYOUT, goal: "\u0000" }).map((r) => r.title)).toEqual(["C"]);
+	});
+
+	it("sorts by streak and rate, and leaves a missing value last", () => {
+		const rows = [row("A", "Casa", undefined, 1, 0.2), row("B", undefined, undefined, 4, null), row("C", "Casa", undefined, 4, 0.9)];
+		expect(sortHabits(rows, { ...DEFAULT_HABITS_LAYOUT, sortBy: "streak", descending: true }).map((r) => r.title)).toEqual(["B", "C", "A"]);
+		expect(sortHabits(rows, { ...DEFAULT_HABITS_LAYOUT, sortBy: "rate", descending: true }).map((r) => r.title)).toEqual(["C", "A", "B"]);
+	});
+
+	it("groups by project, with the ones that have none last", () => {
+		const rows = [row("A", "Casa", undefined, 0, null), row("B", undefined, undefined, 0, null), row("C", "Viaje", undefined, 0, null)];
+		expect(groupHabits(rows, { ...DEFAULT_HABITS_LAYOUT, groupBy: "project" }).map((g) => g.key)).toEqual(["Casa", "Viaje", ""]);
 	});
 });
