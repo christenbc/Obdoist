@@ -574,6 +574,26 @@ export function goalTime(goal: Pick<Goal, "status" | "start" | "end">, todayS: s
 	return { pct, daysLeft: diffDays(end, todayS), startsIn: Math.max(0, -elapsed), state };
 }
 
+export type Pace = "green" | "amber" | "red";
+
+/** At most this far behind the calendar (in percentage points) still counts as keeping up. */
+const PACE_GREEN = -10;
+/** Up to this far behind is slipping. Further behind, or past the end and short of done, is off pace. */
+const PACE_AMBER = -25;
+
+/**
+ * How a 0–100 measure sits against the time already elapsed.
+ * Nothing to judge before the start, or when there is no span to measure.
+ */
+export function paceTone(measure: number, time: GoalTime | undefined): Pace | undefined {
+	if (!time || time.state === "upcoming") return undefined;
+	if (time.state === "over" && measure < 100) return "red";
+	const delta = measure - time.pct;
+	if (delta >= PACE_GREEN) return "green";
+	if (delta >= PACE_AMBER) return "amber";
+	return "red";
+}
+
 /** Days a goal can go without a dated task, a finished one or a log entry before it counts as quiet. */
 const QUIET_DAYS = 21;
 const QUIET_REVIEW_DAYS = 45;

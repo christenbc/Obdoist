@@ -1,7 +1,7 @@
 import type { Component } from "obsidian";
 import { addDays, diffDays, parseYmd, weekday } from "../dates";
 import { buildAxis, weekGridOffset, xOf, type Axis } from "../gantt";
-import { filterGoals, groupGoals, sortGoals, visibleGoals, type Goal, type GoalsLayout } from "../goals";
+import { filterGoals, goalTime, groupGoals, paceTone, sortGoals, visibleGoals, type Goal, type GoalsLayout } from "../goals";
 import { GOAL_AXIS_LIMITS, goalDragPatch, goalSpan, type GoalDatesPatch, type GoalSpan } from "../goalsgantt";
 import { locale, t } from "../i18n";
 import type { GanttZoom } from "../model";
@@ -181,10 +181,11 @@ function renderBar(lane: HTMLElement, goal: Goal, span: GoalSpan, axis: Axis, in
 	const clipR = span.end > axis.last;
 	const overdue = goal.status === "active" && span.end < input.todayS && goal.progress < 100;
 	const closed = goal.status === "completed" || goal.status === "abandoned";
+	const tone = paceTone(goal.progress, goalTime(goal, input.todayS));
 
 	const bar = lane.createDiv({
-		cls: `tdt-gantt-bar is-goal${goal.status === "paused" ? " is-paused" : ""}${closed ? " is-closed" : ""}${overdue ? " is-overdue" : ""}${width < 80 ? " is-short" : ""}`,
-		attr: { tabindex: "0", role: "button", "aria-label": `${goal.note}, ${goal.progress}%` },
+		cls: `tdt-gantt-bar is-goal${goal.status === "paused" ? " is-paused" : ""}${closed ? " is-closed" : ""}${overdue ? " is-overdue" : ""}${tone ? ` is-${tone}` : ""}${width < 80 ? " is-short" : ""}`,
+		attr: { tabindex: "0", role: "button", "aria-label": `${goal.note}, ${goal.progress}%`, ...(tone ? { title: t(`goals.pace.${tone}`) } : {}) },
 	});
 	bar.style.left = `${left}px`;
 	bar.style.width = `${width}px`;

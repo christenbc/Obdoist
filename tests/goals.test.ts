@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COVER_CENTER, areaNames, matchAreas, endFromHorizon, DEFAULT_GOALS_LAYOUT, formatCoverPosition, parseCoverPosition, addKeyResultText, applyGoalFrontmatter, editKeyResultText, filterGoals, goalKey, groupGoals, durationParts, goalSignals, goalTime, goalTaskProgress, keyResults, latestReview, listKeyResults, moveKeyResultText, parseAreaNote, parseGoalNote, removeKeyResultText, renameGoalHeading, renameGoalInText, renderNewGoal, sortGoals, visibleGoals, toggleKeyResultText, weekAlignment, type Goal } from "../src/goals";
+import { COVER_CENTER, areaNames, matchAreas, endFromHorizon, DEFAULT_GOALS_LAYOUT, formatCoverPosition, parseCoverPosition, addKeyResultText, applyGoalFrontmatter, editKeyResultText, filterGoals, goalKey, groupGoals, durationParts, goalSignals, goalTime, goalTaskProgress, keyResults, latestReview, listKeyResults, moveKeyResultText, paceTone, parseAreaNote, parseGoalNote, removeKeyResultText, renameGoalHeading, renameGoalInText, renderNewGoal, sortGoals, visibleGoals, toggleKeyResultText, weekAlignment, type Goal, type GoalTime } from "../src/goals";
 import type { Task } from "../src/model";
 
 const NOTE = `---
@@ -551,6 +551,39 @@ describe("goalTime", () => {
 	it("copes with a one-day goal and with dates written the wrong way round", () => {
 		expect(goalTime({ status: "active", start: "2026-01-05", end: "2026-01-05" }, "2026-01-05")).toMatchObject({ pct: 0, daysLeft: 0 });
 		expect(goalTime({ status: "active", start: "2026-01-11", end: "2026-01-01" }, "2026-01-06")).toMatchObject({ pct: 50, daysLeft: 5 });
+	});
+});
+
+describe("paceTone", () => {
+	const running = (pct: number): GoalTime => ({ pct, daysLeft: 10, startsIn: 0, state: "running" });
+	const over: GoalTime = { pct: 100, daysLeft: -3, startsIn: 0, state: "over" };
+	const upcoming: GoalTime = { pct: 0, daysLeft: 30, startsIn: 5, state: "upcoming" };
+
+	it("is green at the calendar or no more than 10 points behind", () => {
+		expect(paceTone(80, running(70))).toBe("green");
+		expect(paceTone(60, running(70))).toBe("green");
+	});
+
+	it("is amber between 10 and 25 points behind", () => {
+		expect(paceTone(59, running(70))).toBe("amber");
+		expect(paceTone(67, running(90))).toBe("amber");
+		expect(paceTone(45, running(70))).toBe("amber");
+	});
+
+	it("is red more than 25 points behind", () => {
+		expect(paceTone(44, running(70))).toBe("red");
+		expect(paceTone(0, running(62))).toBe("red");
+		expect(paceTone(0, running(89))).toBe("red");
+	});
+
+	it("is red once the end has passed and the measure is short of done", () => {
+		expect(paceTone(90, over)).toBe("red");
+		expect(paceTone(100, over)).toBe("green");
+	});
+
+	it("does not judge before the start or without dates", () => {
+		expect(paceTone(0, upcoming)).toBeUndefined();
+		expect(paceTone(40, undefined)).toBeUndefined();
 	});
 });
 

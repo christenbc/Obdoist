@@ -1,6 +1,6 @@
 import { getIconIds, setIcon } from "obsidian";
 import { moveInOrder } from "../order";
-import { FOCUS_MAX, HORIZONS, formatCoverPosition, filterGoals, durationParts, goalSignals, goalTaskProgress, goalTime, groupGoals, sortGoals, visibleGoals, type Area, type Goal, type GoalGroupBy, type GoalStatus, type GoalsLayout, type KeyResult } from "../goals";
+import { FOCUS_MAX, HORIZONS, formatCoverPosition, filterGoals, durationParts, goalSignals, goalTaskProgress, goalTime, groupGoals, paceTone, sortGoals, visibleGoals, type Area, type Goal, type GoalGroupBy, type GoalStatus, type GoalsLayout, type KeyResult, type Pace } from "../goals";
 import { locale, t } from "../i18n";
 import type { Task } from "../model";
 import { norm } from "../query";
@@ -73,10 +73,10 @@ function durationText(from: string, to: string): string {
  * A small secondary measure: label, a thin bar, and "43% · 3/7". When `short` is given and the full text does not
  * fit the room the row has (a narrow card, a long "3 months and 12 days"), the shorter text is shown instead.
  */
-function miniMetric(parent: HTMLElement, kind: "time" | "tasks" | "habits", label: string, pct: number, detail: string, short?: string): void {
-	const item = parent.createDiv({ cls: `tdt-goal-mini is-${kind}` });
+function miniMetric(parent: HTMLElement, kind: "time" | "tasks" | "habits", label: string, pct: number, detail: string, short?: string, tone?: Pace): void {
+	const item = parent.createDiv({ cls: `tdt-goal-mini is-${kind}${tone ? ` is-${tone}` : ""}` });
 	item.createSpan({ cls: "tdt-goal-mini-label", text: label });
-	const bar = item.createDiv({ cls: "tdt-goal-bar", attr: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": label } });
+	const bar = item.createDiv({ cls: "tdt-goal-bar", attr: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": label, ...(tone ? { title: t(`goals.pace.${tone}`) } : {}) } });
 	bar.createDiv({ cls: "tdt-goal-bar-fill" }).style.width = `${pct}%`;
 	const value = item.createSpan({ cls: "tdt-goal-mini-value", text: `${pct}% · ${detail}` });
 	if (!short || short === detail) return;
@@ -99,9 +99,11 @@ function metrics(parent: HTMLElement, goal: Goal, tasks: Task[], rhythm: number 
 	const hero = box.createDiv({ cls: "tdt-goal-hero" });
 	const time = goalTime(goal, todayS);
 	if (goal.krTotal) {
+		const tone = paceTone(goal.progress, time);
+		if (tone) hero.addClass(`is-${tone}`);
 		// the bar sits in a wrapper so a tick can mark how much of the time has gone by: ahead of the fill is behind schedule
 		const wrap = hero.createDiv({ cls: "tdt-goal-bar-wrap" });
-		const bar = wrap.createDiv({ cls: "tdt-goal-bar is-hero", attr: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(goal.progress), "aria-label": t("goals.keyResults") } });
+		const bar = wrap.createDiv({ cls: "tdt-goal-bar is-hero", attr: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(goal.progress), "aria-label": t("goals.keyResults"), ...(tone ? { title: t(`goals.pace.${tone}`) } : {}) } });
 		bar.createDiv({ cls: "tdt-goal-bar-fill" }).style.width = `${goal.progress}%`;
 		if (time?.state === "running") {
 			const tick = wrap.createDiv({ cls: "tdt-goal-time-tick", attr: { title: t("goals.timeMarker", time.pct), "aria-hidden": "true" } });
@@ -134,8 +136,14 @@ function metrics(parent: HTMLElement, goal: Goal, tasks: Task[], rhythm: number 
 		}
 		miniMetric(secondary, "time", t("goals.m.time"), time.pct, detail, short);
 	}
-	if (work.total) miniMetric(secondary, "tasks", t("goals.m.tasks"), Math.round((work.done / work.total) * 100), `${work.done}/${work.total}`);
-	if (rhythm !== null) miniMetric(secondary, "habits", t("goals.m.habits"), Math.round(rhythm * 100), t("goals.days30"));
+	if (work.total) {
+		const pct = Math.round((work.done / work.total) * 100);
+		miniMetric(secondary, "tasks", t("goals.m.tasks"), pct, `${work.done}/${work.total}`, undefined, paceTone(pct, time));
+	}
+	if (rhythm !== null) {
+		const pct = Math.round(rhythm * 100);
+		miniMetric(secondary, "habits", t("goals.m.habits"), pct, t("goals.days30"), undefined, paceTone(pct, time));
+	}
 }
 
 /** "3 months and 12 days left": the singular verb when what is left is one single unit of 1. */
@@ -144,23 +152,74 @@ function leftText(todayS: string, endS: string): string {
 	return t(parts.length === 1 && parts[0].n === 1 ? "goals.left1" : "goals.left", durationText(todayS, endS));
 }
 
-/** Ending soon or quiet: say so, and offer the two ways out that do not need the dialog. */
+/** The first of `names` this Obsidian actually has (icon ids changed between versions). */
+function pickIcon(names: string[]): string {
+	const ids = new Set(getIconIds());
+	return names.find((name) => ids.has(name) || ids.has(`lucide-${name}`)) ?? names[names.length - 1];
+}
+
+function iconSpan(parent: HTMLElement, names: string[]): HTMLElement {
+	const el = parent.createSpan({ cls: "tdt-ico", attr: { "aria-hidden": "true" } });
+	setIcon(el, pickIcon(names));
+	return el;
+}
+
+/** "Ended 4 days ago" / "Ends today" / "Ends in 2 months". */
+function endPhrase(goal: Goal, todayS: string, endsIn: number): string {
+	if (endsIn < 0) return t("goals.ended", durationText(goal.end ?? todayS, todayS));
+	if (endsIn === 0) return t("goals.endsToday");
+	return t("goals.endsIn", durationText(todayS, goal.end ?? todayS));
+}
+
+/** The three things that make a goal quiet, each with its own icon. */
+function quietReasons(parent: HTMLElement): void {
+	const row = parent.createDiv({ cls: "tdt-goal-signal-reasons" });
+	const chip = (names: string[], label: string) => {
+		const el = row.createSpan({ cls: "tdt-goal-signal-reason" });
+		iconSpan(el, names);
+		el.createSpan({ text: label });
+	};
+	chip(["calendar-off", "calendar-x", "calendar"], t("goals.quiet.dated"));
+	chip(["circle-dashed", "circle-slash", "circle"], t("goals.quiet.done"));
+	chip(["notebook-pen", "notebook", "book-open", "scroll"], t("goals.quiet.review"));
+}
+
+function signalActions(parent: HTMLElement, setStatus: (s: GoalStatus) => void): void {
+	const actions = parent.createDiv({ cls: "tdt-goal-actions" });
+	const pause = actions.createEl("button", { cls: "tdt-goal-signal-btn", type: "button" });
+	iconSpan(pause, ["pause", "circle-pause"]);
+	pause.createSpan({ text: t("goals.pause") });
+	pause.addEventListener("click", () => setStatus("paused"));
+	const drop = actions.createEl("button", { cls: "tdt-goal-signal-btn is-drop", type: "button" });
+	iconSpan(drop, ["log-out", "door-open", "circle-slash"]);
+	drop.createSpan({ text: t("goals.letGo") });
+	drop.addEventListener("click", () => setStatus("abandoned"));
+}
+
+/**
+ * Ending soon or quiet. A date on its own is one line. A goal that needs a decision
+ * (behind, or gone quiet) gets a card: an icon, the reason, and Pause / Let go.
+ */
 function signals(parent: HTMLElement, goal: Goal, tasks: Task[], todayS: string, setStatus: (s: GoalStatus) => void): void {
 	const s = goalSignals(goal, tasks, todayS);
 	if (s.endsIn === undefined && !s.quiet) return;
-	const bits: string[] = [];
-	if (s.endsIn !== undefined) bits.push(s.endsIn < 0 ? t("goals.ended", durationText(goal.end ?? todayS, todayS)) : s.endsIn === 0 ? t("goals.endsToday") : t("goals.endsIn", durationText(todayS, goal.end ?? todayS)));
-	if (s.quiet) bits.push(t("goals.quiet"));
 	const needsDecision = s.behind || s.quiet;
-	const box = parent.createDiv({ cls: `tdt-goal-signal${needsDecision ? " is-warn" : ""}` });
-	box.createSpan({ text: bits.join(" · ") });
-	if (!needsDecision) return;
-	box.createDiv({ cls: "tdt-goal-meta", text: t("goals.decide") });
-	const actions = box.createDiv({ cls: "tdt-goal-actions" });
-	const pause = actions.createEl("button", { cls: "tdt-link-btn", type: "button", text: t("goals.pause") });
-	pause.addEventListener("click", () => setStatus("paused"));
-	const drop = actions.createEl("button", { cls: "tdt-link-btn", type: "button", text: t("goals.letGo") });
-	drop.addEventListener("click", () => setStatus("abandoned"));
+	if (!needsDecision && s.endsIn !== undefined) {
+		const line = parent.createDiv({ cls: "tdt-goal-signal is-info" });
+		iconSpan(line, ["calendar-clock", "clock", "calendar"]);
+		line.createSpan({ text: endPhrase(goal, todayS, s.endsIn) });
+		return;
+	}
+	const quietOnly = s.quiet && !s.behind;
+	const box = parent.createDiv({ cls: `tdt-goal-signal ${quietOnly ? "is-quiet" : "is-warn"}` });
+	const head = box.createDiv({ cls: "tdt-goal-signal-head" });
+	const badge = head.createSpan({ cls: "tdt-goal-signal-badge", attr: { "aria-hidden": "true" } });
+	setIcon(badge, quietOnly ? pickIcon(["moon", "moon-star", "cloud-moon"]) : pickIcon(["alarm-clock", "triangle-alert", "alert-triangle", "clock"]));
+	const copy = head.createDiv({ cls: "tdt-goal-signal-copy" });
+	copy.createDiv({ cls: "tdt-goal-signal-title", text: s.endsIn !== undefined ? endPhrase(goal, todayS, s.endsIn) : t("goals.quiet.title") });
+	copy.createDiv({ cls: "tdt-goal-signal-lead", text: t("goals.decide") });
+	if (s.quiet) quietReasons(box);
+	signalActions(box, setStatus);
 }
 
 function coverButton(parent: HTMLElement, src: string | undefined, label: string, onOpen: () => void, pos?: Goal["coverPos"]): void {
@@ -178,8 +237,7 @@ function statusIcon(status: Exclude<GoalStatus, "active">): string {
 		completed: ["circle-check", "check-circle-2", "check-circle", "check"],
 		abandoned: ["circle-slash", "slash", "circle-x", "x-circle", "x"],
 	};
-	const ids = new Set(getIconIds());
-	return candidates[status].find((name) => ids.has(name) || ids.has(`lucide-${name}`)) ?? candidates[status][candidates[status].length - 1];
+	return pickIcon(candidates[status]);
 }
 
 /**

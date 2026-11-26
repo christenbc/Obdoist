@@ -1785,8 +1785,70 @@ button.tdt-goal-name:hover { color: var(--text-accent); }
 .tdt-goal-card.is-dim { opacity: 0.8; }
 .tdt-goal-card.is-focus { border-color: var(--interactive-accent); }
 .tdt-goal-direction { color: var(--text-muted); font-size: var(--font-ui-small); font-style: italic; }
-.tdt-goal-signal { display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.tdt-goal-signal.is-warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text-warning) 12%, transparent); color: var(--text-normal); }
+.tdt-goal-signal {
+	display: flex; flex-direction: column; gap: 10px;
+	padding: 12px; border-radius: 12px;
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	color: var(--text-normal); font-size: var(--font-ui-small);
+}
+.tdt-goal-signal.is-quiet {
+	background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-secondary));
+	border-color: color-mix(in srgb, var(--interactive-accent) 28%, transparent);
+}
+.tdt-goal-signal.is-warn {
+	background: color-mix(in srgb, var(--text-warning) 12%, var(--background-secondary));
+	border-color: color-mix(in srgb, var(--text-warning) 32%, transparent);
+}
+.tdt-goal-signal.is-info {
+	flex-direction: row; align-items: center; gap: 6px;
+	padding: 0; border: 0; background: none;
+	color: var(--text-muted); font-size: var(--font-ui-smaller);
+}
+.tdt-goal-signal.is-info .tdt-ico { display: inline-flex; color: var(--text-faint); }
+.tdt-goal-signal.is-info .tdt-ico svg { width: 14px; height: 14px; }
+.tdt-goal-signal-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tdt-goal-signal-badge {
+	flex: none; display: inline-flex; align-items: center; justify-content: center;
+	width: 34px; height: 34px; border-radius: 10px;
+	background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
+	color: var(--interactive-accent);
+}
+.tdt-goal-signal.is-warn .tdt-goal-signal-badge {
+	background: color-mix(in srgb, var(--text-warning) 20%, var(--background-primary));
+	color: var(--text-warning);
+}
+.tdt-goal-signal-badge svg { width: 18px; height: 18px; }
+.tdt-goal-signal-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tdt-goal-signal-title { font-weight: 650; line-height: 1.25; }
+.tdt-goal-signal-lead { color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.35; }
+.tdt-goal-signal-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.tdt-goal-signal-reason {
+	display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+	padding: 4px 9px 4px 7px; border-radius: 999px;
+	background: color-mix(in srgb, var(--background-primary) 72%, transparent);
+	border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+	color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.2;
+}
+.tdt-goal-signal-reason .tdt-ico { display: inline-flex; color: var(--text-faint); }
+.tdt-goal-signal.is-quiet .tdt-goal-signal-reason .tdt-ico { color: var(--interactive-accent); }
+.tdt-goal-signal.is-warn .tdt-goal-signal-reason .tdt-ico { color: var(--text-warning); }
+.tdt-goal-signal-reason .tdt-ico svg { width: 13px; height: 13px; }
+.tdt-goal-signal .tdt-goal-actions { gap: 8px; }
+button.tdt-goal-signal-btn {
+	display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0; padding: 0 12px;
+	border-radius: 8px; border: 1px solid color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+	background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary));
+	box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: 600; cursor: pointer;
+}
+button.tdt-goal-signal-btn .tdt-ico { display: inline-flex; }
+button.tdt-goal-signal-btn .tdt-ico svg { width: 14px; height: 14px; }
+button.tdt-goal-signal-btn:hover { background: color-mix(in srgb, var(--interactive-accent) 26%, var(--background-primary)); }
+button.tdt-goal-signal-btn.is-drop {
+	background: transparent; border-color: var(--background-modifier-border);
+	color: var(--text-muted); font-weight: 500;
+}
+button.tdt-goal-signal-btn.is-drop:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .tdt-goal-pct { min-width: 3em; text-align: end; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-goal-banner { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
 .tdt-goal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1878,7 +1940,7 @@ input.tdt-goal-kr-input { flex: 1; min-width: 0; width: 100%; font-size: var(--f
 	button.tdt-goal-kr-remove, button.tdt-goal-edit { width: 40px; height: 40px; }
 	input.tdt-goal-kr-input { min-height: 44px; font-size: 16px; }
 	button.tdt-goal-name { min-height: 44px; text-align: start; }
-	.tdt-goal-signal .tdt-goal-actions { gap: 4px; }
+	button.tdt-goal-signal-btn { min-height: 44px; }
 }
 
 /* goal cards: as many columns as fit (one on a portrait phone, several in landscape or a wide pane) */
@@ -1898,6 +1960,24 @@ input.tdt-goal-kr-input { flex: 1; min-width: 0; width: 100%; font-size: var(--f
 .tdt-gantt-bar.is-goal > .tdt-gantt-bar-title { position: relative; font-variant-numeric: tabular-nums; }
 .tdt-gantt-bar.is-goal.is-paused { opacity: 0.7; }
 .tdt-gantt-bar.is-goal.is-closed { opacity: 0.5; }
+.tdt-gantt-bar.is-goal.is-green {
+	background: color-mix(in srgb, var(--tdt-green) 16%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--tdt-green) 55%, transparent);
+}
+.tdt-gantt-bar.is-goal.is-green .tdt-goal-gantt-fill { background: color-mix(in srgb, var(--tdt-green) 38%, transparent); }
+.tdt-gantt-bar.is-goal.is-green > .tdt-gantt-bar-title { color: var(--tdt-green); }
+.tdt-gantt-bar.is-goal.is-amber {
+	background: color-mix(in srgb, var(--tdt-orange) 16%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--tdt-orange) 55%, transparent);
+}
+.tdt-gantt-bar.is-goal.is-amber .tdt-goal-gantt-fill { background: color-mix(in srgb, var(--tdt-orange) 38%, transparent); }
+.tdt-gantt-bar.is-goal.is-amber > .tdt-gantt-bar-title { color: var(--tdt-orange); }
+.tdt-gantt-bar.is-goal.is-red {
+	background: color-mix(in srgb, var(--tdt-red) 16%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--tdt-red) 55%, transparent);
+}
+.tdt-gantt-bar.is-goal.is-red .tdt-goal-gantt-fill { background: color-mix(in srgb, var(--tdt-red) 38%, transparent); }
+.tdt-gantt-bar.is-goal.is-red > .tdt-gantt-bar-title { color: var(--tdt-red); }
 .tdt-gantt-bar.is-goal.is-overdue { border-color: var(--tdt-red); }
 .tdt-goals-gantt .tdt-gantt-title { cursor: pointer; }
 
@@ -1936,6 +2016,12 @@ button.tdt-goal-kr-text { font-size: var(--font-ui-medium); font-weight: 500; li
 /* where the calendar is: a bar that is short of this tick is behind schedule */
 .tdt-goal-time-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-muted); opacity: 0.85; pointer-events: auto; }
 .tdt-goal-hero .tdt-goal-bar.is-hero .tdt-goal-bar-fill { border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--interactive-accent) 80%, var(--background-primary)), var(--interactive-accent)); }
+.tdt-goal-hero.is-green .tdt-goal-bar.is-hero .tdt-goal-bar-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--tdt-green) 80%, var(--background-primary)), var(--tdt-green)); }
+.tdt-goal-hero.is-amber .tdt-goal-bar.is-hero .tdt-goal-bar-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--tdt-orange) 80%, var(--background-primary)), var(--tdt-orange)); }
+.tdt-goal-hero.is-red .tdt-goal-bar.is-hero .tdt-goal-bar-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--tdt-red) 80%, var(--background-primary)), var(--tdt-red)); }
+.tdt-goal-hero.is-green .tdt-goal-hero-pct { color: var(--tdt-green); }
+.tdt-goal-hero.is-amber .tdt-goal-hero-pct { color: var(--tdt-orange); }
+.tdt-goal-hero.is-red .tdt-goal-hero-pct { color: var(--tdt-red); }
 .tdt-goal-secondary { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .tdt-goal-mini { display: flex; align-items: center; gap: 6px; flex: 1 1 140px; min-width: 0; overflow: hidden; font-size: var(--font-ui-smaller); color: var(--text-faint); }
 .tdt-goal-mini-label { flex: none; }
@@ -1943,6 +2029,9 @@ button.tdt-goal-kr-text { font-size: var(--font-ui-medium); font-weight: 500; li
 .tdt-goal-mini.is-time .tdt-goal-bar-fill { background: var(--text-faint); }
 .tdt-goal-mini.is-tasks .tdt-goal-bar-fill { background: var(--color-green, var(--interactive-accent)); }
 .tdt-goal-mini.is-habits .tdt-goal-bar-fill { background: var(--color-orange, var(--interactive-accent)); }
+.tdt-goal-mini.is-green .tdt-goal-bar-fill { background: var(--tdt-green); }
+.tdt-goal-mini.is-amber .tdt-goal-bar-fill { background: var(--tdt-orange); }
+.tdt-goal-mini.is-red .tdt-goal-bar-fill { background: var(--tdt-red); }
 .tdt-goal-mini-value { flex: none; font-variant-numeric: tabular-nums; }
 
 /* manual order: a grip on each card, and a line where the dragged card would land */
