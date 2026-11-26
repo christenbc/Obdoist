@@ -1699,7 +1699,8 @@ button.tdt-habit-row:hover { background: var(--background-modifier-hover); }
 .tdt-heat-cell.is-missed { background: color-mix(in srgb, var(--tdt-red) 55%, transparent); }
 .tdt-heat-cell.is-scheduled { background: transparent; box-shadow: inset 0 0 0 1px var(--text-faint); }
 .tdt-heat-cell.is-off { opacity: 0.5; }
-.tdt-heat-cell.is-future { background: transparent; }
+.tdt-heat-cell.is-future, .tdt-heat-cell.is-before { background: transparent; }
+.tdt-heat-cell.is-before.is-clickable:hover { background: var(--background-modifier-border); filter: none; }
 .tdt-heat-cell.is-today { outline: 1.5px solid var(--text-normal); outline-offset: 1px; }
 .tdt-heat-cell.is-clickable { cursor: pointer; }
 .tdt-heat-cell.is-clickable:hover { filter: brightness(1.3); }

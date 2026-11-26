@@ -32,8 +32,9 @@ function span(n: number, unit: "day" | "week" | "month"): string {
 
 function cell(parent: HTMLElement, day: HabitDay, todayS: string, label: string): HTMLElement {
 	const future = day.date > todayS;
+	const blank = future || day.state === "before";
 	const c = parent.createSpan({ cls: `tdt-heat-cell ${future ? "is-future" : `is-${day.state}`}${day.date === todayS ? " is-today" : ""}` });
-	c.setAttr("title", future ? label : `${label} · ${t(`habits.state.${day.state}`)}`);
+	c.setAttr("title", blank ? label : `${label} · ${t(`habits.state.${day.state}`)}`);
 	return c;
 }
 

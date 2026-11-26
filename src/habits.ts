@@ -10,7 +10,7 @@ import { nthWeekday, parseRecurrence, withinEnd, type Rule } from "./recurrence"
  * `pending` (today, or the period still running) or `off`. Rates and streaks count units, so a streak of a
  * flexible habit is a streak of weeks, and a skipped unit neither breaks a streak nor counts toward it.
  */
-export type DayState = "done" | "skip" | "missed" | "scheduled" | "off" | "extra";
+export type DayState = "done" | "skip" | "missed" | "scheduled" | "off" | "extra" | "before";
 
 export interface HabitDay {
 	date: string;
@@ -95,11 +95,28 @@ const isFlexible = (log: HabitLog, plan: Plan, date: string): ScheduleSeg | unde
 	return rule && !withinEnd(date, rule.until) ? undefined : seg;
 };
 
+/**
+ * First day the heatmap should draw. The schedule starts the habit; a completion logged before that
+ * pulls the line back to that day. Anything earlier stays blank.
+ */
+function drawnFrom(log: HabitLog): string | undefined {
+	const created = log.schedule[0]?.from;
+	if (!created) return undefined;
+	let earliest = created;
+	for (const [day, state] of log.entries) if (state === "done" && day < earliest) earliest = day;
+	return earliest;
+}
+
 /** The state of every day from `from` to `to` (inclusive), for drawing a heatmap. */
 export function habitDays(log: HabitLog, from: string, to: string, todayS: string): HabitDay[] {
 	const plan = planOf(log);
+	const drawn = drawnFrom(log);
 	const out: HabitDay[] = [];
 	for (let d = from; d <= to; d = addDays(d, 1)) {
+		if (drawn && d < drawn) {
+			out.push({ date: d, state: "before" });
+			continue;
+		}
 		const entry = log.entries.get(d);
 		const expected = expectedOn(log, plan, d);
 		let state: DayState;

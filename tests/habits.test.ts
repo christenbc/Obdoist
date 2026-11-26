@@ -56,7 +56,14 @@ describe("habitDays", () => {
 	const states = (from: string, to: string) => habitDays(l, from, to, TODAY).map((d) => d.state);
 
 	it("labels done, skipped, missed and not yet started", () => {
-		expect(states("2026-11-04", "2026-11-10")).toEqual(["off", "done", "missed", "skip", "missed", "done", "missed"]);
+		expect(states("2026-11-04", "2026-11-10")).toEqual(["before", "done", "missed", "skip", "missed", "done", "missed"]);
+	});
+
+	it("leaves days before the habit blank, unless a completion was logged earlier", () => {
+		const started = log([{ from: "2026-11-05", rule: "every day" }]);
+		expect(habitDays(started, "2026-11-02", "2026-11-05", TODAY).map((d) => d.state)).toEqual(["before", "before", "before", "missed"]);
+		const backdated = log([{ from: "2026-11-05", rule: "every day" }], done("2026-11-03"));
+		expect(habitDays(backdated, "2026-11-02", "2026-11-05", TODAY).map((d) => d.state)).toEqual(["before", "extra", "off", "missed"]);
 	});
 
 	it("today is scheduled until it is done, and the future is scheduled", () => {
