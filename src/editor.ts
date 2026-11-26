@@ -278,6 +278,7 @@ const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
 	setHabitDay: "undo.habitUpdated",
 	delete: "undo.taskDeleted",
 	addTask: "undo.taskAdded",
+	addTasks: "undo.tasksAdded",
 	moveTask: "undo.taskMoved",
 	moveToSection: "undo.taskMoved",
 	reorderTask: "undo.taskMoved",
@@ -1435,6 +1436,12 @@ export class TaskEditor {
 		}
 		if (failed) new Notice(t("task.stale"));
 		return path;
+	}
+
+	/** Several new tasks, one undo step. Order is the order they are written. */
+	async addTasks(items: NewTask[]): Promise<number> {
+		for (const item of items) await this.addTask(item);
+		return items.length;
 	}
 
 	/**

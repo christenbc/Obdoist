@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Member } from "../src/members";
 import { plainTitle, type ParentCandidate } from "../src/parentmatch";
-import { parseQuick } from "../src/quickadd";
+import { mergePastedLine, parseQuick, pastedTaskLines, type Parsed, type PasteContext } from "../src/quickadd";
 import { applyParent, applyProject, currentParentToken, currentProjectToken, setParentInTitle } from "../src/projecttoken";
 
 const now = new Date(2026, 10, 11, 10, 0, 0); // Wed 11 Nov 2026
@@ -125,6 +125,76 @@ describe("quick add ~goal", () => {
 		expect(parseQuick('correr ~"OBJ-01 - Lanzar Hibika"', [], [], now, [], goals)).toMatchObject({ title: "correr", goal: "OBJ-01 - Lanzar Hibika" });
 		expect(parseQuick("correr ~zzz", [], [], now, [], goals).title).toBe("correr ~zzz");
 		expect(parseQuick("correr ~obj ~hibika", [], [], now, [], goals).goal).toBe("OBJ-01 - Lanzar Hibika");
+	});
+});
+
+describe("pasted lines", () => {
+	const base = (over: Partial<Parsed> = {}): Parsed => ({
+		title: "Comprar",
+		titleWithDates: "Comprar",
+		removed: [],
+		labels: [],
+		due: "2026-11-13",
+		project: "Web launch",
+		...over,
+	});
+	const ctx: PasteContext = { projects, members: [], now, tasks, goals: [], defaultReminders: [{ n: 1, unit: "h" }] };
+
+	it("splits a paste into lines and drops list markers", () => {
+		expect(pastedTaskLines("una")).toEqual(["una"]);
+		expect(pastedTaskLines("una\ndos\n")).toEqual(["una", "dos"]);
+		expect(pastedTaskLines("una\r\ndos")).toEqual(["una", "dos"]);
+		expect(pastedTaskLines("- leche\n* pan\n1. agua\n2) café")).toEqual(["leche", "pan", "agua", "café"]);
+		expect(pastedTaskLines("- [ ] a\n- [x] b\n")).toEqual(["a", "b"]);
+		expect(pastedTaskLines("\n  \n")).toEqual([]);
+		expect(pastedTaskLines("20 minutes\n- 20 minutes")).toEqual(["20 minutes", "20 minutes"]);
+	});
+
+	it("fills an open field from the dialog, and lets the line override it", () => {
+		expect(mergePastedLine("pan", base(), {}, ctx)).toMatchObject({ title: "pan", due: "2026-11-13", project: "Web launch" });
+		expect(mergePastedLine("pan tomorrow", base(), {}, ctx)).toMatchObject({ title: "pan", due: "2026-11-12", project: "Web launch" });
+		expect(mergePastedLine("pan @Home", base(), {}, ctx)).toMatchObject({ title: "pan", project: "Home" });
+	});
+
+	it("keeps a chip the user set, even when the line says otherwise", () => {
+		const dialog = base({ due: "2026-11-20", project: "Web launch" });
+		expect(mergePastedLine("pan tomorrow @Home", dialog, { due: "2026-11-20", project: "Web launch" }, ctx)).toMatchObject({
+			title: "pan",
+			due: "2026-11-20",
+			project: "Web launch",
+		});
+	});
+
+	it("keeps the words when the line is only a date, and carries the dialog's labels", () => {
+		expect(mergePastedLine("tomorrow", base({ labels: ["work"] }), {}, ctx)).toMatchObject({
+			title: "tomorrow #work",
+			due: "2026-11-12",
+			labels: ["work"],
+		});
+		expect(mergePastedLine("pan #casa", base({ labels: ["work"] }), {}, ctx)).toMatchObject({
+			title: "pan #casa #work",
+			labels: ["casa", "work"],
+		});
+	});
+
+	it("nests under the line's task, or the dialog's when the line names none", () => {
+		expect(mergePastedLine("pan", base({ parentKey: "home:1", parentTitle: "Homepage wireframes", parentProject: "Home" }), {}, ctx)).toMatchObject({
+			title: "pan",
+			parentKey: "home:1",
+			project: "Home",
+		});
+		expect(mergePastedLine("pan /Call", base({ parentKey: "home:1", parentTitle: "Homepage wireframes", parentProject: "Home", project: "Home" }), {}, ctx)).toMatchObject({
+			title: "pan",
+			parentKey: "in:2",
+			project: undefined,
+		});
+	});
+
+	it("uses the dialog reminders when the date stays, and the default when the line moves it", () => {
+		const dialog = base({ reminders: [{ n: 9, unit: "h" }] });
+		expect(mergePastedLine("pan", dialog, {}, ctx)?.reminders).toEqual([{ n: 9, unit: "h" }]);
+		expect(mergePastedLine("pan tomorrow", dialog, {}, ctx)?.reminders).toEqual([{ n: 1, unit: "h" }]);
+		expect(mergePastedLine("pan tomorrow", dialog, { reminders: [{ n: 9, unit: "h" }] }, ctx)?.reminders).toEqual([{ n: 9, unit: "h" }]);
 	});
 });
 

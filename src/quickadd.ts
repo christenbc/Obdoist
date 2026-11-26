@@ -1,5 +1,6 @@
 import { App, Component, Modal, Notice, prepareFuzzySearch, setIcon } from "obsidian";
 import { setLabelsInTitle } from "./codec";
+import type { NewTask } from "./editor";
 import { parseNatural } from "./dates";
 import { t } from "./i18n";
 import type ObdoistPlugin from "./main";
@@ -36,7 +37,7 @@ export interface QuickAddPrefill {
 	goal?: string;
 }
 
-interface Parsed {
+export interface Parsed {
 	title: string;
 	/** Title after tokens such as `p1` are read, with the date words still in it. */
 	titleWithDates: string;
@@ -147,6 +148,87 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 	};
 }
 
+/** Non-empty lines of a paste, without a leading list marker or checkbox. */
+export function pastedTaskLines(text: string): string[] {
+	return text.split(/\r?\n/).map(stripListMarker).filter(Boolean);
+}
+
+function stripListMarker(line: string): string {
+	let s = line.trim();
+	s = s.replace(/^(?:[-*+•–—]|\d+[.)])\s+/, "");
+	s = s.replace(/^\[[ xX/!]\]\s+/, "");
+	return s.trim();
+}
+
+function escapeRegExp(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasLabel(text: string, label: string): boolean {
+	return new RegExp(`(?:^|\\s)#${escapeRegExp(label)}(?=\\s|$)`, "u").test(text);
+}
+
+/** Dialog labels the line does not already carry, appended so quick add can read them. */
+export function withSharedLabels(line: string, labels: string[]): string {
+	let text = line;
+	for (const label of labels) {
+		if (!label || hasLabel(text, label)) continue;
+		text = `${text} #${label}`;
+	}
+	return text;
+}
+
+export interface PasteContext {
+	projects: string[];
+	members: Member[];
+	now: Date;
+	tasks: ParentCandidate[];
+	goals: string[];
+	defaultReminders: ReminderOffset[];
+}
+
+/**
+ * One pasted line as its own task. A chip the user set wins over the line.
+ * Otherwise a token on the line wins over the dialog. The dialog's parent,
+ * project, date and the rest fill whatever the line left open. A line that is
+ * only a date keeps those words, so the task still has a name.
+ */
+export function mergePastedLine(line: string, dialog: Parsed, manual: Partial<Parsed>, ctx: PasteContext): Parsed | null {
+	const parsed = parseQuick(withSharedLabels(line, dialog.labels), ctx.projects, ctx.members, ctx.now, ctx.tasks, ctx.goals);
+	// Date words leave the name, unless that would leave no name at all (a line that is only a date).
+	const title = setLabelsInTitle(parsed.title, []).trim() ? parsed.title : parsed.titleWithDates;
+	if (!title.trim()) return null;
+	const fromLine = parsed.parentKey !== undefined;
+	const parentKey = fromLine ? parsed.parentKey : dialog.parentKey;
+	const parentTitle = fromLine ? parsed.parentTitle : dialog.parentTitle;
+	const parentProject = fromLine ? parsed.parentProject : dialog.parentProject;
+	const nested = parentKey !== undefined || !!parentTitle;
+	const recurrence = manual.recurrence !== undefined ? dialog.recurrence : parsed.recurrence ?? dialog.recurrence;
+	const due = manual.due !== undefined ? dialog.due : parsed.due ?? dialog.due;
+	const reminders = !due
+		? []
+		: manual.reminders !== undefined || due === dialog.due
+			? (dialog.reminders ?? []).map((r) => ({ ...r }))
+			: ctx.defaultReminders.map((r) => ({ ...r }));
+	return {
+		...parsed,
+		title: setLabelsInTitle(title, parsed.labels),
+		due,
+		deadline: recurrence?.trim() ? undefined : dialog.deadline,
+		time: manual.time !== undefined ? dialog.time : parsed.time ?? dialog.time,
+		priority: manual.priority !== undefined ? dialog.priority : parsed.priority ?? dialog.priority,
+		recurrence,
+		project: nested ? parentProject : manual.project !== undefined ? dialog.project : parsed.project ?? dialog.project,
+		parentKey,
+		parentTitle,
+		parentProject,
+		assignee: manual.assignee !== undefined ? dialog.assignee : parsed.assignee ?? dialog.assignee,
+		goal: manual.goal !== undefined ? dialog.goal : parsed.goal ?? dialog.goal,
+		labels: parsed.labels,
+		reminders,
+	};
+}
+
 type DepKind = "sub" | "blockedBy" | "blocks";
 
 export class QuickAddModal extends Modal {
@@ -155,6 +237,9 @@ export class QuickAddModal extends Modal {
 	private keepWords = false;
 	private input!: HTMLTextAreaElement;
 	private keepEl?: HTMLElement;
+	private pasteEl?: HTMLElement;
+	/** Lines of a multi-line paste waiting for the user to choose. */
+	private pasteLines: string[] | null = null;
 	private unbindTitle?: () => void;
 	private descEl?: HTMLTextAreaElement;
 	private propsEl!: HTMLElement;
@@ -239,6 +324,17 @@ export class QuickAddModal extends Modal {
 		};
 	}
 
+	private pasteContext(): PasteContext {
+		return {
+			projects: this.plugin.index.projectNames(),
+			members: this.plugin.index.members,
+			now: new Date(),
+			tasks: this.parentCandidates(),
+			goals: this.plugin.index.goals.map((g) => g.note),
+			defaultReminders: this.plugin.settings.defaultReminders,
+		};
+	}
+
 	private resolveParent(e: Parsed): Task | undefined {
 		const all = this.plugin.index.all;
 		const byKey = e.parentKey ? all.find((t) => t.key === e.parentKey) : undefined;
@@ -285,6 +381,13 @@ export class QuickAddModal extends Modal {
 				this.parentPick = key;
 			},
 		);
+		this.pasteEl = contentEl.createDiv({ cls: "tdt-paste-offer" });
+		this.input.addEventListener("paste", (e) => {
+			const lines = pastedTaskLines(e.clipboardData?.getData("text/plain") ?? "");
+			if (lines.length < 2) return;
+			e.preventDefault();
+			this.showPasteOffer(lines);
+		});
 		this.keepEl = contentEl.createDiv({ cls: "tdt-keep-words" });
 
 		const descWrap = contentEl.createDiv({ cls: "tdt-desc-wrap" });
@@ -320,6 +423,10 @@ export class QuickAddModal extends Modal {
 		const onEnter = (e: KeyboardEvent) => {
 			if (e.target instanceof HTMLButtonElement) return;
 			if (this.titleLinks?.busy() || this.titleTags?.busy() || this.titleProjects?.busy() || this.titleParents?.busy() || this.descLinks?.busy()) return; // Enter picks a suggestion
+			if (this.pasteLines?.length && e.key === "Enter") {
+				e.preventDefault();
+				return;
+			}
 			if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target !== this.descEl) {
 				e.preventDefault();
 				void this.submit();
@@ -625,6 +732,84 @@ export class QuickAddModal extends Modal {
 			render();
 			setTimeout(() => input.focus(), 0);
 		}, { width: 320 });
+	}
+
+	/** Two ways to take a multi-line paste: sub-tasks of this dialog, or one task per line. */
+	private showPasteOffer(lines: string[]): void {
+		const el = this.pasteEl;
+		if (!el) return;
+		this.pasteLines = lines;
+		el.empty();
+		el.createDiv({ cls: "tdt-paste-ask", text: t("task.paste.ask", lines.length) });
+		const row = el.createDiv({ cls: "tdt-paste-actions" });
+		const sub = row.createEl("button", { cls: "tdt-paste-choice", type: "button" });
+		setIcon(sub.createSpan({ cls: "tdt-ico" }), "indent");
+		sub.createSpan({ text: t("task.paste.subtasks") });
+		const many = row.createEl("button", { cls: "tdt-paste-choice", type: "button" });
+		setIcon(many.createSpan({ cls: "tdt-ico" }), "list");
+		many.createSpan({ text: t("task.paste.tasks", lines.length) });
+		const dismiss = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("task.cancel"), type: "button" } });
+		setIcon(dismiss, "x");
+		sub.addEventListener("click", () => {
+			this.subtasks.push(...lines);
+			this.clearPasteOffer();
+			this.redrawDeps();
+			this.input.focus();
+		});
+		many.addEventListener("click", () => {
+			const items = this.tasksFromPastedLines(lines);
+			if (!items.length) return;
+			this.clearPasteOffer();
+			void this.createPastedTasks(items);
+		});
+		dismiss.addEventListener("click", () => {
+			this.clearPasteOffer();
+			this.input.focus();
+		});
+	}
+
+	private clearPasteOffer(): void {
+		this.pasteLines = null;
+		this.pasteEl?.empty();
+	}
+
+	private tasksFromPastedLines(lines: string[]): NewTask[] {
+		const dialog = this.effective();
+		const ctx = this.pasteContext();
+		const out: NewTask[] = [];
+		for (const line of lines) {
+			const e = mergePastedLine(line, dialog, this.manual, ctx);
+			if (!e?.title) continue;
+			const parent = this.resolveParent(e);
+			out.push({
+				title: e.title,
+				due: e.due,
+				deadline: e.deadline,
+				assignee: e.assignee,
+				goal: e.goal,
+				time: e.time,
+				priority: e.priority,
+				reminders: e.reminders ?? [],
+				recurrence: e.recurrence,
+				project: parent ? parent.project : e.project,
+				parent,
+				section: !parent && e.project && e.project === this.prefill.project ? this.prefill.section : undefined,
+			});
+		}
+		return out;
+	}
+
+	/** The dialog still has its own task to save: a name, a description, or something attached. */
+	private holdsOwnTask(): boolean {
+		const name = setLabelsInTitle(this.effective().title, []).trim();
+		return !!name || !!this.descEl?.value.trim() || this.subtasks.length > 0 || this.blockers.length > 0 || this.blocks.length > 0 || this.noteAttach.files.length > 0 || this.noteAttach.makeNote;
+	}
+
+	private async createPastedTasks(items: NewTask[]): Promise<void> {
+		const n = await this.plugin.editor.run(() => this.plugin.editor.addTasks(items));
+		if (n === undefined) return;
+		new Notice(t("task.paste.added", n));
+		if (!this.holdsOwnTask()) this.close();
 	}
 
 	private async submit(): Promise<void> {

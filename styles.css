@@ -1234,6 +1234,16 @@ button.tdt-ghost-btn:hover { color: var(--text-normal); }
 button.tdt-ghost-btn .tdt-ico svg { width: 14px; height: 14px; }
 .tdt-keep-words:empty { display: none; }
 .tdt-keep-words:not(:empty) { margin: 2px 0 0; }
+.tdt-paste-offer:empty { display: none; }
+.tdt-paste-offer:not(:empty) {
+	display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+	margin: 2px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--background-secondary);
+}
+.tdt-paste-ask { color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-paste-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tdt-paste-actions > button.tdt-paste-choice { display: inline-flex; align-items: center; gap: 6px; }
+.tdt-paste-actions > button.tdt-paste-choice .tdt-ico svg { width: 14px; height: 14px; }
+.tdt-paste-actions > .clickable-icon { margin-left: auto; }
 .tdt-keep-words button.tdt-ghost-btn {
 	max-width: 100%; height: auto; padding: 2px 0; white-space: normal; text-align: left; color: var(--text-muted);
 }
