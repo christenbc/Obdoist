@@ -9,7 +9,7 @@
 
 # Obdoist
 
-Visões de tarefas para o Obsidian, inspiradas no Todoist, sobre tarefas em Markdown simples: Caixa de entrada, Hoje, Em breve, uma Visão geral, projetos, etiquetas, hábitos e objetivos, em lista, quadro, calendário e Gantt. Lê e escreve o formato de emojis do Obsidian Tasks (prazo, agendada, início e feita, prioridades, repetição, dependências), então as tarefas que você já tem funcionam como estão. Só lê as tarefas da própria pasta, descrita abaixo. Também lê as convenções extras do [Abyss Tasks](https://github.com/flowing-abyss/obsidian-abyss-tasks), outro plugin: hora (`⏰`), duração (`⏱️`) e descrições e comentários como linhas filhas. O Obdoist escreve ainda lembretes (`🔔`), responsáveis (`👤`), um objetivo (`🧭`) e uma contagem flexível de hábito (`🎯`), e tem filtros salvos. No aplicativo de mesa, um servidor local opcional deixa um cliente de IA consultar e editar tarefas sem reescrever as notas.
+Visões de tarefas para o Obsidian, inspiradas no Todoist, sobre tarefas em Markdown simples: Caixa de entrada, Hoje, Em breve, uma Visão geral, projetos, etiquetas, hábitos e objetivos, em lista, quadro, calendário e Gantt. Lê e escreve o formato de emojis do Obsidian Tasks (prazo, agendada, início e feita, prioridades, repetição, dependências), então as tarefas que você já tem funcionam como estão. Só lê as tarefas da própria pasta, descrita abaixo. O Obdoist acrescenta hora (`⏰`), duração (`⏱️`), descrições e comentários como linhas filhas, lembretes (`🔔`), responsáveis (`👤`), um objetivo (`🧭`) e uma contagem flexível de hábito (`🎯`), e tem filtros salvos. No aplicativo de mesa, um servidor local opcional deixa um cliente de IA consultar e editar tarefas sem reescrever as notas.
 
 ![A caixa de entrada do Obdoist, com a barra lateral, os filtros fixados e os projetos](docs/screenshots/hero-inbox.webp)
 
@@ -100,16 +100,16 @@ Lista, Quadro, Calendário e **Gantt**, no menu **Layout**. **Agrupar** por data
 | `🔁`                                                 | repetição (`every day`, `every 2 weeks`, `every monday`…)                          | Tasks                                                                |
 | `🆔` `⛔`                                            | id da tarefa, bloqueada por                                                        | Tasks                                                                |
 | `🏁`                                                 | ao concluir                                                                        | Tasks (é conservado, não é interpretado)                             |
-| `⏰ 19:20`                                           | hora do dia                                                                        | Abyss Tasks (não está no Tasks)                                      |
-| `⏱️ 1h30m`                                           | duração prevista                                                                   | Abyss Tasks (não está no Tasks)                                      |
+| `⏰ 19:20`                                           | hora do dia                                                                        | Obdoist (não está no Tasks)                                      |
+| `⏱️ 1h30m`                                           | duração prevista                                                                   | Obdoist (não está no Tasks)                                      |
 | `🔔 1d,30m`                                          | lembretes: quanto antes da data e da hora da tarefa avisar (`0m` é nessa hora)    | Obdoist (não está no Tasks)                                          |
 | `👤 [[Ana López]]`                                   | responsável: uma nota de membro                                                    | Obdoist (não está no Tasks)                                          |
 | `🧭 [[OBJ-03 - Health routine]]`                     | o objetivo ao qual esta tarefa ou hábito se alinha (um por linha)                 | Obdoist (não está no Tasks)                                          |
 | `🎯 3`                                               | vezes por semana ou mês, com `🔁 every week` / `🔁 every month` (um hábito flexível) | Obdoist (não está no Tasks)                                       |
 | `^hb-3f9a2c`                                         | id de bloco que liga uma tarefa recorrente ao registro do hábito                  | Obdoist (um id de bloco comum do Obsidian)                           |
-| `- > texto`                                          | descrição, como linha filha indentada                                             | Abyss Tasks                                                          |
-| `- 2026-11-11T10:00:00+01:00: texto`                 | comentário, como linha filha indentada                                            | Abyss Tasks                                                          |
-| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] texto` | comentário assinado por um membro                                                 | Obdoist (o prefixo de data não muda, então o Abyss continua lendo)   |
+| `- > texto`                                          | descrição, como linha filha indentada                                             | Obdoist                                                               |
+| `- 2026-11-11T10:00:00+01:00: texto`                 | comentário, como linha filha indentada                                            | Obdoist                                                               |
+| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] texto` | comentário assinado por um membro                                                 | Obdoist   |
 
 `🔽` e `⏬` são ambos P4, que também é a prioridade de uma tarefa sem marca de prioridade. Os filtros chamam isso de `p4`.
 

@@ -9,7 +9,7 @@
 
 # Obdoist
 
-Task views for Obsidian, inspired by Todoist, built on plain Markdown tasks: Inbox, Today, Upcoming, an Overview, projects, labels, habits and goals, in list, board, calendar and Gantt. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its own folder, described below. It also reads the extra conventions of [Abyss Tasks](https://github.com/flowing-abyss/obsidian-abyss-tasks), another plugin: time (`⏰`), duration (`⏱️`), and descriptions and comments as child lines. Obdoist also writes reminders (`🔔`), assignees (`👤`), a goal (`🧭`) and a flexible habit count (`🎯`), and it has saved filters. On the desktop app, an optional local server lets an AI client query and edit tasks without rewriting the notes.
+Task views for Obsidian, inspired by Todoist, built on plain Markdown tasks: Inbox, Today, Upcoming, an Overview, projects, labels, habits and goals, in list, board, calendar and Gantt. It reads and writes the Obsidian Tasks emoji format (due, scheduled, start and done dates, priorities, recurrence, dependencies), so your existing tasks work as they are. It only reads tasks from its own folder, described below. Obdoist adds time (`⏰`), duration (`⏱️`), descriptions and comments as child lines, reminders (`🔔`), assignees (`👤`), a goal (`🧭`) and a flexible habit count (`🎯`), and it has saved filters. On the desktop app, an optional local server lets an AI client query and edit tasks without rewriting the notes.
 
 ![The Inbox in Obdoist, with the sidebar, pinned filters and projects](docs/screenshots/hero-inbox.webp)
 
@@ -100,16 +100,16 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 | `🔁`                                                 | recurrence (`every day`, `every 2 weeks`, `every monday`…)                         | Tasks                                                                |
 | `🆔` `⛔`                                            | task id, blocked by                                                                | Tasks                                                                |
 | `🏁`                                                 | on completion                                                                      | Tasks (preserved, not interpreted)                                   |
-| `⏰ 19:20`                                           | time of day                                                                        | Abyss Tasks (not in Tasks)                                           |
-| `⏱️ 1h30m`                                           | planned duration                                                                   | Abyss Tasks (not in Tasks)                                           |
+| `⏰ 19:20`                                           | time of day                                                                        | Obdoist (not in Tasks)                                           |
+| `⏱️ 1h30m`                                           | planned duration                                                                   | Obdoist (not in Tasks)                                           |
 | `🔔 1d,30m`                                          | reminders: how long before the task's date and time to notify (`0m` is at that time) | Obdoist (not in Tasks)                                            |
 | `👤 [[Ana López]]`                                   | assignee: a member note                                                            | Obdoist (not in Tasks)                                               |
 | `🧭 [[OBJ-03 - Health routine]]`                     | the goal this task or habit is aligned to (one per line) | Obdoist (not in Tasks)                                               |
 | `🎯 3`                                               | times per week or month, with `🔁 every week` / `🔁 every month` (a flexible habit) | Obdoist (not in Tasks)                                               |
 | `^hb-3f9a2c`                                         | block id that ties a recurring task to its habit log                               | Obdoist (an ordinary Obsidian block id)                              |
-| `- > text`                                           | description, as an indented child line                                             | Abyss Tasks                                                          |
-| `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Abyss Tasks                                                          |
-| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist (the timestamp prefix is unchanged, so Abyss still reads it) |
+| `- > text`                                           | description, as an indented child line                                             | Obdoist                                                               |
+| `- 2026-11-11T10:00:00+01:00: text`                  | comment, as an indented child line                                                 | Obdoist                                                               |
+| `- 2026-11-11T10:00:00+01:00: 👤 [[Ana López]] text` | comment signed by a member                                                         | Obdoist |
 
 `🔽` and `⏬` are both P4, which is also the priority of a task with no priority mark. Filters call it `p4`.
 
