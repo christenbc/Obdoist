@@ -419,6 +419,7 @@ export const fr: Dict = {
 	"note.remove": "Retirer",
 	"note.append": "Ils seront ajoutés à {0}",
 	"note.unnamed": "La tâche a besoin d'un titre avant que sa note puisse être créée.",
+	"note.pasteFailed": "Impossible de lire les fichiers collés.",
 	"task.openSource": "Ouvrir le fichier source",
 	"task.subtasks": "Sous-tâches",
 	"task.comments": "Commentaires",

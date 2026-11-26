@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyboardCover, sheetBottom } from "../src/views/Popover";
+import { keyboardCover, popoverFrame, sheetBottom } from "../src/views/Popover";
 
 describe("keyboardCover", () => {
 	it("is zero when the visual viewport fills the screen", () => {
@@ -17,6 +17,26 @@ describe("keyboardCover", () => {
 	it("never goes negative", () => {
 		expect(keyboardCover(800, 900, 0)).toBe(0);
 		expect(keyboardCover(800, 500.6, 10.2)).toBe(289);
+	});
+});
+
+describe("popoverFrame", () => {
+	it("stays under the anchor when the list fits", () => {
+		expect(popoverFrame({ natural: 120, anchorTop: 200, anchorBottom: 232, viewport: 800 })).toEqual({ top: 238, maxHeight: 554 });
+	});
+
+	it("opens upward when the list is taller than the gap below", () => {
+		const frame = popoverFrame({ natural: 400, anchorTop: 640, anchorBottom: 672, viewport: 800 });
+		expect(frame.maxHeight).toBe(626);
+		expect(frame.top).toBe(234);
+		expect(frame.top + Math.min(400, frame.maxHeight)).toBeLessThanOrEqual(800 - 8);
+	});
+
+	it("caps a list to the free gap so the box scrolls instead of leaving the screen", () => {
+		const frame = popoverFrame({ natural: 900, anchorTop: 100, anchorBottom: 132, viewport: 800 });
+		expect(frame.maxHeight).toBe(640);
+		expect(frame.top).toBeGreaterThanOrEqual(8);
+		expect(frame.top + frame.maxHeight).toBeLessThanOrEqual(800 - 8);
 	});
 });
 

@@ -18,7 +18,7 @@ import { attachParentSuggest } from "./views/ParentSuggest";
 import { attachProjectSuggest } from "./views/ProjectSuggest";
 import { attachTagSuggest } from "./views/TagSuggest";
 import { TaskPicker } from "./views/TaskPicker";
-import { drawTaskProps, parseLabels, type NoteAttach, type PropDraft } from "./views/TaskProps";
+import { drawTaskProps, parseLabels, watchFilePaste, type NoteAttach, type PropDraft } from "./views/TaskProps";
 import { openPopover, popItem } from "./views/Popover";
 import { renderInline } from "./inline";
 import { inboxFileOf } from "./settings";
@@ -330,6 +330,7 @@ export class QuickAddModal extends Modal {
 		};
 		contentEl.addEventListener("keydown", onEnter);
 
+		this.unwatchPaste = watchFilePaste(this.containerEl, this.noteAttach);
 		this.sync();
 		this.drawDeps();
 		if (!this.plugin.index.built) {
@@ -680,8 +681,10 @@ export class QuickAddModal extends Modal {
 	}
 
 	private unfit?: () => void;
+	private unwatchPaste?: () => void;
 
 	onClose(): void {
+		this.unwatchPaste?.();
 		this.unbindTitle?.();
 		this.unfit?.();
 		this.contentEl.empty();

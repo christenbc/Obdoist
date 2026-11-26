@@ -67,7 +67,7 @@ function trackSheetKeyboard(pop: HTMLElement, win: Window): () => void {
  * Small popover anchored to `anchor` (a bottom sheet on phones). It sits above
  * Obsidian modals, so dialogs can use it for their pickers.
  */
-export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => void, opts: { width?: number; at?: { x: number; y: number } } = {}): PopoverCtx {
+export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => void, opts: { width?: number; at?: { x: number; y: number }; onClose?: () => void } = {}): PopoverCtx {
 	active?.close();
 	const doc = anchor.ownerDocument;
 	const compact = isCompactScreen();
@@ -82,6 +82,7 @@ export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => voi
 		unbindKeyboard();
 		pop.remove();
 		backdrop.remove();
+		opts.onClose?.();
 		doc.removeEventListener("keydown", onKey, true);
 		if (active === handle) active = null;
 	};
@@ -102,10 +103,16 @@ export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => voi
 		const width = opts.width ?? 280;
 		pop.style.width = `${width}px`;
 		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(origin.left)))}px`;
-		const h = pop.offsetHeight;
-		let top = origin.bottom + 6;
-		if (top + h > window.innerHeight - 8) top = origin.top - h - 6 >= 8 ? origin.top - h - 6 : Math.max(8, window.innerHeight - h - 8);
-		pop.style.top = `${Math.round(top)}px`;
+		// Measure the content, then cap the box to the gap under or over the anchor so a tall list scrolls inside the screen.
+		pop.style.maxHeight = "none";
+		const frame = popoverFrame({
+			natural: pop.scrollHeight,
+			anchorTop: origin.top,
+			anchorBottom: origin.bottom,
+			viewport: window.innerHeight,
+		});
+		pop.style.maxHeight = `${frame.maxHeight}px`;
+		pop.style.top = `${frame.top}px`;
 	};
 	const ctx: PopoverCtx = { pop, close, place };
 	build(ctx);
@@ -128,6 +135,26 @@ export interface PopItem {
 	/** nesting level; each step indents the row */
 	depth?: number;
 	onClick(): void;
+}
+
+/**
+ * Where a popover sits so it stays on screen. A list taller than the gap scrolls inside `maxHeight`.
+ * Opens upward when the content does not fit below and there is more room above.
+ */
+export function popoverFrame(input: { natural: number; anchorTop: number; anchorBottom: number; viewport: number; margin?: number }): { top: number; maxHeight: number } {
+	const margin = input.margin ?? 8;
+	const gap = 6;
+	const below = Math.max(0, input.viewport - input.anchorBottom - gap - margin);
+	const above = Math.max(0, input.anchorTop - gap - margin);
+	const cap = Math.round(input.viewport * 0.8);
+	const openUp = input.natural > below && above > below;
+	const space = openUp ? above : below;
+	const maxHeight = space > 0 ? Math.min(cap, Math.floor(space)) : cap;
+	const h = Math.min(Math.max(input.natural, 0), maxHeight);
+	let top = openUp ? input.anchorTop - gap - h : input.anchorBottom + gap;
+	if (top < margin) top = margin;
+	if (top + h > input.viewport - margin) top = Math.max(margin, input.viewport - margin - h);
+	return { top: Math.round(top), maxHeight };
 }
 
 /** A row of a popover list: icon/avatar, label, dimmed detail, check or chevron. */

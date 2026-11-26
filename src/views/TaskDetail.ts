@@ -20,7 +20,7 @@ import { closeActivePopover } from "./Popover";
 import { confirmTaskDelete } from "./DeleteTask";
 import { openTaskSource } from "./openSource";
 import { blockerNames, dateClass, dateLabel } from "./TaskRow";
-import { drawTaskProps, parseLabels, type NoteAttach } from "./TaskProps";
+import { drawTaskProps, parseLabels, watchFilePaste, type NoteAttach } from "./TaskProps";
 import { TaskPicker } from "./TaskPicker";
 
 function formatTs(ts: string | undefined): string {
@@ -112,6 +112,7 @@ export class TaskDetailModal extends Modal {
 	/** Keep the scroll position across redraws of the same task. */
 	private preserveScroll = true;
 	private unfit?: () => void;
+	private unwatchPaste?: () => void;
 	private unbindTitle?: () => void;
 	private renderProps?: () => void;
 	/** author of the next comment (member note name, "" = nobody); starts as "me" */
@@ -242,11 +243,13 @@ export class TaskDetailModal extends Modal {
 				void this.save();
 			}
 		});
+		this.unwatchPaste = watchFilePaste(this.containerEl, this.noteAttach);
 		this.render();
 	}
 
 	onClose(): void {
 		closeActivePopover();
+		this.unwatchPaste?.();
 		this.unbindTitle?.();
 		this.unfit?.();
 		if (this.ref) this.plugin.index.offref(this.ref);

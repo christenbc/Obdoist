@@ -419,6 +419,7 @@ export const ptBR: Dict = {
 	"note.remove": "Remover",
 	"note.append": "Serão adicionados a {0}",
 	"note.unnamed": "A tarefa precisa de um título antes de criar a nota.",
+	"note.pasteFailed": "Não foi possível ler os arquivos colados.",
 	"task.openSource": "Abrir arquivo de origem",
 	"task.subtasks": "Subtarefas",
 	"task.comments": "Comentários",

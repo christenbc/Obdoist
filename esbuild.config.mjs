@@ -12,7 +12,7 @@ https://polyformproject.org/licenses/shield/1.0.0
 const ctx = await esbuild.context({
   entryPoints: ["src/main.ts"],
   bundle: true,
-  external: ["obsidian", "electron", "http", "crypto", "@codemirror/*", "@lezer/*"],
+  external: ["obsidian", "electron", "http", "crypto", "fs", "path", "@codemirror/*", "@lezer/*"],
   format: "cjs",
   target: "es2020",
   platform: "browser",

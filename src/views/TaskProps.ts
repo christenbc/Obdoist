@@ -1,4 +1,4 @@
-import { setIcon, type App } from "obsidian";
+import { Notice, setIcon, type App } from "obsidian";
 import { connectAccountUrl, openExternal } from "../connect/client";
 import { addDays, nextWeekday, parseYmd, today } from "../dates";
 import { locale, t } from "../i18n";
@@ -14,6 +14,7 @@ import { mountFlexibleEditor, openRepeatDialog, type FlexDraft } from "./RepeatP
 import { attachTagSuggest } from "./TagSuggest";
 import { dateClass, dateLabel } from "./TaskRow";
 import { titleNoteLink } from "../inline";
+import { filesFromPlan, isPreviewableImage, planPaste, stagePastedFiles } from "../pastefiles";
 import { flattenProjectTree } from "../projects";
 
 /** Fields shown as chips. Shared by the task dialog and quick add. */
@@ -400,6 +401,37 @@ function openLabelsPicker(host: PropHost, anchor: HTMLElement): void {
 	});
 }
 
+/**
+ * A paste of images, PDFs, or other files fills the attachment and turns on Create note.
+ * Text pastes are left for the field that has focus. Call the returned function on close.
+ */
+export function watchFilePaste(host: HTMLElement, note: NoteAttach): () => void {
+	let alive = true;
+	const onPaste = (e: ClipboardEvent) => {
+		const plan = planPaste(e.clipboardData);
+		if (!plan) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (plan.files?.length) {
+			stagePastedFiles(note, plan.files);
+			return;
+		}
+		void filesFromPlan(plan).then((files) => {
+			if (!alive) return;
+			if (!files.length) {
+				new Notice(t("note.pasteFailed"));
+				return;
+			}
+			stagePastedFiles(note, files);
+		});
+	};
+	host.addEventListener("paste", onPaste, true);
+	return () => {
+		alive = false;
+		host.removeEventListener("paste", onPaste, true);
+	};
+}
+
 /** One hidden input, reused, so cancelling the dialog does not leave a trail of elements. */
 function pickFiles(doc: Document, onAdd: (files: File[]) => void): void {
 	let input = doc.body.querySelector<HTMLInputElement>("input.tdt-file-pick");
@@ -423,9 +455,15 @@ function pickFiles(doc: Document, onAdd: (files: File[]) => void): void {
 }
 
 function openAttachments(anchor: HTMLElement, note: NoteAttach): void {
+	const urls: string[] = [];
+	const revoke = () => {
+		for (const url of urls) URL.revokeObjectURL(url);
+		urls.length = 0;
+	};
 	openPopover(anchor, (ctx) => {
 		const render = () => {
 			ctx.pop.empty();
+			revoke();
 			const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
 			popItem(list, {
 				icon: "paperclip",
@@ -436,23 +474,42 @@ function openAttachments(anchor: HTMLElement, note: NoteAttach): void {
 				}),
 			});
 			note.files.forEach((f, i) => {
+				const shot = isPreviewableImage(f);
 				const row = popItem(list, {
-					icon: "file",
+					icon: shot ? undefined : "file",
 					label: f.name,
 					endIcon: "x",
+					lead: shot
+						? (el) => {
+								el.addClass("is-thumb");
+								const url = URL.createObjectURL(f);
+								urls.push(url);
+								const img = el.createEl("img", { attr: { src: url, alt: "" } });
+								img.addEventListener("load", () => ctx.place());
+							}
+						: undefined,
 					onClick: () => {
 						note.remove(i);
 						render();
 					},
 				});
+				if (shot) row.addClass("is-shot");
 				row.setAttr("aria-label", `${f.name}. ${t("note.remove")}`);
+				row.querySelector("img")?.addEventListener("error", () => {
+					row.removeClass("is-shot");
+					const lead = row.querySelector<HTMLElement>(".tdt-pop-item-ico");
+					if (!lead) return;
+					lead.removeClass("is-thumb");
+					lead.empty();
+					setIcon(lead, "file");
+				});
 			});
 			const link = titleNoteLink(note.title());
 			if (link) ctx.pop.createDiv({ cls: "tdt-pop-hint", text: t("note.append", link) });
 			ctx.place();
 		};
 		render();
-	}, { width: 280 });
+	}, { width: 280, onClose: revoke });
 }
 
 /** One chip per property. Each picker opens on click; the note switch toggles in place. Does not empty `box` first. */

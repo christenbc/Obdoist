@@ -419,6 +419,7 @@ export const es: Dict = {
 	"note.remove": "Quitar",
 	"note.append": "Se añadirán a {0}",
 	"note.unnamed": "La tarea necesita un título para crear su nota.",
+	"note.pasteFailed": "No se pudieron leer los archivos pegados.",
 	"task.openSource": "Abrir archivo de origen",
 	"task.subtasks": "Subtareas",
 	"task.comments": "Comentarios",

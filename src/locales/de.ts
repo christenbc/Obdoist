@@ -419,6 +419,7 @@ export const de: Dict = {
 	"note.remove": "Entfernen",
 	"note.append": "Sie werden zu {0} hinzugefügt",
 	"note.unnamed": "Die Aufgabe braucht einen Titel, bevor ihre Notiz erstellt werden kann.",
+	"note.pasteFailed": "Die eingefügten Dateien konnten nicht gelesen werden.",
 	"task.openSource": "Quelldatei öffnen",
 	"task.subtasks": "Unteraufgaben",
 	"task.comments": "Kommentare",
