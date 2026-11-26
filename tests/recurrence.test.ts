@@ -9,6 +9,9 @@ describe("parseRecurrence", () => {
 		expect(parseRecurrence("every weekday")?.weekdays).toEqual([1, 2, 3, 4, 5]);
 		expect(parseRecurrence("every monday and friday")?.weekdays).toEqual([1, 5]);
 		expect(parseRecurrence("every day when done")?.whenDone).toBe(true);
+		expect(parseRecurrence("every day until 2026-12-31")).toMatchObject({ unit: "day", until: "2026-12-31" });
+		expect(parseRecurrence("every week on Monday when done until 2026-06-01")).toMatchObject({ weekdays: [1], whenDone: true, until: "2026-06-01" });
+		expect(parseRecurrence("every day until 2026-02-31")).toBeNull();
 		expect(parseRecurrence("hello")).toBeNull();
 	});
 	it("parses 'on' clauses", () => {
@@ -31,6 +34,8 @@ describe("parseRecurrence", () => {
 			"every 3 months on the last",
 			"every month on the 2nd Thursday",
 			"every year when done",
+			"every day until 2026-12-31",
+			"every weekday when done until 2026-06-01",
 		]) {
 			expect(ruleToText(parseRecurrence(t)!)).toBe(t);
 		}
@@ -58,6 +63,11 @@ describe("nextOccurrence", () => {
 	});
 	it("completing late schedules the next one in the future", () => {
 		expect(nextOccurrence("every month on the 12th", "2026-09-12", "2026-11-14")).toBe("2026-12-12");
+	});
+	it("stops on the end date, which still counts", () => {
+		expect(nextOccurrence("every day until 2026-11-13", "2026-11-12", "2026-11-12")).toBe("2026-11-13");
+		expect(nextOccurrence("every day until 2026-11-12", "2026-11-12", "2026-11-12")).toBeNull();
+		expect(nextOccurrence("every week until 2026-11-18", "2026-11-12", "2026-11-12")).toBeNull();
 	});
 });
 

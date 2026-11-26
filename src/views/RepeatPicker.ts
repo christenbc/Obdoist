@@ -160,8 +160,9 @@ export function attachRepeatPicker(plugin: ObdoistPlugin, input: HTMLInputElemen
 			hint.setText(t("repeat.invalid"));
 			return;
 		}
-		if (splitRule(v).target) {
-			hint.setText(t(splitRule(v).rule.endsWith("month") ? "repeat.flexibleMonth" : "repeat.flexibleWeek", splitRule(v).target!));
+		const goal = parseFlexible(v);
+		if (goal) {
+			hint.setText(t(goal.unit === "month" ? "repeat.flexibleMonth" : "repeat.flexibleWeek", goal.count));
 			return;
 		}
 		const next = nextLabel(v, getDate());
@@ -194,12 +195,15 @@ class RepeatDialog extends Modal {
 	private monthSel: "day" | "nth" | "last";
 	private mode: "schedule" | "flexible";
 	private flex: FlexDraft;
+	/** last day the recurrence still happens, or empty when it does not end */
+	private until: string;
 
 	constructor(app: App, current: string, private anchor: string, private onSave: (text: string) => void) {
 		super(app);
 		const goal = parseFlexible(current);
 		const { rule } = splitRule(current);
 		this.rule = parseRecurrence(rule) ?? { unit: "day", interval: 1, whenDone: false };
+		this.until = this.rule.until ?? "";
 		this.monthSel = this.rule.monthDay === -1 ? "last" : this.rule.nth ? "nth" : "day";
 		this.mode = goal ? "flexible" : "schedule";
 		this.flex = { unit: goal?.unit ?? "week", count: goal ? clampFlexCount(goal.unit, goal.count) : 3 };
@@ -218,6 +222,7 @@ class RepeatDialog extends Modal {
 	/** The rule as the dialog currently describes it */
 	private current(): Rule {
 		const r: Rule = { unit: this.rule.unit, interval: this.rule.interval, whenDone: this.rule.whenDone };
+		if (this.until) r.until = this.until;
 		if (r.unit === "week") r.weekdays = this.rule.weekdays?.length ? this.rule.weekdays : undefined;
 		if (r.unit === "month") {
 			if (this.monthSel === "day") r.monthDay = this.dom;
@@ -251,7 +256,8 @@ class RepeatDialog extends Modal {
 	}
 
 	private savedText(): string {
-		return this.mode === "flexible" ? flexibleRule(this.flex.unit, this.flex.count) : ruleToText(this.current());
+		const body = this.mode === "flexible" ? flexibleRule(this.flex.unit, this.flex.count) : ruleToText({ ...this.current(), until: undefined });
+		return this.until ? `${body} until ${this.until}` : body;
 	}
 
 	private render(): void {
@@ -331,6 +337,7 @@ class RepeatDialog extends Modal {
 			}
 		}
 
+		this.renderEnds(el);
 		this.preview = el.createDiv({ cls: "tdt-repeat-preview" });
 		const footer = el.createDiv({ cls: "tdt-modal-footer" });
 		const right = footer.createDiv({ cls: "tdt-footer-right" });
@@ -338,6 +345,32 @@ class RepeatDialog extends Modal {
 		this.saveBtn = right.createEl("button", { cls: "mod-cta", text: t("task.save"), type: "button" });
 		this.saveBtn.addEventListener("click", () => this.save());
 		this.update();
+	}
+
+	/** Never, or a last day. The same choice applies to a schedule and to a flexible goal. */
+	private renderEnds(el: HTMLElement): void {
+		el.createDiv({ cls: "tdt-repeat-heading", text: t("repeat.ends") });
+		const ends = el.createDiv({ cls: "tdt-repeat-group" });
+		this.radio(ends, "ends", t("repeat.endsNever"), !this.until, () => {
+			this.until = "";
+			this.render();
+		});
+		this.radio(ends, "ends", t("repeat.endsOn"), !!this.until, () => {
+			if (!this.until) this.until = this.anchor;
+			this.render();
+		});
+		if (!this.until) return;
+		const date = el.createEl("input", { type: "date", cls: "tdt-repeat-until" });
+		date.value = this.until;
+		date.addEventListener("change", () => {
+			if (!date.value) {
+				this.until = "";
+				this.render();
+				return;
+			}
+			this.until = date.value;
+			this.update();
+		});
 	}
 
 	private preview!: HTMLElement;
@@ -349,14 +382,9 @@ class RepeatDialog extends Modal {
 	}
 
 	private update(): void {
-		this.preview.toggleClass("is-off", this.mode === "flexible");
-		if (this.mode === "flexible") {
-			this.preview.empty();
-			this.saveBtn.disabled = false;
-			return;
-		}
-		const text = ruleToText(this.current());
-		const next = nextLabel(text, this.anchor);
+		const text = this.savedText();
+		const next = this.mode === "flexible" ? null : nextLabel(text, this.anchor);
+		this.preview.removeClass("is-off");
 		this.preview.empty();
 		this.preview.createSpan({ cls: "tdt-repeat-rule", text });
 		if (next) this.preview.createSpan({ text: ` · ${t("repeat.next", next)}` });

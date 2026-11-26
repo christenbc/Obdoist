@@ -26,7 +26,7 @@ import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName,
 import type { ChildLine, CustomFilter, Priority, ReminderOffset, Task } from "./model";
 import { filterFileName, freeFilterPath, renderFilterNote } from "./filternotes";
 import { rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery } from "./query";
-import { nextOccurrence, parseRecurrence } from "./recurrence";
+import { nextOccurrence, parseRecurrence, withinEnd } from "./recurrence";
 import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
 import { appendEmbeds, embedTargets, isOwnedAttachment, linkPointsAt, newNoteBody, noteBaseName, pathForLink, planTaskNote, uniqueAttachmentName, wikiTargets, type PendingFile } from "./tasknotes";
@@ -808,7 +808,11 @@ export class TaskEditor {
 			const base = p.scheduled ?? p.due ?? p.start;
 			const target = effectiveTarget(ruleText, p.target);
 			const rule = parseRecurrence(ruleText);
-			const next = opts.period && target && rule ? periodOf(rule.unit as "week" | "month", todayS, this.settings().weekStart).next : nextOccurrence(ruleText, base, todayS);
+			let next: string | null;
+			if (opts.period && target && rule) {
+				const start = periodOf(rule.unit as "week" | "month", todayS, this.settings().weekStart).next;
+				next = withinEnd(start, rule.until) ? start : null;
+			} else next = nextOccurrence(ruleText, base, todayS);
 			if (next) {
 				const patch: LinePatch = { status: " ", doneDate: null, id: null, ...this.shiftDates(p, next, base) };
 				if (p.created) patch.created = todayS;

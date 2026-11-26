@@ -1,5 +1,5 @@
 import { addDays, addMonths, startOfWeek } from "./dates";
-import { parseRecurrence, ruleToText } from "./recurrence";
+import { parseRecurrence, ruleToText, splitUntil } from "./recurrence";
 
 /**
  * The log of a habit (a recurring task): one note per habit, one line per day. The note name is the
@@ -117,11 +117,17 @@ export function scheduleText(rule: string | undefined, target?: number): string 
  * Also accepts "3 times a week" / "3 times per month".
  */
 export function splitRule(text: string): { rule: string; target?: number } {
-	const t = text.trim();
+	const peeled = splitUntil(text.trim());
+	if (!peeled) return { rule: text.trim() };
+	const withUntil = (rule: string, target?: number): { rule: string; target?: number } => {
+		const base = peeled.until ? `${rule} until ${peeled.until}` : rule;
+		return target !== undefined ? { rule: base, target } : { rule: base };
+	};
+	const t = peeled.text;
 	const times = /^(\d{1,2})\s*(?:x|times?)\s*(?:a|per|\/|each|every)?\s*(week|month)$/i.exec(t);
-	if (times) return { rule: `every ${times[2].toLowerCase()}`, target: Number(times[1]) };
+	if (times) return withUntil(`every ${times[2].toLowerCase()}`, Number(times[1]));
 	const m = /^(.*\S)\s+x(\d{1,2})$/i.exec(t);
-	return m ? { rule: m[1], target: Number(m[2]) } : { rule: t };
+	return m ? withUntil(m[1], Number(m[2])) : withUntil(t);
 }
 
 export const joinRule = (rule: string | undefined, target?: number): string => {

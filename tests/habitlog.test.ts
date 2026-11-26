@@ -86,6 +86,7 @@ describe("schedule text", () => {
 		expect(parseFlexible("every week x4")).toEqual({ unit: "week", count: 4 });
 		expect(parseFlexible("6 times a month")).toEqual({ unit: "month", count: 6 });
 		expect(parseFlexible("1 time per week")).toEqual({ unit: "week", count: 1 });
+		expect(parseFlexible("every week x3 until 2026-12-31")).toEqual({ unit: "week", count: 3 });
 		expect(parseFlexible("every day")).toBeNull();
 		expect(parseFlexible("every week on Monday x3")).toBeNull();
 		expect(flexibleRule("week", 6)).toBe("every week x6");
@@ -98,6 +99,9 @@ describe("schedule text", () => {
 		expect(scheduleText("Every weekday")).toBe("every weekday");
 		expect(scheduleText("every week", 3)).toBe("every week x3");
 		expect(scheduleText("every day", 3)).toBe("every day");
+		expect(scheduleText("every day until 2026-12-31")).toBe("every day until 2026-12-31");
+		expect(scheduleText("every week until 2026-12-31", 3)).toBe("every week until 2026-12-31 x3");
+		expect(parseSchedule("2026-11-10 every week until 2026-12-31 x3")).toEqual({ from: "2026-11-10", rule: "every week until 2026-12-31", target: 3 });
 		expect(parseSchedule("2026-11-10 every week x3")).toEqual({ from: "2026-11-10", rule: "every week", target: 3 });
 		expect(parseSchedule("2026-11-10 every week on Monday, Friday")).toEqual({ from: "2026-11-10", rule: "every week on Monday, Friday" });
 		expect(parseSchedule("nonsense")).toBeNull();

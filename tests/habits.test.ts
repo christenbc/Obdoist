@@ -64,6 +64,13 @@ describe("habitDays", () => {
 		expect(states("2026-11-12", "2026-11-12")).toEqual(["done"]);
 	});
 
+	it("days after the end date are not asked for", () => {
+		const ended = log([{ from: "2026-11-10", rule: "every day until 2026-11-11" }]);
+		expect(habitDays(ended, "2026-11-10", "2026-11-13", TODAY).map((d) => d.state)).toEqual(["missed", "missed", "off", "off"]);
+		expect(isExpected(rule("every day until 2026-11-11"), "2026-11-10", "2026-11-11")).toBe(true);
+		expect(isExpected(rule("every day until 2026-11-11"), "2026-11-10", "2026-11-12")).toBe(false);
+	});
+
 	it("a done day nobody asked for is extra", () => {
 		const mondays = log([{ from: "2026-11-02", rule: "every week" }], done("2026-11-03"));
 		expect(habitDays(mondays, "2026-11-02", "2026-11-04", TODAY).map((d) => d.state)).toEqual(["missed", "extra", "off"]);

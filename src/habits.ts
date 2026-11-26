@@ -1,6 +1,6 @@
 import { addDays, diffDays, parseYmd, startOfWeek, weekday } from "./dates";
 import { periodOf, scheduleAt, type HabitLog, type ScheduleSeg } from "./habitlog";
-import { nthWeekday, parseRecurrence, type Rule } from "./recurrence";
+import { nthWeekday, parseRecurrence, withinEnd, type Rule } from "./recurrence";
 
 /**
  * Analysis of habit logs. Everything here is derived: nothing is stored besides the log lines.
@@ -38,7 +38,7 @@ const monthIndex = (s: string) => {
 
 /** Is `date` one of the days the rule asks for, counting from `anchor` (its first day)? */
 export function isExpected(rule: Rule, anchor: string, date: string): boolean {
-	if (date < anchor) return false;
+	if (date < anchor || !withinEnd(date, rule.until)) return false;
 	const d = parseYmd(date);
 	switch (rule.unit) {
 		case "day":
@@ -86,11 +86,13 @@ function expectedOn(log: HabitLog, plan: Plan, date: string): boolean {
 	return isExpected(rule, seg.from, date);
 }
 
-const isFlexible = (log: HabitLog, date: string): ScheduleSeg | undefined => {
+const isFlexible = (log: HabitLog, plan: Plan, date: string): ScheduleSeg | undefined => {
 	const first = log.schedule[0];
 	if (!first || date < first.from) return undefined;
 	const seg = scheduleAt(log, date);
-	return seg?.target ? seg : undefined;
+	if (!seg?.target) return undefined;
+	const rule = plan.rules.get(seg);
+	return rule && !withinEnd(date, rule.until) ? undefined : seg;
 };
 
 /** The state of every day from `from` to `to` (inclusive), for drawing a heatmap. */
@@ -102,7 +104,7 @@ export function habitDays(log: HabitLog, from: string, to: string, todayS: strin
 		const expected = expectedOn(log, plan, d);
 		let state: DayState;
 		if (entry === "skip") state = "skip";
-		else if (entry === "done") state = expected || isFlexible(log, d) ? "done" : "extra";
+		else if (entry === "done") state = expected || isFlexible(log, plan, d) ? "done" : "extra";
 		else if (expected) state = d < todayS ? "missed" : "scheduled";
 		else state = "off";
 		out.push({ date: d, state });
@@ -120,7 +122,7 @@ export function habitUnits(log: HabitLog, todayS: string, weekStart: number): Un
 	const plan = planOf(log);
 	const units: Unit[] = [];
 	for (let d = first; d <= todayS; ) {
-		const flex = isFlexible(log, d);
+		const flex = isFlexible(log, plan, d);
 		if (flex) {
 			const rule = plan.rules.get(flex);
 			const unit = rule?.unit === "month" ? "month" : "week";

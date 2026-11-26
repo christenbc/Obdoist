@@ -1704,6 +1704,22 @@ describe("habit logs", () => {
 		});
 	});
 
+	it("completing the last day of a recurrence does not create another occurrence", async () => {
+		const end = today();
+		const local = setup({ "a.md": `- [ ] Fin 🔁 every day until ${end} ⏳ ${end}` });
+		await local.ed.toggle(local.find("Fin"));
+		const text = local.vault.files.get("a.md")!;
+		expect(text.match(/^- \[.\] Fin/gm)).toHaveLength(1);
+		expect(text).toContain(`- [x] Fin 🔁 every day until ${end}`);
+	});
+
+	it("a recurrence still creates the occurrence that lands on its end date", async () => {
+		const end = addDays(today(), 1);
+		const local = setup({ "a.md": `- [ ] Fin 🔁 every day until ${end} ⏳ ${today()}` });
+		await local.ed.toggle(local.find("Fin"));
+		expect(local.vault.files.get("a.md")).toContain(`- [ ] Fin 🔁 every day until ${end} ⏳ ${end}`);
+	});
+
 	it("completing a recurring task creates its log, gives the line a habit id and keeps it on the next occurrence", async () => {
 		await ctx.ed.toggle(ctx.find("Meditar"));
 		const lines = ctx.vault.files.get("a.md")!.split("\n");
