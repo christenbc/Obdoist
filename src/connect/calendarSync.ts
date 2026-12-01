@@ -13,10 +13,12 @@ import {
 	type CalendarProviderId,
 	type CalTask,
 } from "./calendarPlan";
+import { errorCode, errorOf, UploadGate, type Outcome } from "./uploadPolicy";
 
 const PULL_EVERY_MS = 60_000;
 const REPUSH_MS = 10 * 60_000;
 const LINKS_EVERY_MS = 5 * 60_000;
+const LINKS_MIN_MS = 30_000;
 
 /** A connection as the server reports it. Never a token. */
 export interface CalendarLink {
@@ -45,6 +47,8 @@ export interface CalendarState {
 export interface HttpResult {
 	status: number;
 	json: unknown;
+	/** Seconds from the `Retry-After` header, when the server sent one. */
+	retryAfter?: number;
 }
 
 /** Everything the sync needs from the plugin. Tests supply a fake. */
@@ -121,8 +125,11 @@ export class CalendarSync {
 	private lastPull = 0;
 	private lastLinks = 0;
 	private lastLinkSig: CalendarLink[] = [];
+	private readonly gate: UploadGate;
 
-	constructor(private host: CalendarHost) {}
+	constructor(private host: CalendarHost) {
+		this.gate = new UploadGate(() => host.now());
+	}
 
 	private get s(): CalendarState {
 		return this.host.state;
@@ -171,6 +178,8 @@ export class CalendarSync {
 	private async once(force: boolean): Promise<void> {
 		const host = this.host;
 		if (!host.accountToken() || !host.ready()) return;
+		// after a refusal the server's wait comes first; "Sync now" and a new sign-in lift a block
+		if (!this.gate.allowed(host.accountToken(), force)) return;
 		if (!this.s.calendarSync) {
 			if (this.s.calendarUploaded) await this.clear();
 			return;
@@ -189,6 +198,8 @@ export class CalendarSync {
 
 	/** Ask the server which calendars are connected and offered. */
 	async loadLinks(): Promise<void> {
+		// opening the settings tab asks too: not more than once in half a minute
+		if (this.host.now() - this.lastLinks < LINKS_MIN_MS) return;
 		this.lastLinks = this.host.now();
 		const res = await this.host.http("GET", "/v1/account");
 		if (res.status !== 200 || !res.json || typeof res.json !== "object") return;
@@ -209,8 +220,9 @@ export class CalendarSync {
 		const host = this.host;
 		this.lastPull = host.now();
 		const res = await host.http("GET", `/v1/calendar/changes?vaultKey=${encodeURIComponent(host.vaultKey())}`);
+		this.note(res);
 		if (res.status !== 200 || !res.json || typeof res.json !== "object") {
-			this.fail(res.status);
+			this.fail(res);
 			return null;
 		}
 		const body = res.json as { changes?: unknown; links?: unknown };
@@ -257,8 +269,17 @@ export class CalendarSync {
 		return edits.length;
 	}
 
-	private fail(status: number): void {
-		this.s.calendarLastError = String(status);
+	/** Tell the gate what the server answered. */
+	private note(res: HttpResult): ReturnType<UploadGate["record"]> {
+		return this.gate.record(this.outcome(res));
+	}
+
+	private outcome(res: HttpResult): Outcome {
+		return { status: res.status, error: res.status === 422 ? errorOf(res.json) : undefined, retryAfterSec: res.retryAfter };
+	}
+
+	private fail(res: HttpResult): void {
+		this.s.calendarLastError = errorCode(this.outcome(res));
 		void this.host.save();
 	}
 
@@ -279,8 +300,9 @@ export class CalendarSync {
 		const json = JSON.stringify(payload);
 		if (!force && json === this.lastJson && host.now() - this.lastPush < REPUSH_MS) return;
 		const res = await host.http("PUT", "/v1/calendar/tasks", payload);
-		if (res.status < 200 || res.status >= 300) {
-			this.fail(res.status);
+		const verdict = this.note(res);
+		if (verdict !== "ok") {
+			this.fail(res);
 			return;
 		}
 		this.lastJson = json;
@@ -297,6 +319,7 @@ export class CalendarSync {
 	private async clear(): Promise<void> {
 		const host = this.host;
 		const res = await host.http("PUT", "/v1/calendar/tasks", { vaultKey: host.vaultKey(), timezone: host.timezone(), items: [] });
+		this.note(res);
 		if (res.status >= 200 && res.status < 300) {
 			this.s.calendarUploaded = false;
 			this.lastJson = "";

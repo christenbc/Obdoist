@@ -1,10 +1,12 @@
 /**
  * What may leave the vault for the paid Connect server: titles, times, projects, a priority, a reminder key, and a salted `ref` per task.
- * Paths, note bodies, comments, and member emails stay here. The local reminder watch does not use this.
+ * The reminder key of a task with no `🆔` is a salted hash, never the note's path or its line (see `wireIdentity`).
+ * Paths, note bodies, comments, and a member's address unless the member note has one in its `email` property, stay here.
+ * The local reminder watch does not use this.
  */
 import { habitUnits } from "../habits";
 import type { HabitLog } from "../habitlog";
-import { memberKey } from "../members";
+import { isEmail, memberKey } from "../members";
 import type { Priority } from "../model";
 import { fireAt, normalizeClock, normalizeReminders, reminderKey, taskReminderIdentity } from "../reminders";
 import { taskDate } from "../taskdates";
@@ -52,6 +54,9 @@ export interface ScheduleMember {
 }
 
 const SCHEDULE_MAX_MEMBERS = 200;
+/** What the server accepts. A longer name or address would make it refuse the whole upload. */
+const MEMBER_KEY_MAX = 120;
+const EMAIL_MAX = 254;
 
 export interface Schedule {
 	timezone: string;
@@ -96,6 +101,17 @@ function clip(text: string): string {
 	return s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX - 1)}…` : s;
 }
 
+/** The title of a row. A title that is only spaces or brackets would be refused by the server, so it falls back to a dash. */
+function titleOf(task: Pick<ScheduleTask, "title" | "titleRaw">): string {
+	return clip(task.title || task.titleRaw || "") || "—";
+}
+
+/** A project only when it says something: an empty one would make the server refuse the whole upload. */
+function projectField(project: string | undefined): { project?: string } {
+	const text = project ? clip(project) : "";
+	return text ? { project: text } : {};
+}
+
 /**
  * A short opaque handle for a task, salted with a value that never leaves the vault.
  * The server keeps it with the row and puts it in the email link. When the link comes back, the plugin hashes
@@ -103,7 +119,25 @@ function clip(text: string): string {
  * be stable, short, and useless to anyone who lacks the salt. 53 bits is far more than one vault needs.
  */
 export function taskRef(salt: string, task: Pick<ScheduleTask, "id" | "habitId" | "path" | "titleRaw">): string {
-	const text = `${salt}\u0000${taskReminderIdentity(task)}`;
+	return hash53(`${salt}\u0000${taskReminderIdentity(task)}`);
+}
+
+/**
+ * The reminder identity as the server sees it. A task with a `🆔` or a habit id keeps it. Any other task is known
+ * locally by its path and its whole line, which would send the path and the raw text and can pass the server's length limit,
+ * so it goes as a salted hash that stays the same for the same line in the same note.
+ */
+export function wireIdentity(salt: string, identity: string): string {
+	return identity.startsWith("line:") ? `line:${hash53(`${salt}\u0001${identity}`)}` : identity;
+}
+
+/** A local reminder key (`identity|time`) in the form the server stores. */
+export function wireReminderKey(salt: string, key: string): string {
+	const cut = key.lastIndexOf("|");
+	return cut < 0 ? key : `${wireIdentity(salt, key.slice(0, cut))}${key.slice(cut)}`;
+}
+
+function hash53(text: string): string {
 	let h1 = 0xdeadbeef;
 	let h2 = 0x41c6ce57;
 	for (let i = 0; i < text.length; i++) {
@@ -123,8 +157,8 @@ function priorityField(priority: Priority | undefined): { priority?: 1 | 2 | 3 }
 }
 
 function item(task: ScheduleTask, refSalt?: string): ScheduleItem {
-	const title = clip(task.title || task.titleRaw || "—");
-	const project = task.project ? clip(task.project) : undefined;
+	const title = titleOf(task);
+	const project = task.project ? clip(task.project) || undefined : undefined;
 	const who = task.assignee && !task.assignee.includes("@") ? clip(task.assignee) : undefined;
 	const ref = refSalt ? taskRef(refSalt, task) : undefined;
 	return { title, ...(project ? { project } : {}), ...(who ? { who } : {}), ...(ref ? { ref } : {}), ...priorityField(task.priority) };
@@ -139,7 +173,7 @@ export function habitsForDigest(logs: Iterable<HabitLog>, todayS: string, weekSt
 		if (!last || last.result !== "pending" || todayS < last.start || todayS > last.end) continue;
 		const title = clip(log.title);
 		if (!title) continue;
-		out.push({ title, ...(log.project ? { project: clip(log.project) } : {}) });
+		out.push({ title, ...projectField(log.project) });
 		if (out.length >= SCHEDULE_MAX_LINES) break;
 	}
 	return out;
@@ -173,13 +207,13 @@ export function bellsForSchedule(
 			if (!fire) continue;
 			const ms = fire.getTime();
 			if (ms < from || ms > to) continue;
-			const key = reminderKey(identity, fire);
-			if (seen.has(key)) continue;
+			// what rang here is recorded under the local key; what leaves is under the wire key
+			if (seen.has(reminderKey(identity, fire))) continue;
 			out.push({
-				key,
+				key: reminderKey(wireIdentity(refSalt ?? "", identity), fire),
 				fireAt: fire.toISOString(),
-				title: clip(task.title || task.titleRaw || "—"),
-				...(task.project ? { project: clip(task.project) } : {}),
+				title: titleOf(task),
+				...projectField(task.project),
 				...(refSalt ? { ref: taskRef(refSalt, task) } : {}),
 				...priorityField(task.priority),
 			});
@@ -193,29 +227,31 @@ export function bellsForSchedule(
 function membersFor(members: readonly { key: string; email?: string }[]): ScheduleMember[] {
 	const out: ScheduleMember[] = [];
 	for (const member of members) {
-		if (!member.key || member.key.includes("@")) continue;
-		out.push({ memberKey: member.key, ...(member.email ? { email: member.email } : {}) });
+		if (!member.key || member.key.includes("@") || member.key.length > MEMBER_KEY_MAX) continue;
+		// an address that is not one, or is too long, is left out: the member still shows, without it
+		const email = member.email?.trim();
+		out.push({ memberKey: member.key, ...(email && email.length <= EMAIL_MAX && isEmail(email) ? { email } : {}) });
 		if (out.length >= SCHEDULE_MAX_MEMBERS) break;
 	}
 	return out;
 }
 
-function assignmentsFor(tasks: readonly ScheduleTask[], me: string): ScheduleAssignment[] {
+function assignmentsFor(tasks: readonly ScheduleTask[], me: string, salt: string): ScheduleAssignment[] {
 	const out: ScheduleAssignment[] = [];
 	const seen = new Set<string>();
 	for (const task of tasks) {
 		if (task.done || task.cancelled || !task.assignee || task.assignee.includes("@")) continue;
 		const who = memberKey(task.assignee);
-		if (!who || who.includes("@") || (me && who === me)) continue;
-		const key = taskReminderIdentity(task);
-		if (seen.has(key)) continue;
-		seen.add(key);
+		if (!who || who.includes("@") || who.length > MEMBER_KEY_MAX || (me && who === me)) continue;
+		const identity = taskReminderIdentity(task);
+		if (seen.has(identity)) continue;
+		seen.add(identity);
 		const when = taskDate(task);
 		out.push({
-			key,
+			key: wireIdentity(salt, identity),
 			memberKey: who,
-			title: clip(task.title || task.titleRaw || "—"),
-			...(task.project ? { project: clip(task.project) } : {}),
+			title: titleOf(task),
+			...projectField(task.project),
 			...(when ? { when } : {}),
 			...priorityField(task.priority),
 		});
@@ -268,7 +304,10 @@ export function buildSchedule(input: {
 			habits: habitsForDigest(input.habits, input.todayS, input.weekStart),
 		},
 		bells: bellsForSchedule(input.tasks, input.now, input.reminderTime, seen, input.refSalt, input.skipBells),
-		seen: input.seen.filter((key) => key.includes("|")).slice(0, 500),
-		assignments: input.vaultKey ? assignmentsFor(open, input.me) : [],
+		seen: input.seen
+			.filter((key) => key.includes("|"))
+			.map((key) => wireReminderKey(input.refSalt ?? "", key))
+			.slice(0, 500),
+		assignments: input.vaultKey ? assignmentsFor(open, input.me, input.refSalt ?? "") : [],
 	};
 }

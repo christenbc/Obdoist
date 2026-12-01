@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bellsForSchedule, buildSchedule, taskRef, type ScheduleTask } from "../../src/connect/schedule";
+import { bellsForSchedule, buildSchedule, taskRef, wireIdentity, wireReminderKey, type ScheduleTask } from "../../src/connect/schedule";
 import { findByRef, landing, parseOpenLink } from "../../src/connect/link";
 import type { Task } from "../../src/model";
 import { connectAccountUrl } from "../../src/connect/client";
@@ -235,5 +235,84 @@ describe("links back from an email", () => {
 		expect(landing(null)).toEqual({ nav: { type: "inbox" }, task: null });
 		expect(parseOpenLink({ vault: " Tasks ", ref: "abc", project: "" })).toEqual({ vault: "Tasks", ref: "abc", project: undefined });
 		expect(parseOpenLink({ ref: "x".repeat(40) }).ref).toBeUndefined();
+	});
+});
+
+describe("keys that leave the vault", () => {
+	const SALT = "salt-of-this-vault";
+	const base = {
+		habits: [],
+		todayS: "2026-11-21",
+		now: new Date("2026-11-21T08:00:00Z"),
+		reminderTime: "09:00",
+		digestHour: "09:00",
+		weekStart: 1,
+		me: "christen",
+		timezone: "UTC",
+		vaultKey: "11111111-1111-4111-8111-111111111111",
+		refSalt: SALT,
+	};
+	const ring = { due: "2026-11-21", time: "10:00", reminders: [{ n: 0, unit: "m" as const }] };
+	const fireKey = (t: ScheduleTask) => reminderKey(taskReminderIdentity(t), fireAt("2026-11-21", "10:00", { n: 0, unit: "m" })!);
+
+	it("keeps an id and a habit id, and hashes a line key so no path or text goes up", () => {
+		expect(wireIdentity(SALT, "id:abc123")).toBe("id:abc123");
+		expect(wireIdentity(SALT, "habit:h1")).toBe("habit:h1");
+		const line = `line:Obdoist/inbox.md\u0000- [ ] Call Ana ⏳ 2026-11-21`;
+		const wire = wireIdentity(SALT, line);
+		expect(wire).toMatch(/^line:[0-9a-z]{6,12}$/);
+		expect(wire).not.toContain("inbox");
+		expect(wire).toBe(wireIdentity(SALT, line));
+		expect(wireIdentity("another salt", line)).not.toBe(wire);
+		expect(wireIdentity(SALT, `${line} edited`)).not.toBe(wire);
+	});
+
+	it("a bell and an assignment of a task with no id carry the hash, and neither the path nor the line", () => {
+		const plain = task({ title: "Call Ana", titleRaw: "- [ ] Call Ana 🔔 0m", assignee: "Ana", ...ring, path: "Private/diary.md" });
+		const schedule = buildSchedule({ ...base, tasks: [plain], seen: [], now: new Date("2026-11-21T08:30:00Z") });
+		const json = JSON.stringify(schedule);
+		expect(json).not.toContain("diary");
+		expect(json).not.toContain("Call Ana 🔔");
+		expect(schedule.bells[0].key).toMatch(/^line:[0-9a-z]+\|\d+$/);
+		expect(schedule.assignments[0].key).toMatch(/^line:[0-9a-z]+$/);
+		expect(schedule.bells[0].key.length).toBeLessThan(200);
+	});
+
+	it("an id keeps its key as it was, so nothing already sent is sent again", () => {
+		const withId = task({ id: "t1", title: "Call Ana", assignee: "Ana", ...ring });
+		const schedule = buildSchedule({ ...base, tasks: [withId], seen: [], now: new Date("2026-11-21T08:30:00Z") });
+		expect(schedule.bells[0].key).toBe(fireKey(withId));
+		expect(schedule.assignments[0].key).toBe("id:t1");
+	});
+
+	it("what rang here is dropped by its local key and reported in the key the server knows", () => {
+		const plain = task({ title: "Call Ana", titleRaw: "- [ ] Call Ana 🔔 0m", ...ring });
+		const local = fireKey(plain);
+		const now = new Date("2026-11-21T08:30:00Z");
+		const first = buildSchedule({ ...base, tasks: [plain], seen: [], now });
+		const again = buildSchedule({ ...base, tasks: [plain], seen: [local], now });
+		expect(again.bells).toEqual([]);
+		expect(again.seen).toEqual([first.bells[0].key]);
+		expect(wireReminderKey(SALT, local)).toBe(first.bells[0].key);
+		expect(wireReminderKey(SALT, "id:t1|1700000000000")).toBe("id:t1|1700000000000");
+	});
+
+	it("leaves out what the server would refuse the whole upload for", () => {
+		const long = "x".repeat(130);
+		const rows = [
+			task({ id: "a", title: "  [[ ]]  ", project: "   ", assignee: "Ana", ...ring }),
+			task({ id: "b", title: "Far", assignee: long, ...ring }),
+		];
+		const schedule = buildSchedule({ ...base, tasks: rows, seen: [], now: new Date("2026-11-21T08:30:00Z") });
+		expect(schedule.bells.map((bell) => [bell.title, "project" in bell])).toContainEqual(["—", false]);
+		expect(schedule.digest.today.every((row) => row.title.length > 0 && !("project" in row && !row.project))).toBe(true);
+		expect(schedule.assignments.map((row) => row.memberKey)).toEqual(["ana"]);
+		const members = buildSchedule({
+			...base,
+			tasks: [],
+			seen: [],
+			members: [{ key: "ana", email: "not an address" }, { key: "bea", email: `${"b".repeat(250)}@x.org` }, { key: "cy", email: " cy@x.org " }, { key: long }],
+		}).members;
+		expect(members).toEqual([{ memberKey: "ana" }, { memberKey: "bea" }, { memberKey: "cy", email: "cy@x.org" }]);
 	});
 });

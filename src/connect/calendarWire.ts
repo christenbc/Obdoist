@@ -7,6 +7,7 @@ import type { Task } from "../model";
 import { taskReminderIdentity } from "../reminders";
 import { CONNECT_ORIGIN } from "./client";
 import { CalendarSync, type CalendarHost, type CalendarState } from "./calendarSync";
+import { headerOf, parseRetryAfter } from "./uploadPolicy";
 
 const QUIET_MS = 30_000;
 const POLL_MS = 120_000;
@@ -62,7 +63,7 @@ function hostFor(plugin: ObdoistPlugin): CalendarHost {
 				} catch {
 					/* no JSON body */
 				}
-				return { status: res.status, json };
+				return { status: res.status, json, retryAfter: parseRetryAfter(headerOf(res.headers, "retry-after")) };
 			} catch (error) {
 				console.error("[obdoist] calendar", error);
 				return { status: 0, json: null };

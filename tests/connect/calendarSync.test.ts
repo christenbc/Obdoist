@@ -171,15 +171,77 @@ describe("tasks going out", () => {
 		expect(puts(second.calls)).toHaveLength(2);
 	});
 
-	it("records a failure and tries again on the next pass", async () => {
+	it("records a failure, waits out the backoff, then tries again", async () => {
 		let status = 500;
 		const h = setup({ responses: { "PUT /v1/calendar/tasks": () => ({ status, json: null }) } });
 		await h.sync.run();
 		expect(h.state.calendarLastError).toBe("500");
 		status = 200;
+		// still inside the 30 seconds: nothing goes out
+		h.clock.t += 20_000;
+		await h.sync.run();
+		expect(puts(h.calls)).toHaveLength(1);
+		h.clock.t += 11_000;
 		await h.sync.run();
 		expect(h.state.calendarLastError).toBe("");
 		expect(puts(h.calls)).toHaveLength(2);
+	});
+
+	it("a 429 waits as long as the server says, and Sync now does not have to wait", async () => {
+		let reply: { status: number; json: unknown; retryAfter?: number } = { status: 429, json: null, retryAfter: 300 };
+		const h = setup({ responses: { "PUT /v1/calendar/tasks": () => reply } });
+		await h.sync.run();
+		expect(h.state.calendarLastError).toBe("429");
+		reply = { status: 200, json: null };
+		h.clock.t += 120_000;
+		await h.sync.run();
+		expect(puts(h.calls), "two minutes is less than the 300 seconds asked").toHaveLength(1);
+		h.clock.t += 181_000;
+		await h.sync.run();
+		expect(puts(h.calls)).toHaveLength(2);
+		expect(h.state.calendarLastError).toBe("");
+
+		const forced = setup({ responses: { "PUT /v1/calendar/tasks": () => ({ status: 429, json: null, retryAfter: 3600 }) } });
+		await forced.sync.run();
+		reply = { status: 200, json: null };
+		await forced.sync.run(true);
+		expect(puts(forced.calls)).toHaveLength(2);
+	});
+
+	it("a full vault limit stops the uploads until the person signs in again", async () => {
+		const h = setup({ responses: { "PUT /v1/calendar/tasks": () => ({ status: 422, json: { error: "vaultLimit", limit: 10 } }) } });
+		await h.sync.run();
+		expect(h.state.calendarLastError).toBe("vaultLimit");
+		for (let i = 0; i < 5; i++) {
+			h.clock.t += 3_600_000;
+			await h.sync.run();
+		}
+		expect(puts(h.calls), "no request after the block, however long it waits").toHaveLength(1);
+		// a new sign-in is a new token
+		h.world.token = "tok2";
+		await h.sync.run();
+		expect(puts(h.calls)).toHaveLength(2);
+	});
+
+	it("an unpaid or signed-out account is not asked again on every pass", async () => {
+		for (const status of [401, 402]) {
+			const h = setup({ responses: { "PUT /v1/calendar/tasks": () => ({ status, json: null }) } });
+			await h.sync.run();
+			h.clock.t += 3_600_000;
+			await h.sync.run();
+			expect(h.state.calendarLastError).toBe(String(status));
+			expect(puts(h.calls)).toHaveLength(1);
+		}
+	});
+
+	it("looking at the connections again within half a minute reuses the last answer", async () => {
+		const h = setup();
+		await h.sync.loadLinks();
+		await h.sync.loadLinks();
+		expect(h.calls.filter((c) => c.path === "/v1/account")).toHaveLength(1);
+		h.clock.t += 31_000;
+		await h.sync.loadLinks();
+		expect(h.calls.filter((c) => c.path === "/v1/account")).toHaveLength(2);
 	});
 
 	it("turning the sync off sends an empty list once", async () => {

@@ -7,6 +7,7 @@ import { DEFAULT_GOALS_LAYOUT, goalKey, type GoalsLayout } from "./goals";
 import { DEFAULT_HABITS_LAYOUT, type HabitsLayout } from "./habits";
 import { renderReminderEditor } from "./views/ReminderEditor";
 import { connectAccountUrl, openExternal } from "./connect/client";
+import { uploadErrorText } from "./connect/errorText";
 import { forgetColor } from "./colors";
 import { FEED_COLORS, feedRequestUrl, type CalendarFeed } from "./ics";
 import { openColorPopover } from "./views/ColorPicker";
@@ -890,7 +891,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		);
 		group.addSetting((setting) => {
 			const when = s.calendarLastOk ? new Date(s.calendarLastOk).toLocaleString() : "";
-			setting.setName(t("cal.sync.status")).setDesc(s.calendarLastError ? t("cal.sync.failed", s.calendarLastError) : when ? t("cal.sync.last", when) : t("cal.sync.never"));
+			setting.setName(t("cal.sync.status")).setDesc(s.calendarLastError ? uploadErrorText(s.calendarLastError, "cal.sync.failed") : when ? t("cal.sync.last", when) : t("cal.sync.never"));
 			setting.addButton((b) =>
 				b.setButtonText(t("cal.sync.now")).onClick(async () => {
 					await sync?.run(true);
@@ -908,7 +909,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		const connected = !!s.accountToken;
 		group.addSetting((setting) => {
 			setting.setName(connected ? t("connect.connected") : t("connect.signIn"));
-			if (s.connectLastError) setting.setDesc(t("connect.failed", s.connectLastError));
+			if (s.connectLastError) setting.setDesc(uploadErrorText(s.connectLastError, "connect.failed"));
 			else if (!connected) setting.setDesc(t("cal.sync.needAccount"));
 			setting.addButton((b) =>
 				b.setButtonText(connected ? t("connect.manage") : t("connect.signIn")).onClick(() => {
