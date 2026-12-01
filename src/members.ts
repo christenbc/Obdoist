@@ -30,13 +30,21 @@ export function sanitizeMemberName(raw: string): string {
 
 export const DEFAULT_EMAIL_PROP = "email";
 
-/** The note's address: the property the user named, matched as written first and then ignoring case. */
-function emailOf(frontmatter: Record<string, unknown> | undefined, prop: string): unknown {
+/** The key of the note that holds the address: the property the user named, as written first and then ignoring case. Absent when the note has none. */
+export function emailKeyIn(frontmatter: Record<string, unknown> | undefined, prop: string): string | undefined {
 	if (!frontmatter) return undefined;
 	const name = prop.trim() || DEFAULT_EMAIL_PROP;
-	if (name in frontmatter) return frontmatter[name];
-	const found = Object.keys(frontmatter).find((key) => key.toLowerCase() === name.toLowerCase());
-	return found === undefined ? undefined : frontmatter[found];
+	if (name in frontmatter) return name;
+	return Object.keys(frontmatter).find((key) => key.toLowerCase() === name.toLowerCase());
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** A plain address: something@something.tld. The server checks the same. */
+export const isEmail = (value: string): boolean => EMAIL.test(value.trim());
+
+function emailOf(frontmatter: Record<string, unknown> | undefined, prop: string): unknown {
+	const key = emailKeyIn(frontmatter, prop);
+	return key === undefined ? undefined : frontmatter?.[key];
 }
 
 export function memberFromFile(path: string, basename: string, frontmatter?: Record<string, unknown>, emailProp: string = DEFAULT_EMAIL_PROP): Member {

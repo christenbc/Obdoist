@@ -1273,6 +1273,27 @@ describe("managing members", () => {
 		expect(ctx.vault.files.get("members/Carlos Ruiz.md")).toBe("");
 	});
 
+	it("sets, changes and removes the email in the property the settings name, and ignores one that is not an address", async () => {
+		const ctx = setup({ "members/Ana López.md": NOTE.replace("email: ana@x.org\n", ""), "members/Luis.md": "---\nCorreo: luis@x.org\n---\n" });
+		const m = await ctx.ed.createMember("Marta Vidal", { email: " marta@x.org " });
+		expect(m).toMatchObject({ email: "marta@x.org" });
+		expect(ctx.vault.files.get("members/Marta Vidal.md")).toBe("---\nemail: marta@x.org\n---\n");
+		await ctx.ed.createMember("Carlos Ruiz", { email: "no address" });
+		expect(ctx.vault.files.get("members/Carlos Ruiz.md")).toBe("");
+		const added = await ctx.ed.updateMember(memberFromFile("members/Ana López.md", "Ana López", {}), { email: "ana@x.org" });
+		expect(added.email).toBe("ana@x.org");
+		expect(frontmatterOf(ctx.vault.files.get("members/Ana López.md")!)).toMatchObject({ email: "ana@x.org", role: "Product" });
+		await ctx.ed.updateMember(added, { email: "not-an-address" });
+		expect(frontmatterOf(ctx.vault.files.get("members/Ana López.md")!).email).toBe("ana@x.org");
+		const cleared = await ctx.ed.updateMember(added, { email: null });
+		expect(cleared.email).toBeUndefined();
+		expect(frontmatterOf(ctx.vault.files.get("members/Ana López.md")!).email).toBeUndefined();
+		// a property that differs only in case is the one that is rewritten
+		(ctx.ed as unknown as { settings: () => object }).settings = () => ({ ...DEFAULT_SETTINGS, memberEmailProp: "correo" });
+		await ctx.ed.updateMember(memberFromFile("members/Luis.md", "Luis", { Correo: "luis@x.org" }, "correo"), { email: "luis@nuevo.org" });
+		expect(ctx.vault.files.get("members/Luis.md")).toBe("---\nCorreo: luis@nuevo.org\n---\n");
+	});
+
 	it("rewrites the filters that name a renamed member, in the same undo step", async () => {
 		const filter = (id: string, query: string) => `---\ntype: filter\nid: ${id}\nquery: ${query}\n---\n`;
 		const ctx = setup({

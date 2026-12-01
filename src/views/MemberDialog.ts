@@ -1,7 +1,7 @@
 import { FuzzySuggestModal, Modal, TFile, type App } from "obsidian";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
-import { isCssColor, memberKey, memberReferences, parseAvatar, sanitizeMemberName, type Member } from "../members";
+import { isCssColor, isEmail, memberKey, memberReferences, parseAvatar, sanitizeMemberName, type Member } from "../members";
 import { renderColorPicker } from "./ColorPicker";
 import { memberAvatar } from "./Avatar";
 import { fitModalToViewport } from "./viewport";
@@ -60,10 +60,12 @@ export async function confirmDeleteMember(plugin: ObdoistPlugin, member: Member)
 	return true;
 }
 
-/** Create or edit a member: name (renames the note), colour and avatar. */
+/** Create or edit a member: name (renames the note), email, colour and avatar. */
 export class MemberDialog extends Modal {
 	private nameEl!: HTMLInputElement;
 	private avatarEl!: HTMLInputElement;
+	private emailEl!: HTMLInputElement;
+	private emailStatusEl!: HTMLElement;
 	private previewEl!: HTMLElement;
 	private statusEl!: HTMLElement;
 	private saveBtn!: HTMLButtonElement;
@@ -90,6 +92,11 @@ export class MemberDialog extends Modal {
 		f1.createEl("label", { text: t("member.name") });
 		this.nameEl = f1.createEl("input", { type: "text", value: this.existing?.name ?? "", attr: { placeholder: t("member.name.ph") } });
 		this.statusEl = f1.createDiv({ cls: "tdt-query-status" });
+
+		const fe = el.createDiv({ cls: "tdt-field" });
+		fe.createEl("label", { text: t("member.email") });
+		this.emailEl = fe.createEl("input", { type: "email", value: this.existing?.email ?? "", attr: { placeholder: t("member.email.ph"), spellcheck: "false", autocomplete: "off" } });
+		this.emailStatusEl = fe.createDiv({ cls: "tdt-query-status" });
 
 		const f2 = el.createDiv({ cls: "tdt-field" });
 		f2.createEl("label", { text: t("member.color") });
@@ -138,7 +145,8 @@ export class MemberDialog extends Modal {
 
 		this.nameEl.addEventListener("input", () => this.refresh());
 		this.avatarEl.addEventListener("input", () => this.refresh());
-		for (const input of [this.nameEl, this.avatarEl]) {
+		this.emailEl.addEventListener("input", () => this.refresh());
+		for (const input of [this.nameEl, this.emailEl, this.avatarEl]) {
 			input.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" && !e.isComposing) {
 					e.preventDefault();
@@ -170,6 +178,7 @@ export class MemberDialog extends Modal {
 			path: this.memberPath(),
 			color: this.color,
 			avatar: this.avatarEl.value.trim() || undefined,
+			email: this.emailEl.value.trim() || undefined,
 		};
 	}
 
@@ -188,21 +197,27 @@ export class MemberDialog extends Modal {
 		const avatar = this.avatarEl.value.trim();
 		const nameOk = !!name && !this.taken(name);
 		const avatarOk = !avatar || !!parseAvatar(avatar);
+		const email = this.emailEl.value.trim();
+		const emailOk = !email || isEmail(email);
+		this.emailStatusEl.empty();
+		this.emailStatusEl.toggleClass("is-error", !emailOk);
+		if (!emailOk) this.emailStatusEl.setText(t("member.email.invalid"));
 		this.statusEl.empty();
 		this.statusEl.toggleClass("is-error", !nameOk || !avatarOk);
 		if (name && this.taken(name)) this.statusEl.setText(t("member.exists"));
 		else if (!avatarOk) this.statusEl.setText(t("member.avatar.invalid"));
-		this.saveBtn.disabled = !nameOk || !avatarOk;
-		return nameOk && avatarOk;
+		this.saveBtn.disabled = !nameOk || !avatarOk || !emailOk;
+		return nameOk && avatarOk && emailOk;
 	}
 
 	private async save(): Promise<void> {
 		if (!this.refresh()) return;
 		const name = sanitizeMemberName(this.nameEl.value);
 		const avatar = this.avatarEl.value.trim();
+		const email = this.emailEl.value.trim();
 		const editor = this.plugin.editor;
 		if (!this.existing) {
-			const m = await editor.run(() => editor.createMember(name, { color: this.color, avatar }));
+			const m = await editor.run(() => editor.createMember(name, { color: this.color, avatar, email }));
 			if (!m) return;
 		} else {
 			const cur = this.existing;
@@ -213,6 +228,7 @@ export class MemberDialog extends Modal {
 					name: renamed ? name : undefined,
 					color: this.colorTouched ? (this.color ?? null) : undefined,
 					avatar: avatar === (cur.avatar ?? "") ? undefined : avatar || null,
+					email: email === (cur.email ?? "") ? undefined : email || null,
 				}),
 			);
 			if (!updated) return;

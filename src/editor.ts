@@ -22,7 +22,7 @@ import {
 import type { GoalDatesPatch } from "./goalsgantt";
 import { t } from "./i18n";
 import type { TaskIndex } from "./index";
-import { isCssColor, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
+import { DEFAULT_EMAIL_PROP, emailKeyIn, isCssColor, isEmail, memberFromFile, memberKey, parseAvatar, sanitizeMemberName, type Member } from "./members";
 import type { ChildLine, CustomFilter, Priority, ReminderOffset, Task } from "./model";
 import { filterFileName, freeFilterPath, renderFilterNote } from "./filternotes";
 import { rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery } from "./query";
@@ -40,13 +40,15 @@ export class StaleError extends Error {}
 export interface MemberFields {
 	color?: string;
 	avatar?: string;
+	email?: string;
 }
 
-/** What `updateMember` can change. `undefined` leaves a field alone; `null` removes colour or avatar. */
+/** What `updateMember` can change. `undefined` leaves a field alone; `null` removes colour, avatar or email. */
 export interface MemberEdits {
 	name?: string;
 	color?: string | null;
 	avatar?: string | null;
+	email?: string | null;
 }
 
 /** Fields of a new custom filter. */
@@ -1976,13 +1978,17 @@ export class TaskEditor {
 			const file = await this.ensureFile(path);
 			const color = fields.color?.trim();
 			const avatar = fields.avatar?.trim();
-			if ((color && isCssColor(color)) || (avatar && parseAvatar(avatar))) {
+			const email = fields.email?.trim();
+			const emailProp = this.settings().memberEmailProp?.trim() || DEFAULT_EMAIL_PROP;
+			if ((color && isCssColor(color)) || (avatar && parseAvatar(avatar)) || (email && isEmail(email))) {
 				await this.fm(file, (f: Record<string, unknown>) => {
 					if (color && isCssColor(color)) f.color = color;
 					if (avatar && parseAvatar(avatar)) f.avatar = avatar;
+					if (email && isEmail(email)) f[emailProp] = email;
 				});
 				if (color && isCssColor(color)) fm.color = color;
 				if (avatar && parseAvatar(avatar)) fm.avatar = avatar;
+				if (email && isEmail(email)) fm[emailProp] = email;
 			}
 		}
 		this.index.refreshMembers();
@@ -1992,8 +1998,9 @@ export class TaskEditor {
 	/**
 	 * Change a member: `name` renames the note too (links in tasks follow when Obsidian's
 	 * "Automatically update internal links" is on); `color` and
-	 * `avatar` set (string) or remove (null) their property. Other frontmatter is left alone.
-	 * Invalid colours and avatars are ignored. Returns the member as it is now.
+	 * `avatar` and `email` set (string) or remove (null) their property; the email goes in the property the settings name
+	 * (the one the note already uses, when it differs only in case). Other frontmatter is left alone.
+	 * Invalid colours, avatars and emails are ignored. Returns the member as it is now.
 	 */
 	async updateMember(member: Member, edits: MemberEdits): Promise<Member> {
 		const file = this.app.vault.getAbstractFileByPath(member.path);
@@ -2014,23 +2021,30 @@ export class TaskEditor {
 		}
 		let color = member.color;
 		let avatar = member.avatar;
+		let email = member.email;
 		const newColor = edits.color === undefined ? undefined : edits.color === null ? null : isCssColor(edits.color) ? edits.color.trim() : undefined;
 		const newAvatar = edits.avatar === undefined ? undefined : edits.avatar === null ? null : parseAvatar(edits.avatar) ? edits.avatar.trim() : undefined;
+		const newEmail = edits.email === undefined ? undefined : edits.email === null ? null : isEmail(edits.email) ? edits.email.trim() : undefined;
+		const emailProp = this.settings().memberEmailProp?.trim() || DEFAULT_EMAIL_PROP;
 		await this.fm(file, (fm: Record<string, unknown>) => {
 			if (newColor === null) delete fm.color;
 			else if (newColor) fm.color = newColor;
 			if (newAvatar === null) delete fm.avatar;
 			else if (newAvatar) fm.avatar = newAvatar;
+			const emailKey = emailKeyIn(fm, emailProp) ?? emailProp;
+			if (newEmail === null) delete fm[emailKey];
+			else if (newEmail) fm[emailKey] = newEmail;
 		});
 		if (newColor !== undefined) color = newColor ?? undefined;
 		if (newAvatar !== undefined) avatar = newAvatar ?? undefined;
+		if (newEmail !== undefined) email = newEmail ?? undefined;
 		// filters that name the member by `assigned:` follow the new note name
 		if (note !== member.note) {
 			const others = this.index.members.filter((m) => m.path !== member.path && m.path !== path).map((m) => m.note);
 			await this.rewriteFilterQueries((q) => rewriteAssignedQuery(q, member.note, note, others));
 		}
 		this.index.refreshMembers();
-		return { ...member, key: memberKey(note), name, note, path, color, avatar };
+		return { ...member, key: memberKey(note), name, note, path, color, avatar, email };
 	}
 
 	/** Send the member's note to the trash. Tasks that mention them keep the text. No-op when the note is missing. */
