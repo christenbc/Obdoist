@@ -13,7 +13,7 @@ import { openColorPopover } from "./views/ColorPicker";
 import type { CalendarLink } from "./connect/calendarSync";
 import type { CalendarProviderId } from "./connect/calendarPlan";
 import { appendFundingNote } from "./views/FundingNote";
-import { memberKey } from "./members";
+import { DEFAULT_EMAIL_PROP, memberKey } from "./members";
 import { attachPathSuggest } from "./pathsuggest";
 
 export interface Settings {
@@ -21,6 +21,8 @@ export interface Settings {
 	projectsFolder: string;
 	/** folder whose notes are the members (people tasks can be assigned to) */
 	membersFolder: string;
+	/** frontmatter property of a member note that holds their email. Obdoist Connect offers it when you invite them. */
+	memberEmailProp: string;
 	/** folder of the habit logs (one note per recurring task, one line per day) */
 	habitsFolder: string;
 	/** folder where a task dialog creates the note that holds attachments */
@@ -74,7 +76,7 @@ export interface Settings {
 	savedColors: string[];
 	/** Subscribed calendars (ICS URLs), shown read only in the Calendar view. */
 	calendarFeeds: CalendarFeed[];
-	/** Pro: keep a calendar named Obdoist in Google or Outlook with the tasks that have a date and a time, and take its moves back. */
+	/** Obdoist Connect: keep a calendar named Obdoist in Google or Outlook with the tasks that have a date and a time, and take its moves back. */
 	calendarSync: boolean;
 	/** id of the saved filter that picks the tasks. Empty means every task with a date and a time. */
 	calendarFilter: string;
@@ -236,6 +238,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	inboxFile: "Obdoist/inbox.md",
 	projectsFolder: "Obdoist/projects",
 	membersFolder: "Obdoist/members",
+	memberEmailProp: "email",
 	habitsFolder: "Obdoist/habits",
 	notesFolder: "Obdoist/notes",
 	goalsFolder: "Obdoist/goals",
@@ -410,6 +413,16 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		pathSetting(t("set.inboxFile"), t("set.inboxFile.desc"), s.inboxFile, "file", (v) => { s.inboxFile = inboxFileOf(v); });
 		pathSetting(t("set.projects"), t("set.projects.desc"), s.projectsFolder, "folder", (v) => { s.projectsFolder = folder(v); });
 		pathSetting(t("set.members"), t("set.members.desc"), s.membersFolder, "folder", (v) => { s.membersFolder = folder(v); });
+		folders.addSetting((setting) =>
+			setting.setName(t("set.memberEmail")).setDesc(t("set.memberEmail.desc")).addText((x) => {
+				x.setPlaceholder(DEFAULT_EMAIL_PROP).setValue(s.memberEmailProp);
+				x.inputEl.addEventListener("change", async () => {
+					s.memberEmailProp = x.inputEl.value.trim() || DEFAULT_EMAIL_PROP;
+					x.setValue(s.memberEmailProp);
+					await save(true);
+				});
+			}),
+		);
 		pathSetting(t("set.habits"), t("set.habits.desc"), s.habitsFolder, "folder", (v) => { s.habitsFolder = folder(v); });
 		pathSetting(t("set.notes"), t("set.notes.desc"), s.notesFolder, "folder", (v) => { s.notesFolder = folder(v); });
 		pathSetting(t("set.goals"), t("set.goals.desc"), s.goalsFolder, "folder", (v) => { s.goalsFolder = folder(v); });
@@ -776,13 +789,8 @@ export class ObdoistSettingTab extends PluginSettingTab {
 	/** Tasks with a date and a time on a calendar named Obdoist in Google or Outlook, and its moves back into the tasks. */
 	private renderCalendarSync(group: SettingGroup): void {
 		const s = this.plugin.settings;
-		if (!s.accountToken) {
-			group.addSetting((setting) => {
-				setting.setDesc(t("cal.sync.needAccount"));
-				setting.addButton((b) => b.setButtonText(t("connect.signIn")).onClick(() => openExternal(connectAccountUrl(locale(), this.app.vault.getName()))));
-			});
-			return;
-		}
+		// Signed out, the one Sign in button above carries the note: a second button here would do the same.
+		if (!s.accountToken) return;
 		const sync = this.plugin.calendarSync;
 		// what the server says now: a connection made in the browser shows up when the tab is opened
 		const before = JSON.stringify([s.calendarLinks, s.calendarOffered]);
@@ -901,6 +909,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		group.addSetting((setting) => {
 			setting.setName(connected ? t("connect.connected") : t("connect.signIn"));
 			if (s.connectLastError) setting.setDesc(t("connect.failed", s.connectLastError));
+			else if (!connected) setting.setDesc(t("cal.sync.needAccount"));
 			setting.addButton((b) =>
 				b.setButtonText(connected ? t("connect.manage") : t("connect.signIn")).onClick(() => {
 					openExternal(connectAccountUrl(locale(), connected ? undefined : this.app.vault.getName()));

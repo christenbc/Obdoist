@@ -45,10 +45,19 @@ export interface ScheduleAssignment {
 	priority?: 1 | 2 | 3;
 }
 
+/** A member note, as the server's invite form needs it: the folded key and the note's `email` property. */
+export interface ScheduleMember {
+	memberKey: string;
+	email?: string;
+}
+
+const SCHEDULE_MAX_MEMBERS = 200;
+
 export interface Schedule {
 	timezone: string;
 	digestHour: string;
-	vaultId?: string;
+	/** Every member note of the vault, so the invite form on the account page can offer them. Only with `vaultKey`. */
+	members?: ScheduleMember[];
 	/** Which vault this upload belongs to. The server replaces only that vault's rows. */
 	vaultKey?: string;
 	vaultName?: string;
@@ -180,6 +189,17 @@ export function bellsForSchedule(
 	return out.slice(0, SCHEDULE_MAX_BELLS);
 }
 
+/** Name and address of each member note. Nothing else of the note leaves the vault, and nobody is mailed from this: the owner presses Invite. */
+function membersFor(members: readonly { key: string; email?: string }[]): ScheduleMember[] {
+	const out: ScheduleMember[] = [];
+	for (const member of members) {
+		if (!member.key || member.key.includes("@")) continue;
+		out.push({ memberKey: member.key, ...(member.email ? { email: member.email } : {}) });
+		if (out.length >= SCHEDULE_MAX_MEMBERS) break;
+	}
+	return out;
+}
+
 function assignmentsFor(tasks: readonly ScheduleTask[], me: string): ScheduleAssignment[] {
 	const out: ScheduleAssignment[] = [];
 	const seen = new Set<string>();
@@ -215,7 +235,8 @@ export function buildSchedule(input: {
 	me: string;
 	seen: readonly string[];
 	timezone: string;
-	vaultId?: string;
+	/** The member notes of this vault. They go up only together with `vaultKey`, which is what the server's vault is made from. */
+	members?: readonly { key: string; email?: string }[];
 	vaultKey?: string;
 	vaultName?: string;
 	/** Salt for the link handle in each row. Without it rows carry no `ref`. */
@@ -237,7 +258,7 @@ export function buildSchedule(input: {
 	return {
 		timezone: input.timezone,
 		digestHour: hour,
-		...(input.vaultId ? { vaultId: input.vaultId } : {}),
+		...(input.vaultKey && input.members ? { members: membersFor(input.members) } : {}),
 		...(input.vaultKey ? { vaultKey: input.vaultKey } : {}),
 		...(input.vaultName ? { vaultName: input.vaultName } : {}),
 		...(input.refSalt ? { links: true } : {}),
@@ -248,6 +269,6 @@ export function buildSchedule(input: {
 		},
 		bells: bellsForSchedule(input.tasks, input.now, input.reminderTime, seen, input.refSalt, input.skipBells),
 		seen: input.seen.filter((key) => key.includes("|")).slice(0, 500),
-		assignments: input.vaultId ? assignmentsFor(open, input.me) : [],
+		assignments: input.vaultKey ? assignmentsFor(open, input.me) : [],
 	};
 }

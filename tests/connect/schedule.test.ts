@@ -73,9 +73,30 @@ describe("buildSchedule", () => {
 			me: "christen",
 			seen: [],
 			timezone: "UTC",
-			vaultId: "11111111-1111-4111-8111-111111111111",
+			vaultKey: "11111111-1111-4111-8111-111111111111",
 		});
 		expect(schedule.assignments.map((row) => row.memberKey)).toEqual(["ana lopez"]);
+	});
+
+	it("reports the member notes with their address, for a vault that has a key", () => {
+		const base = {
+			tasks: [],
+			habits: [],
+			todayS: "2026-11-21",
+			now: new Date("2026-11-21T08:00:00Z"),
+			reminderTime: "09:00",
+			digestHour: "09:00",
+			weekStart: 1,
+			me: "",
+			seen: [],
+			timezone: "UTC",
+			members: [{ key: "ana lopez", email: "ana@ejemplo.org" }, { key: "irene soler" }, { key: "bad@name", email: "x@y.org" }],
+		};
+		const vaultKey = "11111111-1111-4111-8111-111111111111";
+		expect(buildSchedule({ ...base, vaultKey }).members).toEqual([{ memberKey: "ana lopez", email: "ana@ejemplo.org" }, { memberKey: "irene soler" }]);
+		expect(buildSchedule(base).members, "no key, no member list").toBeUndefined();
+		expect(buildSchedule({ ...base, vaultKey, members: [] }).members, "an empty list clears the server's").toEqual([]);
+		expect(buildSchedule({ ...base, vaultKey }).assignments.every((row) => !("email" in row))).toBe(true);
 	});
 
 	it("includes a habit still pending today", () => {
@@ -185,7 +206,7 @@ describe("links back from an email", () => {
 				task({ id: "b", title: "Soon", due: "2026-11-21", time: "10:00", reminders: [{ n: 0, unit: "m" }], priority: 2, assignee: "Ana López" }),
 				task({ id: "c", title: "Normal", due: "2026-11-21", priority: 4 }),
 			],
-			vaultId: "11111111-1111-4111-8111-111111111111",
+			vaultKey: "11111111-1111-4111-8111-111111111111",
 			me: "christen",
 		});
 		expect(schedule.digest.overdue.map((row) => row.priority)).toEqual([1]);

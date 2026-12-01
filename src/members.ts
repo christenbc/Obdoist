@@ -28,7 +28,18 @@ export function sanitizeMemberName(raw: string): string {
 	return raw.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-export function memberFromFile(path: string, basename: string, frontmatter?: Record<string, unknown>): Member {
+export const DEFAULT_EMAIL_PROP = "email";
+
+/** The note's address: the property the user named, matched as written first and then ignoring case. */
+function emailOf(frontmatter: Record<string, unknown> | undefined, prop: string): unknown {
+	if (!frontmatter) return undefined;
+	const name = prop.trim() || DEFAULT_EMAIL_PROP;
+	if (name in frontmatter) return frontmatter[name];
+	const found = Object.keys(frontmatter).find((key) => key.toLowerCase() === name.toLowerCase());
+	return found === undefined ? undefined : frontmatter[found];
+}
+
+export function memberFromFile(path: string, basename: string, frontmatter?: Record<string, unknown>, emailProp: string = DEFAULT_EMAIL_PROP): Member {
 	const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 	return {
 		key: memberKey(basename),
@@ -36,7 +47,7 @@ export function memberFromFile(path: string, basename: string, frontmatter?: Rec
 		note: basename,
 		path,
 		color: str(frontmatter?.color),
-		email: str(frontmatter?.email),
+		email: str(emailOf(frontmatter, emailProp)),
 		avatar: str(frontmatter?.avatar),
 	};
 }

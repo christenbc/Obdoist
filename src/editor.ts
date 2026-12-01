@@ -1986,7 +1986,7 @@ export class TaskEditor {
 			}
 		}
 		this.index.refreshMembers();
-		return memberFromFile(path, name, fm);
+		return memberFromFile(path, name, fm, this.settings().memberEmailProp);
 	}
 
 	/**

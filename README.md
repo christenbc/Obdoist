@@ -21,7 +21,7 @@ After a habit reaches a streak of 7 expected days, or after 50 tasks are complet
 
 **Network.** Obdoist contacts the internet in two cases, both optional and off until you set them up: the ICS links you add under **Settings → Calendars**, which are downloaded from the address you gave, and `https://connect.obdoist.com` once you sign in to an Obdoist Pro account (the reminder schedule and, if you turn it on, the calendar sync described below). Nothing else leaves the device.
 
-Reminders while Obsidian is open stay on the device. Obdoist Pro, 36 € a year through Paddle, is optional: with a signed-in account the plugin can upload a 48-hour schedule of titles, times, and projects so a separate server can email them when the app is closed. File paths, note text, comments, and member addresses stay in the vault. The monthly price is not offered until Paddle confirms a rate under $10. One account can be connected from several vaults: each vault keeps a random id in its own settings and the server replaces only that vault's reminders, so opening a second vault does not erase the first.
+Reminders while Obsidian is open stay on the device. Obdoist Pro, 36 € a year through Paddle, is optional: with a signed-in account the plugin can upload a 48-hour schedule of titles, times, and projects so a separate server can email them when the app is closed. File paths, note text, and comments stay in the vault. The names of your member notes and their `email` property also go up, so the Vaults page of your account can list your members and fill the address in when you invite them; nobody is emailed until you press Invite. The monthly price is not offered until Paddle confirms a rate under $10. One account can be connected from several vaults: each vault keeps a random id in its own settings and the server replaces only that vault's reminders, so opening a second vault does not erase the first.
 
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
 
@@ -161,7 +161,7 @@ From the task dialog or quick add, **Attach** queues files. **Create note**, the
 
 ## Members and assignees
 
-A **member** is a note in the members folder (default `Obdoist/members`; the note name is the name; optional frontmatter `email`, `color`, `avatar`). Assign a task with `👤 [[Member]]`, from the task dialog, the row menu, or quick add. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
+A **member** is a note in the members folder (default `Obdoist/members`; the note name is the name; optional frontmatter `email`, `color`, `avatar`; **Settings → Member email property** names another property if you keep the address elsewhere). Assign a task with `👤 [[Member]]`, from the task dialog, the row menu, or quick add. Tasks show the member's avatar, comments can be signed by a member, and **Layout** can filter and group by assignee.
 
 `avatar` is a wikilink or vault path to an image (`[[avatars/ana.jpg]]`), or an `https://` URL. Without one, the avatar is the member's initials on their colour. A missing image falls back to the initials.
 

@@ -150,7 +150,7 @@ export class TaskIndex extends Events {
 			for (const f of this.app.vault.getMarkdownFiles()) {
 				if (!f.path.startsWith(folder + "/")) continue;
 				const fm = this.app.metadataCache.getFileCache(f)?.frontmatter as Record<string, unknown> | undefined;
-				list.push(memberFromFile(f.path, f.basename, fm));
+				list.push(memberFromFile(f.path, f.basename, fm, this.getSettings().memberEmailProp));
 			}
 		}
 		list.sort((a, b) => a.name.localeCompare(b.name));

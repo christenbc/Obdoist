@@ -10,7 +10,7 @@ const QUIET_MS = 30_000;
  * After the index has been quiet for 30 seconds, replace the server's schedule.
  * Editing a task does not wait on this. No token, no request.
  */
-export function startScheduleSync(plugin: ObdoistPlugin): void {
+export function startScheduleSync(plugin: ObdoistPlugin): () => void {
 	let timer: number | undefined;
 	const kick = () => {
 		if (!plugin.settings.accountToken) return;
@@ -21,6 +21,8 @@ export function startScheduleSync(plugin: ObdoistPlugin): void {
 		if (timer) window.clearTimeout(timer);
 	});
 	plugin.registerEvent(plugin.index.on("changed", kick));
+	// Right after sign-in the server has not seen this vault yet, and waiting for an edit would leave its page empty.
+	return () => void upload(plugin);
 }
 
 async function upload(plugin: ObdoistPlugin): Promise<void> {
@@ -36,6 +38,7 @@ async function upload(plugin: ObdoistPlugin): Promise<void> {
 		me: plugin.settings.me,
 		seen: plugin.settings.reminded,
 		timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+		members: plugin.index.members,
 		vaultKey: plugin.settings.vaultKey,
 		vaultName: plugin.app.vault.getName(),
 		refSalt: plugin.settings.refSalt,

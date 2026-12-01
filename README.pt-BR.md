@@ -21,7 +21,7 @@ Quando um hábito chega a uma sequência de 7 dias previstos, ou depois de 50 ta
 
 **Rede.** O Obdoist entra na internet em dois casos, ambos opcionais e desligados até você configurá-los: os links ICS que você adiciona em **Configurações → Calendários**, baixados do endereço que você deu, e `https://connect.obdoist.com` quando você entra numa conta Obdoist Pro (a agenda de lembretes e, se você ligar, a sincronização de calendário descrita abaixo). Nada mais sai do dispositivo.
 
-Os lembretes com o Obsidian aberto ficam no dispositivo. O Obdoist Pro, 36 € por ano pela Paddle, é opcional: com uma conta conectada o plugin pode enviar uma agenda de 48 horas com títulos, horas e projetos para que um servidor separado os mande por e-mail quando o aplicativo está fechado. Caminhos de arquivo, texto das notas, comentários e endereços dos membros ficam no cofre. O preço mensal não é oferecido até a Paddle confirmar uma tarifa abaixo de 10 $. Uma conta pode ser conectada de vários cofres: cada cofre guarda um id aleatório nas próprias configurações e o servidor substitui só os lembretes daquele cofre, então abrir um segundo cofre não apaga o primeiro.
+Os lembretes com o Obsidian aberto ficam no dispositivo. O Obdoist Pro, 36 € por ano pela Paddle, é opcional: com uma conta conectada o plugin pode enviar uma agenda de 48 horas com títulos, horas e projetos para que um servidor separado os mande por e-mail quando o aplicativo está fechado. Caminhos de arquivo, texto das notas e comentários ficam no cofre. Os nomes das suas notas de membro e a propriedade `email` também sobem, para que a página Vaults da sua conta liste seus membros e preencha o endereço ao convidá-los; ninguém recebe e-mail até você apertar Convidar. O preço mensal não é oferecido até a Paddle confirmar uma tarifa abaixo de 10 $. Uma conta pode ser conectada de vários cofres: cada cofre guarda um id aleatório nas próprias configurações e o servidor substitui só os lembretes daquele cofre, então abrir um segundo cofre não apaga o primeiro.
 
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/christenbc)
 
@@ -161,7 +161,7 @@ No diálogo da tarefa ou em adicionar tarefa rápida, **Anexar** põe arquivos n
 
 ## Membros e responsáveis
 
-Um **membro** é uma nota na pasta de membros (padrão `Obdoist/members`; o nome da nota é o nome; frontmatter opcional `email`, `color`, `avatar`). Atribua uma tarefa com `👤 [[Membro]]`, no diálogo da tarefa, no menu da linha ou em adicionar tarefa rápida. As tarefas mostram o avatar do membro, os comentários podem ser assinados por um membro, e o **Layout** pode filtrar e agrupar por responsável.
+Um **membro** é uma nota na pasta de membros (padrão `Obdoist/members`; o nome da nota é o nome; frontmatter opcional `email`, `color`, `avatar`; **Configurações → Propriedade do e-mail do membro** indica outra propriedade se o endereço estiver em outra). Atribua uma tarefa com `👤 [[Membro]]`, no diálogo da tarefa, no menu da linha ou em adicionar tarefa rápida. As tarefas mostram o avatar do membro, os comentários podem ser assinados por um membro, e o **Layout** pode filtrar e agrupar por responsável.
 
 `avatar` é um wikilink ou um caminho do cofre para uma imagem (`[[avatars/ana.jpg]]`), ou uma URL `https://`. Sem um, o avatar são as iniciais do membro sobre a cor. Uma imagem que falta volta às iniciais.
 

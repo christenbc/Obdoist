@@ -33,7 +33,7 @@ export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
 	index!: TaskIndex;
 	editor!: TaskEditor;
-	/** Calendar sync with Google and Outlook (Pro). Idle until it is switched on and a calendar is connected. */
+	/** Calendar sync with Google and Outlook (Obdoist Connect). Idle until it is switched on and a calendar is connected. */
 	calendarSync: CalendarSync | null = null;
 	/** Subscribed calendars, read only. Downloads only feeds the user added. */
 	ics!: IcsService;
@@ -90,6 +90,7 @@ export default class ObdoistPlugin extends Plugin {
 		if (!hadVaultKey) this.settings.vaultKey = crypto.randomUUID();
 		const hadRefSalt = typeof this.settings.refSalt === "string" && this.settings.refSalt !== "";
 		if (!hadRefSalt) this.settings.refSalt = crypto.randomUUID();
+		this.settings.memberEmailProp = typeof this.settings.memberEmailProp === "string" && this.settings.memberEmailProp.trim() ? this.settings.memberEmailProp.trim() : DEFAULT_SETTINGS.memberEmailProp;
 		this.settings.digestHour = clockSetting(this.settings.digestHour, DEFAULT_SETTINGS.digestHour);
 		this.settings.connectLastError = typeof this.settings.connectLastError === "string" ? this.settings.connectLastError : "";
 		this.settings.connectLastOk = typeof this.settings.connectLastOk === "string" ? this.settings.connectLastOk : "";
@@ -160,7 +161,7 @@ export default class ObdoistPlugin extends Plugin {
 		// notes are listed by now: the filters an older data.json held can become notes
 		this.app.workspace.onLayoutReady(() => void this.migrateLegacyFilters());
 		startReminderWatch(this);
-		startScheduleSync(this);
+		const uploadNow = startScheduleSync(this);
 		this.calendarSync = startCalendarSync(this);
 		// The server ends sign-in with obsidian://obdoist-connect?token=…&vault=…
 		const connect = (params: Record<string, string>) => {
@@ -173,6 +174,7 @@ export default class ObdoistPlugin extends Plugin {
 			void this.saveSettings();
 			if (settingTab.containerEl.isShown()) settingTab.display();
 			new Notice(t("connect.connected"));
+			uploadNow();
 		};
 		this.registerObsidianProtocolHandler("obdoist-connect", connect);
 		// A task or project link from an email: obsidian://obdoist-open?vault=…&ref=…&project=…

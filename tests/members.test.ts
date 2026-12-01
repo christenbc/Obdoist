@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { colorForInput, findMember, initials, isCssColor, memberColor, memberFromFile, memberKey, memberReferences, parseAvatar, sanitizeMemberName } from "../src/members";
+import { DEFAULT_EMAIL_PROP, colorForInput, findMember, initials, isCssColor, memberColor, memberFromFile, memberKey, memberReferences, parseAvatar, sanitizeMemberName } from "../src/members";
 
 const members = [
 	memberFromFile("Obdoist/members/Ana López.md", "Ana López", { color: "#ff0000", email: "ana@x.org" }),
@@ -97,5 +97,16 @@ describe("memberReferences", () => {
 		expect(memberReferences(tasks, "ana lopez")).toEqual({ assigned: 3, openAssigned: 2, comments: 1 });
 		expect(memberReferences(tasks, "carlos ruiz")).toEqual({ assigned: 1, openAssigned: 1, comments: 1 });
 		expect(memberReferences(tasks, "nadie")).toEqual({ assigned: 0, openAssigned: 0, comments: 0 });
+	});
+});
+
+describe("the email property of a member note", () => {
+	it("is `email` by default, and can be another property, matched ignoring case", () => {
+		expect(memberFromFile("m/Ana.md", "Ana", { email: "ana@x.org", correo: "otra@x.org" }).email).toBe("ana@x.org");
+		expect(memberFromFile("m/Ana.md", "Ana", { email: "ana@x.org", correo: "otra@x.org" }, "correo").email).toBe("otra@x.org");
+		expect(memberFromFile("m/Ana.md", "Ana", { Correo: " otra@x.org " }, "correo").email).toBe("otra@x.org");
+		expect(memberFromFile("m/Ana.md", "Ana", { email: "ana@x.org" }, "correo").email).toBeUndefined();
+		expect(memberFromFile("m/Ana.md", "Ana", { email: "ana@x.org" }, "  ").email).toBe("ana@x.org");
+		expect(DEFAULT_EMAIL_PROP).toBe("email");
 	});
 });
