@@ -1733,6 +1733,72 @@ describe("habit logs", () => {
 		expect(logs()[0][0]).toBe(`habits/${id}.md`);
 	});
 
+	it("ensureHabit gives a never-completed recurring task its id and an empty log, without completing it", async () => {
+		const id = await ctx.ed.ensureHabit(ctx.find("Meditar"));
+		expect(id).toMatch(/^hb-[a-z0-9]{6}$/);
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines[0]).toMatch(new RegExp(`^- \\[ \\] Meditar .*\\^${id}$`));
+		const log = only();
+		expect(log).toMatchObject({ id, title: "Meditar" });
+		expect([...log.entries]).toEqual([]);
+		expect(log.schedule).toEqual([{ from: addDays(T, -1), rule: "every day" }]);
+	});
+
+	it("ensureHabit seeds the log with earlier completions and is idempotent", async () => {
+		const first = await ctx.ed.ensureHabit(ctx.find("Regar"));
+		expect(first).not.toBeNull();
+		expect([...only().entries].map(([d]) => d)).toEqual([addDays(T, -3), addDays(T, -2)]);
+		expect(await ctx.ed.ensureHabit(ctx.find("Regar"))).toBe(first);
+		expect(logs()).toHaveLength(1);
+	});
+
+	it("ensureHabit declines a task that does not repeat or has a block id of its own", async () => {
+		expect(await ctx.ed.ensureHabit(ctx.find("plain"))).toBeNull();
+		expect(await ctx.ed.ensureHabit(ctx.find("other"))).toBeNull();
+		expect(logs()).toHaveLength(0);
+	});
+
+	describe("deleting a recurring task", () => {
+		const openOne = () => ctx.index.all.find((x) => x.title === "Meditar" && !x.done)!;
+		beforeEach(async () => {
+			await ctx.ed.toggle(ctx.find("Meditar")); // one finished copy, one open occurrence, one log
+		});
+
+		it("offers the habit of the open occurrence, and nothing for a task without one", () => {
+			const id = only().id;
+			expect(ctx.ed.deletionHabits([openOne()])).toEqual([{ id, name: "Meditar" }]);
+			expect(ctx.ed.deletionHabits([ctx.find("plain")])).toEqual([]);
+		});
+
+		it("does not offer it while another open occurrence outside the deletion still uses it", () => {
+			const id = only().id;
+			ctx.vault.files.set("b.md", `- [ ] Meditar 🔁 every day ⏳ ${T} ^${id}`);
+			expect(ctx.ed.deletionHabits([openOne()])).toEqual([]);
+		});
+
+		it("keeps the log unless the habit is chosen", async () => {
+			await ctx.ed.delete(openOne(), false);
+			expect(logs()).toHaveLength(1);
+		});
+
+		it("trashes the log when the habit is chosen", async () => {
+			const id = only().id;
+			await ctx.ed.delete(openOne(), false, [id]);
+			expect(logs()).toHaveLength(0);
+			expect(ctx.index.all.some((x) => x.title === "Meditar" && !x.done)).toBe(false);
+		});
+
+		it("ignores a habit id the deleted task does not carry", async () => {
+			await ctx.ed.delete(openOne(), false, ["hb-zzzzzz"]);
+			expect(logs()).toHaveLength(1);
+		});
+
+		it("deleteHabit trashes the log of an orphan", async () => {
+			await ctx.ed.deleteHabit(only().id);
+			expect(logs()).toHaveLength(0);
+		});
+	});
+
 	it("a task that does not repeat leaves no log and no id", async () => {
 		await ctx.ed.toggle(ctx.find("plain"));
 		expect(logs()).toHaveLength(0);

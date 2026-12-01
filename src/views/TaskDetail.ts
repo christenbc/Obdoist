@@ -1,4 +1,6 @@
 import { effectiveTarget, joinRule, splitRule } from "../habitlog";
+import { parseRecurrence } from "../recurrence";
+import { openHabit } from "./openHabit";
 import { App, Component, Menu, Modal, Notice, setIcon } from "obsidian";
 import type { LinePatch } from "../codec";
 import { parseYmd } from "../dates";
@@ -769,6 +771,17 @@ export class TaskDetailModal extends Modal {
 	private openMoreMenu(e: MouseEvent): void {
 		const task = this.task;
 		const menu = new Menu();
+		if (task.recurrence && this.plugin.settings.habitsFolder && parseRecurrence(task.recurrence)) {
+			menu.addItem((i) =>
+				i
+					.setTitle(t("task.openHabit"))
+					.setIcon("repeat")
+					.onClick(() => {
+						void openHabit(this.plugin, task);
+						this.close();
+					}),
+			);
+		}
 		menu.addItem((i) =>
 			i
 				.setTitle(t("task.openSource"))
@@ -786,10 +799,10 @@ export class TaskDetailModal extends Modal {
 				.onClick(() => {
 					void (async () => {
 						const plan = this.ed.deletionNotes([task]);
-						const choice = await confirmTaskDelete(this.app, { count: 1, notes: plan.notes, shared: plan.shared });
+						const choice = await confirmTaskDelete(this.app, { count: 1, notes: plan.notes, shared: plan.shared, habits: this.ed.deletionHabits([task]) });
 						if (!choice) return;
 						void this.ed.run(async () => {
-							await this.ed.delete(task, choice.notes);
+							await this.ed.delete(task, choice.notes, choice.habits);
 							this.discarding = true;
 							this.close();
 						});

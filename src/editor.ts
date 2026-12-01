@@ -750,17 +750,52 @@ export class TaskEditor {
 			return;
 		}
 		// first completion: the past completions of this same recurring task in the same note count too
-		const rule = scheduleSeg(date, h.rule).rule;
+		const entries = this.pastCompletions(task, date, h.rule);
+		entries.set(date, state);
+		const first = [h.anchor ?? date, date, ...entries.keys()].sort()[0];
+		const file = await this.ensureFile(path);
+		await this.proc(file, () => renderHabitLog({ id: h.id, title: h.title, project: h.project, goal: h.goal, schedule: [scheduleSeg(first, h.rule, h.target)], entries }));
+	}
+
+	/** Completed copies of this recurring task in its note that follow the same rule, as done days for a new habit log. */
+	private pastCompletions(task: Task, date: string, ruleText: string): Map<string, HabitState> {
+		const rule = scheduleSeg(date, ruleText).rule;
 		const entries = new Map<string, HabitState>();
 		for (const x of this.index.all) {
 			if (x.path !== task.path || x.titleRaw !== task.titleRaw || !x.done || x.cancelled || !x.doneDate || !x.recurrence) continue;
 			const r = parseRecurrence(x.recurrence);
 			if (r && scheduleSeg(date, x.recurrence).rule === rule) entries.set(x.doneDate, "done");
 		}
-		entries.set(date, state);
-		const first = [h.anchor ?? date, date, ...entries.keys()].sort()[0];
-		const file = await this.ensureFile(path);
-		await this.proc(file, () => renderHabitLog({ id: h.id, title: h.title, project: h.project, goal: h.goal, schedule: [scheduleSeg(first, h.rule, h.target)], entries }));
+		return entries;
+	}
+
+	/**
+	 * The habit id of a recurring task. A task never completed or skipped has none yet, so this gives it its `^hb-` id
+	 * and an empty log (seeded with earlier completions of the same task). Null when habits are off, the task does not
+	 * repeat, or its line already carries a block id of its own.
+	 */
+	async ensureHabit(task: Task): Promise<string | null> {
+		if (!this.habitsOn() || !task.recurrence || !parseRecurrence(task.recurrence)) return null;
+		const ref: { id?: string; anchor?: string } = { id: task.habitId };
+		await this.mutate(task, (lines, i) => {
+			const p = parseLine(lines[i]);
+			if (!p?.recurrence) return;
+			ref.anchor = p.scheduled ?? p.due ?? p.start;
+			if (!p.habitId) lines[i] = patchLine(lines[i], { habitId: newHabitId(this.takenHabitIds()) });
+			ref.id = parseLine(lines[i])?.habitId;
+		});
+		const id = ref.id;
+		if (!id) return null;
+		if (!this.habitFile(id)) {
+			const date = ref.anchor ?? today();
+			const entries = this.pastCompletions(task, date, task.recurrence);
+			const first = [date, ...entries.keys()].sort()[0];
+			const file = await this.ensureFile(habitPath(this.settings().habitsFolder, id));
+			const title = plainTitle(task.title) || task.title;
+			await this.proc(file, () => renderHabitLog({ id, title, project: task.project, goal: task.goal, schedule: [scheduleSeg(first, task.recurrence!, task.target)], entries }));
+		}
+		await this.index.refreshHabits();
+		return id;
 	}
 
 	/** The date fields of the next occurrence of a recurring task (next = its date, base = the date it is moved from). */
@@ -894,18 +929,50 @@ export class TaskEditor {
 	/**
 	 * Remove the task and its child lines.
 	 * `true` also trashes every linked note. A list trashes only those paths.
+	 * `withHabits` lists habit ids whose log goes to the trash too (only those the removed block carries).
 	 */
-	delete(task: Task, withNotes: boolean | readonly string[] = false): Promise<void> {
-		return this.deleteTask(task, withNotes);
+	delete(task: Task, withNotes: boolean | readonly string[] = false, withHabits: readonly string[] = []): Promise<void> {
+		return this.deleteTask(task, withNotes, withHabits);
 	}
 
-	private async deleteTask(task: Task, withNotes: boolean | readonly string[]): Promise<void> {
+	private async deleteTask(task: Task, withNotes: boolean | readonly string[], withHabits: readonly string[] = []): Promise<void> {
 		if (withNotes === true || (Array.isArray(withNotes) && withNotes.length > 0)) {
 			await this.removeOwnedNotes(this.subtree(task), withNotes === true ? undefined : new Set(withNotes));
 		}
-		return this.mutate(task, (lines, i, end) => {
+		await this.mutate(task, (lines, i, end) => {
 			lines.splice(i, end - i + 1);
 		});
+		if (!withHabits.length || !this.habitsOn()) return;
+		const own = new Set(this.subtree(task).map((x) => x.habitId));
+		for (const id of withHabits) {
+			const file = own.has(id) ? this.habitFile(id) : null;
+			if (file) await this.trash(file);
+		}
+	}
+
+	/** Trash a habit log (and with it the history). The task, if any, keeps its `^hb-` id. */
+	async deleteHabit(id: string): Promise<void> {
+		const file = this.habitFile(id);
+		if (!file) throw new StaleError();
+		await this.trash(file);
+	}
+
+	/**
+	 * Habits the deletion could take with it: the log of each deleted recurring task, unless another open
+	 * occurrence outside the deletion still writes to it (finished copies are only history).
+	 */
+	deletionHabits(tasks: Task[]): { id: string; name: string }[] {
+		if (!this.habitsOn()) return [];
+		const all = tasks.flatMap((x) => this.subtree(x));
+		const keys = new Set(all.map((x) => x.key));
+		const out = new Map<string, { id: string; name: string }>();
+		for (const x of all) {
+			const log = x.habitId ? this.index.habits.get(x.habitId) : undefined;
+			if (!log || out.has(log.id)) continue;
+			if (this.index.all.some((o) => !keys.has(o.key) && o.habitId === log.id && !o.done && !o.cancelled)) continue;
+			out.set(log.id, { id: log.id, name: log.title });
+		}
+		return [...out.values()];
 	}
 
 	/** The task and the sub-tasks its block takes with it. */

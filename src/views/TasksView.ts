@@ -1694,6 +1694,10 @@ export class TasksView extends ItemView {
 			openProject: (name) => this.go({ type: "project", name }),
 			openGoal: (name) => this.go({ type: "goal", name }),
 			task: this.nav.type === "habit" ? this.habitTaskLink(this.nav.id) : undefined,
+			deleteHabit: (id) => {
+				if (!window.confirm(t("habit.orphan.confirm"))) return;
+				void ed.run(() => ed.deleteHabit(id)).then(() => this.go({ type: "habits" }));
+			},
 			layout: this.habitsLayout(),
 		});
 	}

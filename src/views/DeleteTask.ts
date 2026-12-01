@@ -9,9 +9,23 @@ export interface DeleteNoteRef {
 	shared: number;
 }
 
-/** `null` leaves everything. `notes` lists the linked note paths that also go to the trash. */
+/** The habit of a recurring task the delete dialog can offer to trash with it. */
+export interface DeleteHabitRef {
+	id: string;
+	name: string;
+}
+
+/** `null` leaves everything. `notes` lists the linked note paths that also go to the trash, `habits` the habit ids. */
 export interface DeleteChoice {
 	notes: string[];
+	habits: string[];
+}
+
+interface DeleteOpts {
+	count: number;
+	notes: DeleteNoteRef[];
+	shared: number;
+	habits?: DeleteHabitRef[];
 }
 
 /** Label of the confirm button from how many notes are checked. */
@@ -28,10 +42,10 @@ function noteLabel(note: DeleteNoteRef, all: DeleteNoteRef[]): string {
 }
 
 /** `null` leaves everything in place. An empty `notes` list deletes only the task lines. */
-export function confirmTaskDelete(app: App, opts: { count: number; notes: DeleteNoteRef[]; shared: number }): Promise<DeleteChoice | null> {
-	if (!opts.notes.length) {
+export function confirmTaskDelete(app: App, opts: DeleteOpts): Promise<DeleteChoice | null> {
+	if (!opts.notes.length && !opts.habits?.length) {
 		const ok = opts.count > 1 ? window.confirm(t("bulk.delete.confirm", opts.count)) : window.confirm(t("task.delete.confirm"));
-		return Promise.resolve(ok ? { notes: [] } : null);
+		return Promise.resolve(ok ? { notes: [], habits: [] } : null);
 	}
 	return new Promise((resolve) => {
 		new DeleteChoiceModal(app, opts, resolve).open();
@@ -43,7 +57,7 @@ class DeleteChoiceModal extends Modal {
 
 	constructor(
 		app: App,
-		private opts: { count: number; notes: DeleteNoteRef[]; shared: number },
+		private opts: DeleteOpts,
 		private done: (choice: DeleteChoice | null) => void,
 	) {
 		super(app);
@@ -54,7 +68,39 @@ class DeleteChoiceModal extends Modal {
 		const many = this.opts.count > 1;
 		this.contentEl.createEl("h3", { text: many ? t("note.delete.askMany", this.opts.count) : t("task.delete.confirm") });
 		if (this.opts.notes.length > 1) this.renderPicker();
-		else this.renderSingle(many);
+		else if (this.opts.notes.length === 1) this.renderSingle(many);
+		else this.renderHabitOnly();
+	}
+
+	/** One checkbox per habit that goes with the deleted task; returns the ids still checked. */
+	private renderHabits(): () => string[] {
+		const habits = this.opts.habits ?? [];
+		const picked = new Set(habits.map((h) => h.id));
+		if (habits.length) {
+			const list = this.contentEl.createDiv({ cls: "tdt-delete-notes" });
+			for (const h of habits) {
+				const row = list.createEl("label", { cls: "tdt-delete-note" });
+				const cb = row.createEl("input", { type: "checkbox" });
+				cb.checked = true;
+				row.createSpan({ text: t("habit.delete.also", h.name) });
+				cb.addEventListener("change", () => {
+					if (cb.checked) picked.add(h.id);
+					else picked.delete(h.id);
+				});
+			}
+		}
+		return () => [...picked];
+	}
+
+	/** No linked note, only a habit: delete the task, with or without its habit. */
+	private renderHabitOnly(): void {
+		const habits = this.renderHabits();
+		const footer = this.contentEl.createDiv({ cls: "tdt-modal-footer" });
+		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
+		const actions = footer.createDiv({ cls: "tdt-delete-actions" });
+		const ok = actions.createEl("button", { cls: "mod-warning", text: t("task.delete"), type: "button" });
+		cancel.addEventListener("click", () => this.finish(null));
+		ok.addEventListener("click", () => this.finish({ notes: [], habits: habits() }));
 	}
 
 	/** One linked note: keep it, or trash it with the task. */
@@ -68,14 +114,15 @@ class DeleteChoiceModal extends Modal {
 				text: this.opts.shared === 1 ? t("note.delete.linked") : t("note.delete.linkedN", this.opts.shared),
 			});
 		}
+		const habits = this.renderHabits();
 		const footer = this.contentEl.createDiv({ cls: "tdt-modal-footer" });
 		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
 		const actions = footer.createDiv({ cls: "tdt-delete-actions" });
 		const only = actions.createEl("button", { text: many ? t("note.delete.tasksOnly") : t("note.delete.taskOnly"), type: "button" });
 		const both = actions.createEl("button", { cls: "mod-warning", text: many ? t("note.delete.withNotes") : t("note.delete.withNote"), type: "button" });
 		cancel.addEventListener("click", () => this.finish(null));
-		only.addEventListener("click", () => this.finish({ notes: [] }));
-		both.addEventListener("click", () => this.finish({ notes: [note.path] }));
+		only.addEventListener("click", () => this.finish({ notes: [], habits: habits() }));
+		both.addEventListener("click", () => this.finish({ notes: [note.path], habits: habits() }));
 	}
 
 	/** Several notes: each checkbox chooses whether that note goes to the trash. */
@@ -116,6 +163,7 @@ class DeleteChoiceModal extends Modal {
 			sync();
 		});
 		this.contentEl.createEl("p", { cls: "tdt-delete-hint", text: t("note.delete.shared") });
+		const habits = this.renderHabits();
 		const footer = this.contentEl.createDiv({ cls: "tdt-modal-footer" });
 		const cancel = footer.createEl("button", { text: t("task.cancel"), type: "button" });
 		const actions = footer.createDiv({ cls: "tdt-delete-actions" });
@@ -129,7 +177,7 @@ class DeleteChoiceModal extends Modal {
 		};
 		sync();
 		cancel.addEventListener("click", () => this.finish(null));
-		confirm.addEventListener("click", () => this.finish({ notes: notes.filter((n) => picked.has(n.path)).map((n) => n.path) }));
+		confirm.addEventListener("click", () => this.finish({ notes: notes.filter((n) => picked.has(n.path)).map((n) => n.path), habits: habits() }));
 	}
 
 	private finish(choice: DeleteChoice | null): void {

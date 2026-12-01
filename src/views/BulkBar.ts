@@ -73,9 +73,9 @@ async function remove(h: BulkHost): Promise<void> {
 	if (!tasks.length) return;
 	const ed = h.plugin.editor;
 	const plan = ed.deletionNotes(tasks);
-	const choice = await confirmTaskDelete(h.plugin.app, { count: tasks.length, notes: plan.notes, shared: plan.shared });
+	const choice = await confirmTaskDelete(h.plugin.app, { count: tasks.length, notes: plan.notes, shared: plan.shared, habits: ed.deletionHabits(tasks) });
 	if (!choice) return;
-	await apply(h, (x) => ed.delete(x, choice.notes), tasks);
+	await apply(h, (x) => ed.delete(x, choice.notes, choice.habits), tasks);
 }
 
 // -------------------------------------------------------------------- pickers

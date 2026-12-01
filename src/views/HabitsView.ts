@@ -21,6 +21,8 @@ export interface HabitsInput {
 	openGoal?(name: string): void;
 	/** the recurring task that writes this log, when one still exists */
 	task?: HabitTaskLink;
+	/** delete the log of a habit whose recurring task is gone */
+	deleteHabit?(id: string): void;
 	/** week columns, or one horizontal line of day cells */
 	layout: HabitsLayout;
 }
@@ -184,6 +186,8 @@ function renderDetail(root: HTMLElement, log: HabitLog, input: HabitsInput): voi
 	const rule = definedRule(log, input);
 	if (rule) renderRule(root, rule);
 	if (input.task) renderTask(root, input.task);
+	// no task at all, or its recurrence was removed: nothing writes this log any more
+	if (!input.task?.recurrence?.trim()) renderOrphan(root, input.open ? () => input.deleteHabit?.(input.open!) : undefined);
 
 	const stats = habitStats(log, input.today, input.weekStart);
 	renderFigures(root, stats);
@@ -242,6 +246,16 @@ function renderTask(root: HTMLElement, task: HabitTaskLink): void {
 	setIcon(btn.createSpan({ cls: "tdt-ico" }), "check-square");
 	btn.createSpan({ cls: "tdt-habit-task-title", text: task.title });
 	btn.addEventListener("click", () => task.open());
+}
+
+/** Notice on a habit that no recurring task writes to: the user may have deleted the task by hand. */
+function renderOrphan(root: HTMLElement, onDelete?: () => void): void {
+	const box = root.createDiv({ cls: "tdt-habit-orphan" });
+	setIcon(box.createSpan({ cls: "tdt-ico" }), "info");
+	box.createSpan({ cls: "tdt-habit-orphan-text", text: t("habit.orphan") });
+	if (!onDelete) return;
+	const btn = box.createEl("button", { cls: "mod-warning", text: t("habit.orphan.delete"), type: "button" });
+	btn.addEventListener("click", onDelete);
 }
 
 function renderFigures(root: HTMLElement, s: HabitStats): void {

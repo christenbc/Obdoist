@@ -1697,6 +1697,12 @@ button.tdt-habit-task:hover { background: var(--background-modifier-hover); }
 button.tdt-habit-task .tdt-ico { color: var(--text-muted); }
 .tdt-habit-task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.tdt-habit-task.is-done .tdt-habit-task-title { color: var(--text-faint); text-decoration: line-through; }
+.tdt-habit-orphan {
+	display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 10px;
+	border-radius: 6px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-small);
+}
+.tdt-habit-orphan .tdt-ico { flex: none; color: var(--text-faint); }
+.tdt-habit-orphan-text { flex: 1; min-width: 180px; }
 .tdt-habit-group + .tdt-habit-group { margin-top: 18px; }
 .tdt-habit-group-name { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 650; margin: 4px 0 0; }
 .tdt-habit-list { display: flex; flex-direction: column; margin-top: 14px; }

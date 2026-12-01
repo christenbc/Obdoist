@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin, addIcon, requestUrl, WorkspaceLeaf } from "obsidian";
 import { OBDOIST_ICON } from "./brandIcon";
 import { TaskEditor } from "./editor";
+import { openHabit } from "./views/openHabit";
 import { languageSetting, setLanguage, t } from "./i18n";
 import { TaskIndex } from "./index";
 import { cleanSavedColors, forgetColor, rememberColor } from "./colors";
@@ -420,6 +421,7 @@ export default class ObdoistPlugin extends Plugin {
 		this.addCursorCommand("skip-task", t("cmd.skip"), skipLine, canSkipOccurrence, (task) => {
 			void this.editor.run(() => this.editor.skipHabit(task));
 		});
+		this.addCursorCommand("open-habit", t("cmd.openHabit"), skipLine, () => !!this.settings.habitsFolder, (task) => void openHabit(this, task));
 	}
 
 	private addCursorCommand(

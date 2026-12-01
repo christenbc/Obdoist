@@ -15,6 +15,7 @@ import { enableTouchDrag, touchDragJustEnded } from "./touchdrag";
 import { showsAsInProgress, type NavTarget, type Section, type Task, type ViewState } from "../model";
 import { Selection } from "./selection";
 import { effectiveTarget, periodOf } from "../habitlog";
+import { openHabit } from "./openHabit";
 import { parseRecurrence } from "../recurrence";
 import { TaskEditor, type SectionRef } from "../editor";
 import { anchorOrder, structuralDrag, tasksForDrag } from "./dragset";
@@ -380,6 +381,9 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 	if (!task.done && task.recurrence && ctx.plugin.settings.habitsFolder && parseRecurrence(task.recurrence) && !effectiveTarget(task.recurrence, task.target)) {
 		menu.addItem((i) => i.setTitle(t("task.skip")).setIcon("skip-forward").onClick(() => void ed.run(() => ed.skipHabit(task))));
 	}
+	if (task.recurrence && ctx.plugin.settings.habitsFolder && parseRecurrence(task.recurrence)) {
+		menu.addItem((i) => i.setTitle(t("task.openHabit")).setIcon("repeat").onClick(() => void openHabit(ctx.plugin, task)));
+	}
 	menu.addItem((i) =>
 		i
 			.setTitle(t("task.select"))
@@ -481,8 +485,8 @@ export function taskMenu(ctx: UICtx, task: Task, ev: MouseEvent | { x: number; y
 			.onClick(() => {
 				void (async () => {
 					const plan = ed.deletionNotes([task]);
-					const choice = await confirmTaskDelete(ctx.app, { count: 1, notes: plan.notes, shared: plan.shared });
-					if (choice) void ed.run(() => ed.delete(task, choice.notes));
+					const choice = await confirmTaskDelete(ctx.app, { count: 1, notes: plan.notes, shared: plan.shared, habits: ed.deletionHabits([task]) });
+					if (choice) void ed.run(() => ed.delete(task, choice.notes, choice.habits));
 				})();
 			}),
 	);
