@@ -104,7 +104,6 @@ export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => voi
 		pop.style.width = `${width}px`;
 		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(origin.left)))}px`;
 		// Measure the content, then cap the box to the gap under or over the anchor so a tall list scrolls inside the screen.
-		pop.style.maxHeight = "";
 		pop.addClass("is-measuring");
 		const frame = popoverFrame({
 			natural: pop.scrollHeight,
