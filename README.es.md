@@ -27,7 +27,7 @@ Los recordatorios con Obsidian abierto se quedan en el dispositivo. Obdoist Pro,
 
 ## Requisitos
 
-Obsidian 1.7.2 o posterior, en escritorio y en móvil. La interfaz se adapta a paneles estrechos y a teléfonos, con gestos táctiles, y todas las funciones son iguales en ambos salvo el acceso por IA, que es solo de escritorio. **Ajustes → Idioma** sigue el idioma del sistema, o puedes elegir uno.
+Obsidian 1.11.4 o posterior, en escritorio y en móvil. La interfaz se adapta a paneles estrechos y a teléfonos, con gestos táctiles, y todas las funciones son iguales en ambos salvo el acceso por IA, que es solo de escritorio. **Ajustes → Idioma** sigue el idioma del sistema, o puedes elegir uno.
 
 Comandos: **Abrir tareas**, **Abrir tareas: Bandeja de entrada**, **Abrir tareas: Hoy**, **Abrir tareas: Próximo**, **Abrir tareas: Resumen**, **Abrir tareas: Objetivos**, **Abrir tareas: Hábitos**, **Abrir tareas: Filtros y etiquetas**, **Abrir tareas: Miembros**, **Abrir tareas: Completadas**, **Añadir tarea rápida**, **Deshacer el último cambio**. En una nota, con el cursor sobre una tarea (o sobre una línea debajo): **Completar o reabrir la tarea bajo el cursor**, **Fecha de hoy para la tarea bajo el cursor**, **Fecha de mañana para la tarea bajo el cursor**, **Abrir la tarea bajo el cursor**, **Saltar esta vez la tarea bajo el cursor**. El acceso para IA, descrito más abajo, forma parte de la aplicación de escritorio.
 
