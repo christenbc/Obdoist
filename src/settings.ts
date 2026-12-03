@@ -1,5 +1,6 @@
 import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
 import type ObdoistPlugin from "./main";
+import { asHandler } from "./dom";
 import type { ReminderOffset, ViewState } from "./model";
 import { locale, t, type LanguagePref } from "./i18n";
 import { clockSetting } from "./reminders";
@@ -420,11 +421,11 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		folders.addSetting((setting) =>
 			setting.setName(t("set.memberEmail")).setDesc(t("set.memberEmail.desc")).addText((x) => {
 				x.setPlaceholder(DEFAULT_EMAIL_PROP).setValue(s.memberEmailProp);
-				x.inputEl.addEventListener("change", async () => {
+				x.inputEl.addEventListener("change", asHandler(async () => {
 					s.memberEmailProp = x.inputEl.value.trim() || DEFAULT_EMAIL_PROP;
 					x.setValue(s.memberEmailProp);
 					await save(true);
-				});
+				}));
 			}),
 		);
 		pathSetting(t("set.habits"), t("set.habits.desc"), s.habitsFolder, "folder", (v) => { s.habitsFolder = folder(v); });
@@ -446,7 +447,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			const list = el.createEl("datalist", { attr: { id: "tdt-members-list" } });
 			for (const m of this.plugin.index.members) list.createEl("option", { value: m.name });
 			x.inputEl.setAttr("list", "tdt-members-list");
-			x.inputEl.addEventListener("change", async () => {
+			x.inputEl.addEventListener("change", asHandler(async () => {
 				const v = x.inputEl.value.trim();
 				if (!v) s.me = "";
 				else {
@@ -458,7 +459,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				await this.plugin.saveSettings();
 				showMe();
 				this.plugin.refreshViews();
-			});
+			}));
 		});
 		new Setting(el)
 			.setName(t("set.weekStart"))
@@ -506,12 +507,12 @@ export class ObdoistSettingTab extends PluginSettingTab {
 					x.inputEl.type = "number";
 					x.inputEl.min = "0";
 					x.inputEl.max = "99";
-					x.inputEl.addEventListener("change", async () => {
+					x.inputEl.addEventListener("change", asHandler(async () => {
 						s.allDayLimit = countSetting(x.inputEl.value, DEFAULT_SETTINGS.allDayLimit);
 						x.setValue(String(s.allDayLimit));
 						await save();
 						this.plugin.refreshViews();
-					});
+					}));
 				}),
 			)
 			.addSetting((setting) =>
@@ -665,11 +666,11 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				attr: { type: "button", "aria-label": t("color.forget"), title: hex },
 			});
 			b.style.setProperty("--tdt-fc", hex);
-			b.addEventListener("click", async () => {
+			b.addEventListener("click", asHandler(async () => {
 				s.savedColors = forgetColor(s.savedColors, hex);
 				await this.plugin.saveSettings();
 				this.display();
-			});
+			}));
 		}
 	}
 
@@ -694,7 +695,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 						x.setPlaceholder(t("set.cal.url")).setValue("");
 						x.inputEl.type = "password";
 						x.inputEl.autocomplete = "off";
-						x.inputEl.addEventListener("change", async () => {
+						x.inputEl.addEventListener("change", asHandler(async () => {
 							const url = x.inputEl.value.trim();
 							if (!url) return;
 							if (!feedRequestUrl(url)) {
@@ -706,7 +707,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 							await persist();
 							void this.plugin.ics.refresh(true).then(() => this.plugin.refreshViews());
 							this.display();
-						});
+						}));
 					});
 				}
 				setting.addExtraButton((b) =>
