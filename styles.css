@@ -1328,6 +1328,8 @@ button.tdt-fold-head:hover { color: var(--text-normal); }
 /* popovers used by the dialog sit above the modal (Obsidian's menu/suggest layer stays above them) */
 .tdt-pop-backdrop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 1); }
 .tdt-pop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 2); }
+/* while the popover is measured its height follows the content */
+.tdt-pop.is-measuring { max-height: none; }
 .tdt-detail-pop { padding: 6px; }
 .tdt-pop-list { display: flex; flex-direction: column; }
 .tdt-pop-list.is-separated, .tdt-pop-field { border-top: 1px solid var(--background-modifier-border); margin-top: 6px; padding-top: 6px; }
