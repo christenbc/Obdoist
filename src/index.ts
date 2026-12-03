@@ -283,7 +283,7 @@ export class TaskIndex extends Events {
 	isExcluded(path: string): boolean {
 		const s = this.getSettings();
 		if (!path.endsWith(".md")) return true;
-		if (path.startsWith(".obsidian/")) return true;
+		if (path.startsWith(`${this.app.vault.configDir}/`)) return true;
 		if (this.isHabitLog(path)) return true;
 		if (this.isGoalFile(path)) return true;
 		if (this.isFilterFile(path)) return true;

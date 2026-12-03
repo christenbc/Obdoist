@@ -1650,8 +1650,16 @@ export class TasksView extends ItemView {
 
 	private renderEmpty(el: HTMLElement, nav: NavTarget): void {
 		const box = el.createDiv({ cls: "tdt-empty" });
-		box.innerHTML =
-			'<svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true"><circle cx="60" cy="60" r="44" fill="var(--tdt-accent-soft)"/><g fill="none" stroke="var(--tdt-accent)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="60" r="26"/><path d="M48 61l9 9 17-19"/></g><g fill="var(--tdt-yellow)"><path d="M96 22l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path d="M22 84l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g></svg>';
+		const art = box.createSvg("svg", { attr: { viewBox: "0 0 120 120", width: "120", height: "120", "aria-hidden": "true" } });
+		art.createSvg("circle", { attr: { cx: "60", cy: "60", r: "44", fill: "var(--tdt-accent-soft)" } });
+		const check = art.createSvg("g", {
+			attr: { fill: "none", stroke: "var(--tdt-accent)", "stroke-width": "6", "stroke-linecap": "round", "stroke-linejoin": "round" },
+		});
+		check.createSvg("circle", { attr: { cx: "60", cy: "60", r: "26" } });
+		check.createSvg("path", { attr: { d: "M48 61l9 9 17-19" } });
+		const sparks = art.createSvg("g", { attr: { fill: "var(--tdt-yellow)" } });
+		sparks.createSvg("path", { attr: { d: "M96 22l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" } });
+		sparks.createSvg("path", { attr: { d: "M22 84l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" } });
 		const key = ["today", "inbox", "upcoming", "completed", "project"].includes(nav.type) ? nav.type : "generic";
 		box.createEl("h3", { text: t(`empty.${key}.title`) });
 		box.createEl("p", { text: t(`empty.${key}.desc`) });
@@ -1855,7 +1863,7 @@ export class TasksView extends ItemView {
 			wrap.createDiv({ cls: "tdt-filters-title", text: title });
 			return wrap.createDiv({ cls: "tdt-filters-list" });
 		};
-		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "", pin?: { on: boolean; toggle(): void }, onMenu?: (e: MouseEvent) => void, tint?: string) => {
+		const row = (parent: HTMLElement, icon: string, label: string, count: number, nav: NavTarget, cls = "", pin?: { on: boolean; toggle: () => void }, onMenu?: (e: MouseEvent) => void, tint?: string) => {
 			const r = parent.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
 			const ico = r.createSpan({ cls: `tdt-ico${cls ? ` ${cls}` : ""}` });
 			if (tint) applyColor(ico, tint);

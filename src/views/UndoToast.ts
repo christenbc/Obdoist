@@ -34,7 +34,7 @@ export function showUndoToast(label: string, onUndo: () => void): void {
 	hideUndoToast();
 	const link = nextLink;
 	nextLink = null;
-	const frag = document.createDocumentFragment();
+	const frag = createFragment();
 	const box = frag.createDiv({ cls: "tdt-toast" });
 	box.createSpan({ cls: "tdt-toast-text", text: label });
 	if (link) {

@@ -8,7 +8,7 @@ import { attachAreaSuggest } from "./AreaSuggest";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { closeActivePopover, openPopover, popItem } from "./Popover";
 import { dateClass, dateLabel } from "./TaskRow";
-import { bindTitleField, textareaContentHeight } from "./titlefield";
+import { bindTitleField, fitTextarea } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
@@ -224,7 +224,7 @@ export class GoalDialog extends Modal {
 		why.value = this.draft.why;
 		this.whyEl = why;
 		const grow = () => {
-			why.style.height = `${Math.min(textareaContentHeight(why), 280)}px`;
+			fitTextarea(why, 280);
 		};
 		why.addEventListener("input", () => {
 			this.draft.why = why.value;

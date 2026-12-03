@@ -337,7 +337,7 @@ export function appendHighlighted(el: HTMLElement, text: string, query: string):
 	let last = 0;
 	for (const [a, b] of ranges) {
 		if (a > last) el.appendText(text.slice(last, a));
-		el.createEl("span", { cls: "tdt-hit", text: text.slice(a, b) });
+		el.createSpan({ cls: "tdt-hit", text: text.slice(a, b) });
 		last = b;
 	}
 	if (last < text.length) el.appendText(text.slice(last));

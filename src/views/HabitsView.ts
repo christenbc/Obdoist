@@ -17,8 +17,8 @@ export interface HabitsInput {
 	/** the goal the habit is aligned to, when it has one */
 	goalOf?(log: HabitLog): string | undefined;
 	/** open the project or goal named under the habit */
-	openProject?(name: string): void;
-	openGoal?(name: string): void;
+	openProject?: (name: string) => void;
+	openGoal?: (name: string) => void;
 	/** the recurring task that writes this log, when one still exists */
 	task?: HabitTaskLink;
 	/** delete the log of a habit whose recurring task is gone */

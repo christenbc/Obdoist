@@ -62,12 +62,9 @@ async function pass(plugin: ObdoistPlugin): Promise<void> {
 function announce(plugin: ObdoistPlugin, task: Task, offset: ReminderOffset): void {
 	const when = reminderLabel(offset);
 	const body = task.project ? `${when} · ${task.project}` : when;
-	const frag = document.createDocumentFragment();
-	const title = document.createElement("div");
-	title.textContent = task.title || task.titleRaw || "—";
-	const sub = document.createElement("div");
-	sub.textContent = body;
-	frag.append(title, sub);
+	const frag = createFragment();
+	frag.createDiv({ text: task.title || task.titleRaw || "—" });
+	frag.createDiv({ text: body });
 	new Notice(frag, 12000);
 	systemNotify(task.title || task.titleRaw || "—", body, () => openTask(plugin, task));
 }
