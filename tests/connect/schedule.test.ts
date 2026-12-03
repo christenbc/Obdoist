@@ -75,7 +75,8 @@ describe("buildSchedule", () => {
 			timezone: "UTC",
 			vaultKey: "11111111-1111-4111-8111-111111111111",
 		});
-		expect(schedule.assignments.map((row) => row.memberKey)).toEqual(["ana lopez"]);
+		// "Me" goes last, not out: on a shared vault it may name the other person, and the server skips the sender
+		expect(schedule.assignments.map((row) => row.memberKey)).toEqual(["ana lopez", "christen"]);
 	});
 
 	it("reports the member notes with their address, for a vault that has a key", () => {

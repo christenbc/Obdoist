@@ -1,5 +1,8 @@
+/** Set only by `npm run build:staging` (see `esbuild.config.mjs`). Undefined in every other build and in tests. */
+declare const __CONNECT_ORIGIN__: string | undefined;
+
 /** The paid server. The plugin does not ask for an address. */
-export const CONNECT_ORIGIN = "https://connect.obdoist.com";
+export const CONNECT_ORIGIN = typeof __CONNECT_ORIGIN__ === "string" ? __CONNECT_ORIGIN__ : "https://connect.obdoist.com";
 
 /**
  * Account page in the language Obsidian is using. The slug is that language code.

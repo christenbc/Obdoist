@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs watch",
     "build": "tsc --noEmit && node esbuild.config.mjs",
+    "build:staging": "tsc --noEmit && node esbuild.config.mjs staging",
     "test": "vitest run"
   },
   "devDependencies": {

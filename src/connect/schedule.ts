@@ -239,10 +239,13 @@ function membersFor(members: readonly { key: string; email?: string }[]): Schedu
 function assignmentsFor(tasks: readonly ScheduleTask[], me: string, salt: string): ScheduleAssignment[] {
 	const out: ScheduleAssignment[] = [];
 	const seen = new Set<string>();
-	for (const task of tasks) {
+	// The server knows who is uploading and never tells them about their own tasks. "Me" is in `data.json`, which two people
+	// can share, so it only orders the rows: the tasks for "Me" go last and are the first to fall past the limit.
+	const mine = (task: ScheduleTask) => (me && task.assignee && memberKey(task.assignee) === me ? 1 : 0);
+	for (const task of [...tasks].sort((a, b) => mine(a) - mine(b))) {
 		if (task.done || task.cancelled || !task.assignee || task.assignee.includes("@")) continue;
 		const who = memberKey(task.assignee);
-		if (!who || who.includes("@") || who.length > MEMBER_KEY_MAX || (me && who === me)) continue;
+		if (!who || who.includes("@") || who.length > MEMBER_KEY_MAX) continue;
 		const identity = taskReminderIdentity(task);
 		if (seen.has(identity)) continue;
 		seen.add(identity);

@@ -234,6 +234,35 @@ describe("tasks going out", () => {
 		}
 	});
 
+	it("a guest leaves the calendar state of a shared vault as it was, and is not asked again", async () => {
+		const guest = { status: 200, json: { status: "inactive", guest: true, calendars: [], offered: [] } };
+		const refused = () => ({ status: 402, json: null });
+		const h = setup({ responses: { "GET /v1/calendar/changes": refused, "GET /v1/account": () => guest }, state: { calendarUploaded: true } });
+		const before = JSON.stringify(h.state);
+		await h.sync.run();
+		expect(h.sync.guest).toBe(true);
+		expect(h.sync.active).toBe(false);
+		await h.sync.run();
+		h.clock.t += 31_000;
+		await h.sync.loadLinks();
+		expect(JSON.stringify(h.state)).toBe(before);
+		expect(h.world.saves).toBe(0);
+		expect(h.calls.filter((c) => c.path.startsWith("/v1/calendar"))).toHaveLength(1);
+		// another account signing in on this device is judged on its own
+		h.world.token = "tok2";
+		expect(h.sync.guest).toBe(false);
+	});
+
+	it("a guest with the shared switch off does not mark the owner's events as removed", async () => {
+		const h = setup({
+			state: { calendarSync: false, calendarUploaded: true },
+			responses: { "PUT /v1/calendar/tasks": () => ({ status: 402, json: null }), "GET /v1/account": () => ({ status: 200, json: { guest: true } }) },
+		});
+		await h.sync.run();
+		expect(h.state.calendarUploaded).toBe(true);
+		expect(h.world.saves).toBe(0);
+	});
+
 	it("looking at the connections again within half a minute reuses the last answer", async () => {
 		const h = setup();
 		await h.sync.loadLinks();

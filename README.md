@@ -88,6 +88,7 @@ List, Board, Calendar and **Gantt**, from the **Layout** menu. **Group** by date
 - **Back.** Move or resize an event, or change its reminders, in the calendar app and the task follows (`⏳`/`📅`, `⏰`, `⏱️`, `🔔`) the next time Obsidian is open, as one **Undo** step, with a notice that says how many tasks changed. If you changed the same task in the vault meanwhile, the vault wins and the next upload puts the event back. Delete the event and the task stays on its date and loses `⏰` and `⏱️` (so it stops syncing); its `🔔` stays. Events you create by hand in the Obdoist calendar are ignored.
 - **Reminders.** A task with `🔔` can alert you from the calendar, from Obdoist, or both. **Reminders of synced tasks** chooses: calendar and Obdoist, calendar only (Obdoist and the email stay quiet about those tasks while the connection works), or Obdoist only (the event carries none).
 - **Privacy.** For synced tasks the server holds the title you chose, start, length and reminders until they are written to the calendar, plus an encrypted token that can reach the Obdoist calendar. Disconnecting revokes it. See the Connect README.
+- **Sharing a vault.** The sign-in token is kept in Obsidian's secret storage on each device, never in `data.json`, so each person signs in with their own account. Someone you invite needs no subscription (one covers up to 10 people): they receive assignment notices and can send them to you and to the other members who accepted. Give your own member note the address of your account as its `email`: that is how members reach you and how the plugin knows who "Me" is on your device.
 
 ## Task syntax
 
@@ -171,7 +172,7 @@ Changing the name **renames the note** too, so with Obsidian's "Automatically up
 
 The **⋯** menu sets or clears **Me**, opens the note, and deletes the member. The note goes to the trash, and the confirmation says how many tasks and comments mention them. Those keep the name, without a link.
 
-In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`.
+In **Settings → Me** type your name: if no member has it, Obdoist creates your member note. "Me" signs your comments by default and powers **Assigned to me**, the Layout option **Me** and the query `assigned: me`. Signed in to Obdoist Connect, "Me" is instead the member note whose email is your account's, on that device only, so two people on a shared vault are each their own "Me".
 
 ## Editing several tasks at once
 
@@ -344,6 +345,14 @@ npm run build   # type-check + bundle to main.js
 npm test        # vitest
 npm run dev     # watch mode (pair with the Hot Reload plugin)
 ```
+
+To try Obdoist Connect against its staging server, build into a separate test vault:
+
+```bash
+npm run build:staging -- "/path/to/test vault"
+```
+
+It installs the plugin there, pointing at `https://connect-staging.obdoist.com`, and leaves this folder's `main.js` alone. Every other build talks to production. Start the test vault empty: do not copy `data.json` into it.
 
 Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obdoist/`.
 

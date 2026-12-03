@@ -9,6 +9,9 @@ import { cleanLabelColors, isDoneStatus, parseLine } from "./codec";
 import { canSkipOccurrence, taskCovering } from "./cursor";
 import { addDays, today } from "./dates";
 import { datePatch, taskDate } from "./taskdates";
+import { CONNECT_ORIGIN } from "./connect/client";
+import { resolveMe, type MeSource } from "./connect/me";
+import { readConnectToken, storeConnectToken, withoutToken } from "./connect/token";
 import { cleanFeeds, feedSecretId, type CalendarFeed } from "./ics";
 import { IcsService, type CacheMap } from "./icsService";
 import { isBuiltinFilterId, navKey, type CustomFilter, type NavTarget, type Task } from "./model";
@@ -29,6 +32,9 @@ import { TaskDetailModal } from "./views/TaskDetail";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
+/** Per device and per vault, like the token it belongs to. */
+const ACCOUNT_EMAIL_KEY = "obdoist-account-email";
+
 export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
 	index!: TaskIndex;
@@ -43,6 +49,9 @@ export default class ObdoistPlugin extends Plugin {
 	private mcpClose: (() => Promise<void>) | null = null;
 	/** The `filters` array of an older `data.json`, kept (and written back) until the migration to notes has worked. */
 	private legacyFilters: unknown[] | null = null;
+	/** "Me" as saved in `data.json`. `settings.me` is who "Me" is on this device (see `connect/me.ts`). */
+	private savedMe = "";
+	meSource: MeSource = "manual";
 	private filterConflictShown = false;
 
 	async onload(): Promise<void> {
@@ -85,9 +94,12 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
 		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
 		this.settings.fundingSeen = this.settings.fundingSeen === true;
-		this.settings.accountToken = typeof this.settings.accountToken === "string" ? this.settings.accountToken : "";
 		const hadVaultKey = typeof this.settings.vaultKey === "string" && this.settings.vaultKey !== "";
 		if (!hadVaultKey) this.settings.vaultKey = crypto.randomUUID();
+		// A token an older version left in `data.json` may be someone else's, so it is dropped, not moved: this device signs in again.
+		const tokenInData = saved != null && "accountToken" in saved;
+		this.settings.accountToken = readConnectToken(this.app.secretStorage, this.settings.vaultKey);
+		this.savedMe = typeof this.settings.me === "string" ? this.settings.me : "";
 		const hadRefSalt = typeof this.settings.refSalt === "string" && this.settings.refSalt !== "";
 		if (!hadRefSalt) this.settings.refSalt = crypto.randomUUID();
 		this.settings.memberEmailProp = typeof this.settings.memberEmailProp === "string" && this.settings.memberEmailProp.trim() ? this.settings.memberEmailProp.trim() : DEFAULT_SETTINGS.memberEmailProp;
@@ -101,7 +113,7 @@ export default class ObdoistPlugin extends Plugin {
 		const language = languageSetting(this.settings.language);
 		const languageFixed = language !== this.settings.language;
 		this.settings.language = language;
-		if (droppedInboxScope || languageFixed || !hadVaultKey || !hadRefSalt) void this.saveSettings();
+		if (droppedInboxScope || languageFixed || tokenInData || !hadVaultKey || !hadRefSalt) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 
@@ -126,6 +138,10 @@ export default class ObdoistPlugin extends Plugin {
 
 		this.index = new TaskIndex(this.app, () => this.settings);
 		this.index.attach(this);
+		// a member note that gains or loses the account's email changes who "Me" is
+		this.registerEvent(this.index.on("changed", () => {
+			if (this.applyMe()) this.refreshViews();
+		}));
 		this.registerEvent(this.index.on("changed", () => this.warnFilterConflicts()));
 		this.editor = new TaskEditor(this.app, this.index, () => this.settings);
 		// every change offers to be undone
@@ -171,12 +187,16 @@ export default class ObdoistPlugin extends Plugin {
 			if (params.vault && params.vault !== this.app.vault.getName()) return;
 			this.settings.accountToken = token;
 			this.settings.connectLastError = "";
+			// a new sign-in can be another account
+			this.setAccountEmail("");
 			void this.saveSettings();
+			void this.loadAccountEmail();
 			if (settingTab.containerEl.isShown()) settingTab.display();
 			new Notice(t("connect.connected"));
 			uploadNow();
 		};
 		this.registerObsidianProtocolHandler("obdoist-connect", connect);
+		this.app.workspace.onLayoutReady(() => void this.loadAccountEmail());
 		// A task or project link from an email: obsidian://obdoist-open?vault=…&ref=…&project=…
 		this.registerObsidianProtocolHandler("obdoist-open", (params) => {
 			this.app.workspace.onLayoutReady(() => void this.openFromLink(params));
@@ -269,9 +289,67 @@ export default class ObdoistPlugin extends Plugin {
 		}
 	}
 
+	/** The email of the account signed in on this device, as last heard. Empty when signed out. */
+	get accountEmail(): string {
+		const kept: unknown = this.settings.accountToken ? this.app.loadLocalStorage(ACCOUNT_EMAIL_KEY) : null;
+		return typeof kept === "string" ? kept : "";
+	}
+
+	private setAccountEmail(email: string): void {
+		this.app.saveLocalStorage(ACCOUNT_EMAIL_KEY, email || null);
+		if (this.applyMe()) this.refreshViews();
+	}
+
+	/** Ask the server whose token this is. Offline, the last answer stands. */
+	private async loadAccountEmail(): Promise<void> {
+		const token = this.settings.accountToken;
+		if (!token) return this.setAccountEmail("");
+		try {
+			const res = await requestUrl({ url: `${CONNECT_ORIGIN}/v1/account`, headers: { authorization: `Bearer ${token}` }, throw: false });
+			const email: unknown = res.status === 200 ? (res.json as { email?: unknown } | null)?.email : undefined;
+			if (typeof email === "string" && token === this.settings.accountToken) this.setAccountEmail(email);
+		} catch (error) {
+			console.error("[obdoist] connect account", error);
+		}
+	}
+
+	/** Work out who "Me" is on this device. True when that changed. */
+	applyMe(): boolean {
+		const { me, source } = resolveMe(this.savedMe, this.accountEmail, this.index.members);
+		const changed = me !== this.settings.me || source !== this.meSource;
+		this.settings.me = me;
+		this.meSource = source;
+		return changed;
+	}
+
+	/** The person chose "Me", or a note it named was renamed or deleted. The caller saves. */
+	setMe(key: string): void {
+		this.savedMe = key;
+		this.settings.me = key;
+		this.applyMe();
+	}
+
+	/** A member note was renamed: both the saved "Me" and this device's follow it. */
+	renameMe(oldKey: string, newKey: string): boolean {
+		if (this.settings.me === oldKey) this.settings.me = newKey;
+		if (this.savedMe !== oldKey) return false;
+		this.savedMe = newKey;
+		return true;
+	}
+
+	/** Forget the account on this device. */
+	async disconnectAccount(): Promise<void> {
+		this.settings.accountToken = "";
+		this.settings.connectLastError = "";
+		this.setAccountEmail("");
+		await this.saveSettings();
+	}
+
 	async saveSettings(): Promise<void> {
 		this.applyCheckboxShape();
-		await this.saveData(this.legacyFilters ? { ...this.settings, filters: this.legacyFilters } : this.settings);
+		storeConnectToken(this.app.secretStorage, this.settings.vaultKey, this.settings.accountToken);
+		const data = { ...withoutToken(this.settings), me: this.savedMe };
+		await this.saveData(this.legacyFilters ? { ...data, filters: this.legacyFilters } : data);
 	}
 
 	/**

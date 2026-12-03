@@ -106,7 +106,7 @@ export interface Settings {
 	reminded: string[];
 	/** The funding note was closed or a link was followed. It is not shown again. */
 	fundingSeen: boolean;
-	/** Device token from the server. Empty means the paid path is off. */
+	/** Device token from the server. Empty means the paid path is off. Kept in secret storage, not in `data.json` (see `connect/token.ts`). */
 	accountToken: string;
 	/** Random id for this vault, sent with every upload so the server keeps each vault's reminders apart on a shared account. Not a secret. */
 	vaultKey: string;
@@ -436,10 +436,13 @@ export class ObdoistSettingTab extends PluginSettingTab {
 
 		// "Me": the default member (author of your comments). Typing a new name creates the member note.
 		this.plugin.index.refreshMembers();
+		this.plugin.applyMe();
 		const meSetting = new Setting(el).setName(t("set.me"));
 		const showMe = () => {
 			const m = this.plugin.index.members.find((x) => x.key === memberKey(s.me));
-			meSetting.setDesc(m ? `${t("set.me.desc")} ${m.name} · ${m.path}` : t("set.me.desc"));
+			const source = this.plugin.meSource;
+			const desc = source === "account" ? t("set.me.account", this.plugin.accountEmail) : source === "unmatched" ? t("set.me.unmatched", this.plugin.accountEmail) : t("set.me.desc");
+			meSetting.setDesc(m ? `${desc} ${m.name} · ${m.path}` : desc);
 			return m;
 		};
 		meSetting.addText((x) => {
@@ -447,13 +450,14 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			const list = el.createEl("datalist", { attr: { id: "tdt-members-list" } });
 			for (const m of this.plugin.index.members) list.createEl("option", { value: m.name });
 			x.inputEl.setAttr("list", "tdt-members-list");
+			x.setDisabled(this.plugin.meSource !== "manual");
 			x.inputEl.addEventListener("change", asHandler(async () => {
 				const v = x.inputEl.value.trim();
-				if (!v) s.me = "";
+				if (!v) this.plugin.setMe("");
 				else {
 					const member = await this.plugin.editor.run(() => this.plugin.editor.createMember(v));
 					if (!member) return;
-					s.me = member.key;
+					this.plugin.setMe(member.key);
 					x.setValue(member.name);
 				}
 				await this.plugin.saveSettings();
@@ -798,10 +802,12 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		if (!s.accountToken) return;
 		const sync = this.plugin.calendarSync;
 		// what the server says now: a connection made in the browser shows up when the tab is opened
-		const before = JSON.stringify([s.calendarLinks, s.calendarOffered]);
+		const before = JSON.stringify([s.calendarLinks, s.calendarOffered, sync?.guest]);
 		void sync?.loadLinks().then(() => {
-			if (JSON.stringify([s.calendarLinks, s.calendarOffered]) !== before) this.display();
+			if (JSON.stringify([s.calendarLinks, s.calendarOffered, sync?.guest]) !== before) this.display();
 		});
+		// the calendars come with a subscription
+		if (sync?.guest) return;
 		const save = async () => {
 			await this.plugin.saveSettings();
 			void sync?.run();
@@ -916,9 +922,11 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			return;
 		}
 		const connected = !!s.accountToken;
+		const guest = this.plugin.calendarSync?.guest === true;
 		group.addSetting((setting) => {
-			setting.setName(connected ? t("connect.connected") : t("connect.signIn"));
-			if (s.connectLastError) setting.setDesc(uploadErrorText(s.connectLastError, "connect.failed"));
+			setting.setName(guest ? t("connect.guest") : connected ? t("connect.connected") : t("connect.signIn"));
+			if (guest) setting.setDesc(t("connect.guest.desc"));
+			else if (s.connectLastError) setting.setDesc(uploadErrorText(s.connectLastError, "connect.failed"));
 			else if (!connected) setting.setDesc(t("cal.sync.needAccount"));
 			setting.addButton((b) =>
 				b.setButtonText(connected ? t("connect.manage") : t("connect.signIn")).onClick(() => {
@@ -928,9 +936,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			if (connected) {
 				setting.addButton((b) =>
 					b.setButtonText(t("connect.disconnect")).onClick(async () => {
-						s.accountToken = "";
-						s.connectLastError = "";
-						await this.plugin.saveSettings();
+						await this.plugin.disconnectAccount();
 						this.display();
 					}),
 				);

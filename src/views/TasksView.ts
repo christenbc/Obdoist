@@ -1465,16 +1465,18 @@ export class TasksView extends ItemView {
 				e.stopPropagation();
 				const menu = new Menu();
 				menu.addItem((i) => i.setTitle(t("member.edit")).setIcon("pencil").onClick(() => new MemberDialog(this.plugin, m).open()));
-				menu.addItem((i) =>
-					i
-						.setTitle(s.me === m.key ? t("member.unsetMe") : t("member.asMe"))
-						.setIcon("user-check")
-						.onClick(async () => {
-							s.me = s.me === m.key ? "" : m.key;
-							await this.plugin.saveSettings();
-							this.plugin.refreshViews();
-						}),
-				);
+				// with an Obdoist Connect account, "Me" follows its email and is not picked
+				if (this.plugin.meSource === "manual")
+					menu.addItem((i) =>
+						i
+							.setTitle(s.me === m.key ? t("member.unsetMe") : t("member.asMe"))
+							.setIcon("user-check")
+							.onClick(async () => {
+								this.plugin.setMe(s.me === m.key ? "" : m.key);
+								await this.plugin.saveSettings();
+								this.plugin.refreshViews();
+							}),
+					);
 				menu.addItem((i) => i.setTitle(t("member.openNote")).setIcon("file-text").onClick(() => void this.app.workspace.openLinkText(m.path, "", false)));
 				menu.addSeparator();
 				menu.addItem((i) =>

@@ -30,10 +30,7 @@ export async function memberRenamed(plugin: ObdoistPlugin, oldKey: string, newKe
 	if (oldKey === newKey) return;
 	const s = plugin.settings;
 	let changed = false;
-	if (s.me === oldKey) {
-		s.me = newKey;
-		changed = true;
-	}
+	if (plugin.renameMe(oldKey, newKey)) changed = true;
 	for (const v of Object.values(s.views)) {
 		if (v.assignee === oldKey) {
 			v.assignee = newKey;
@@ -53,7 +50,7 @@ export async function confirmDeleteMember(plugin: ObdoistPlugin, member: Member)
 	const ok = await plugin.editor.run(() => plugin.editor.deleteMember(member));
 	if (!ok) return false;
 	if (plugin.settings.me === member.key) {
-		plugin.settings.me = "";
+		plugin.setMe("");
 		await plugin.saveSettings();
 	}
 	plugin.refreshViews();
