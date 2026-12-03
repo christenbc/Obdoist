@@ -1,3 +1,5 @@
+import { targetElement } from "../dom";
+
 /** Horizontal travel (px) that turns a finger move into a swipe. */
 export const SWIPE_MIN = 48;
 /** The move must be at least this many times wider than tall, so vertical scrolling never counts. */
@@ -54,7 +56,7 @@ export function enableDrawerSwipe(host: DrawerSwipeHost): void {
 		start = null;
 		done = false;
 		if (!host.enabled() || e.touches.length !== 1) return;
-		const target = e.target instanceof HTMLElement ? e.target : null;
+		const target = targetElement(e.target);
 		if (!target || ownsHorizontalGesture(target)) return;
 		if (horizontalScroller(target, root)) return;
 		const t = e.touches[0];

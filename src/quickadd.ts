@@ -400,7 +400,7 @@ export class QuickAddModal extends Modal {
 			};
 			desc.addEventListener("input", grow);
 			this.descLinks = attachLinkSuggest(this.app, desc);
-			setTimeout(() => {
+			window.setTimeout(() => {
 				grow();
 				desc.focus();
 			}, 0);
@@ -420,7 +420,7 @@ export class QuickAddModal extends Modal {
 		cancel.addEventListener("click", () => this.close());
 		add.addEventListener("click", () => void this.submit());
 		const onEnter = (e: KeyboardEvent) => {
-			if (e.target instanceof HTMLButtonElement) return;
+			if ((e.target as Node | null)?.instanceOf(HTMLButtonElement)) return;
 			if (this.titleLinks?.busy() || this.titleTags?.busy() || this.titleProjects?.busy() || this.titleParents?.busy() || this.descLinks?.busy()) return; // Enter picks a suggestion
 			if (this.pasteLines?.length && e.key === "Enter") {
 				e.preventDefault();
@@ -444,7 +444,7 @@ export class QuickAddModal extends Modal {
 				if (this.input?.isConnected) this.sync();
 			});
 		}
-		setTimeout(() => this.input.focus(), 30);
+		window.setTimeout(() => this.input.focus(), 30);
 	}
 
 	/** What the chips show: the title's natural language, unless a chip was edited. */
@@ -599,7 +599,7 @@ export class QuickAddModal extends Modal {
 					e.preventDefault();
 					if (this.takeSubtaskInput()) this.redrawDeps(true);
 				});
-				if (focusSub) setTimeout(() => input.focus(), 0);
+				if (focusSub) window.setTimeout(() => input.focus(), 0);
 			});
 		}
 		if (this.depActive("blockedBy")) {
@@ -729,7 +729,7 @@ export class QuickAddModal extends Modal {
 			};
 			input.addEventListener("input", render);
 			render();
-			setTimeout(() => input.focus(), 0);
+			window.setTimeout(() => input.focus(), 0);
 		}, { width: 320 });
 	}
 

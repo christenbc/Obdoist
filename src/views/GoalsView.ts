@@ -481,7 +481,7 @@ function dragToReorder(box: HTMLInputElement, rows: HTMLElement[], from: number,
 				r.setCssProps({ transform: "" });
 			}
 			swallowClick = true;
-			setTimeout(() => (swallowClick = false), 0);
+			window.setTimeout(() => (swallowClick = false), 0);
 			if (to !== from) move(to);
 		};
 		box.addEventListener("pointermove", onMove);

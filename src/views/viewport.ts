@@ -25,7 +25,7 @@ export function fitModalToViewport(modal: Modal): () => void {
 	};
 	const scrollFocused = () => {
 		const el = document.activeElement;
-		if (el instanceof HTMLElement && modal.contentEl.contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.scrollIntoView({ block: "nearest" });
+		if (el?.instanceOf(HTMLElement) && modal.contentEl.contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.scrollIntoView({ block: "nearest" });
 	};
 
 	update();

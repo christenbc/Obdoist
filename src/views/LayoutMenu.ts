@@ -3,7 +3,7 @@ import { DEFAULT_VIEW } from "../settings";
 import { renderPriorityPicker } from "./PriorityPicker";
 import { t } from "../i18n";
 import type { Member } from "../members";
-import type { GroupBy, Priority, SortBy, ViewMode, ViewState } from "../model";
+import type { GroupBy, SortBy, ViewMode, ViewState } from "../model";
 
 interface Opts {
 	anchor: HTMLElement;
@@ -163,7 +163,7 @@ export function openLayoutMenu(opts: Opts): void {
 		pop.createDiv({ cls: "tdt-pop-section", text: "Filter" });
 		row(
 			t("layout.priority"),
-			(c) => renderPriorityPicker(c, state.priority, (p) => commit({ priority: p as ViewState["priority"] }), { withAll: true }),
+			(c) => renderPriorityPicker(c, state.priority, (p) => commit({ priority: p }), { withAll: true }),
 			state.priority !== 0,
 		);
 		row(

@@ -88,7 +88,7 @@ function pinHeatScroll(scroller: HTMLElement, id: string, mode: HabitsLayout["mo
 	const finish = (tries: number) => {
 		if (!scroller.isConnected) return;
 		if (!place() && tries > 0) {
-			requestAnimationFrame(() => finish(tries - 1));
+			window.requestAnimationFrame(() => finish(tries - 1));
 			return;
 		}
 		arm = true;
@@ -96,7 +96,7 @@ function pinHeatScroll(scroller: HTMLElement, id: string, mode: HabitsLayout["mo
 	};
 	place();
 	// the line's width is the sum of its cells, which lands a frame after the first measure
-	requestAnimationFrame(() => requestAnimationFrame(() => finish(2)));
+	window.requestAnimationFrame(() => window.requestAnimationFrame(() => finish(2)));
 }
 
 export function renderHabits(el: HTMLElement, input: HabitsInput): void {

@@ -149,7 +149,7 @@ export class TaskIndex extends Events {
 		if (folder) {
 			for (const f of this.app.vault.getMarkdownFiles()) {
 				if (!f.path.startsWith(folder + "/")) continue;
-				const fm = this.app.metadataCache.getFileCache(f)?.frontmatter as Record<string, unknown> | undefined;
+				const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
 				list.push(memberFromFile(f.path, f.basename, fm, this.getSettings().memberEmailProp));
 			}
 		}
@@ -168,7 +168,7 @@ export class TaskIndex extends Events {
 		const notes: FilterNote[] = [];
 		for (const f of this.app.vault.getMarkdownFiles()) {
 			if (!this.isFilterFile(f.path)) continue;
-			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter as Record<string, unknown> | undefined;
+			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
 			const filter = filterFromFile(f.path, f.basename, fm);
 			if (filter) notes.push({ filter, mtime: f.stat?.mtime ?? 0 });
 		}
@@ -375,7 +375,7 @@ export class TaskIndex extends Events {
 			const contents = await Promise.all(slice.map((f) => vault.cachedRead(f)));
 			slice.forEach((f, k) => this.setFile(f.path, contents[k]));
 			// keep the UI responsive on big vaults
-			if (i + CHUNK < candidates.length) await new Promise((r) => setTimeout(r, 0));
+			if (i + CHUNK < candidates.length) await new Promise((r) => window.setTimeout(r, 0));
 		}
 		this.built = true;
 		this.building = null;

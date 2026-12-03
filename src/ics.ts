@@ -250,7 +250,7 @@ export function parseIcs(source: string, opts: ParseOptions): ExtEvent[] {
 				const next = it.next();
 				if (!next) break;
 				const d = ev.getOccurrenceDetails(next);
-				const item = d.item as ICAL.Event;
+				const item = d.item;
 				const sTz = item === ev ? startTz : (tzidOf(item.component, "dtstart") ?? startTz);
 				const eTz = item === ev ? endTz : (tzidOf(item.component, "dtend") ?? sTz);
 				const start = momentOf(d.startDate, sTz, tz);

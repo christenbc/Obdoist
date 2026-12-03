@@ -11,6 +11,7 @@ import { packLanes } from "../extlayout";
 import { ExtEventModal } from "./ExtEventModal";
 import { createDaySwipe } from "./dayswipe";
 import { applyToDragged, beginTaskDrag, droppedTasks, endTaskDrag, renderRow, toggleTask, type UICtx } from "./TaskRow";
+import { targetElement } from "../dom";
 
 const HOUR_PX = 48;
 const SNAP_MIN = 15;
@@ -496,7 +497,7 @@ function layout(tasks: Task[]): Placed[] {
 		.map((task) => {
 			const start = toMin(task.time!);
 			const dur = Math.max(SNAP_MIN, task.duration ?? DEFAULT_DURATION);
-			return { task, start, end: Math.min(1440, start + dur), lane: 0, lanes: 1 } as Placed;
+			return { task, start, end: Math.min(1440, start + dur), lane: 0, lanes: 1 };
 		})
 		.sort((a, b) => a.start - b.start || b.end - a.end);
 
@@ -922,7 +923,7 @@ function renderTimeGrid(
 		(e: TouchEvent) => {
 			touch = undefined;
 			if (e.touches.length !== 1) return;
-			const target = e.target instanceof HTMLElement ? e.target : null;
+			const target = targetElement(e.target);
 			if (!target || target.closest(".tdt-tg-resize, input, textarea, select, [contenteditable='true']")) return;
 			const f = e.touches[0];
 			touch = { x: f.clientX, y: f.clientY, lastX: f.clientX, lastT: e.timeStamp, v: 0, claimed: false };

@@ -24,7 +24,7 @@ export function isCovered(covered: ReadonlySet<string>, task: Parameters<typeof 
 function hostFor(plugin: ObdoistPlugin): CalendarHost {
 	const settings = plugin.settings;
 	return {
-		state: settings as unknown as CalendarState,
+		state: settings,
 		accountToken: () => settings.accountToken,
 		vaultKey: () => settings.vaultKey,
 		refSalt: () => settings.refSalt,

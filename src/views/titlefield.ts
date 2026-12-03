@@ -1,3 +1,5 @@
+import { targetElement } from "../dom";
+
 /**
  * Task names are one markdown line. The field still wraps and grows so a long
  * name stays fully visible in the create and edit dialogs. While the field is
@@ -56,7 +58,7 @@ export function bindTitleField(el: HTMLTextAreaElement): () => void {
 		grow();
 	});
 	ro.observe(el);
-	requestAnimationFrame(grow);
+	window.requestAnimationFrame(grow);
 
 	return () => {
 		ro.disconnect();
@@ -103,7 +105,7 @@ export function bindTitlePreview(el: HTMLTextAreaElement, render: (host: HTMLEle
 		paint();
 	};
 	const onDown = (ev: MouseEvent) => {
-		if (ev.target instanceof Element && ev.target.closest("a")) return;
+		if (targetElement(ev.target)?.closest("a")) return;
 		ev.preventDefault();
 		source = true;
 		paint();

@@ -8,7 +8,7 @@ import { BlockedError, CycleError, StaleError, type SectionRef } from "../editor
 import { summarize } from "../habits";
 import type ObdoistPlugin from "../main";
 import type { Task } from "../model";
-import type { AddTaskInput, ApiResult, CommentInput, ObdoistApi, TaskRef, UpdateTaskInput, Written } from "./api";
+import type { AddTaskInput, ApiResult, ObdoistApi, TaskRef, Written } from "./api";
 import { resolveTask, runQuery, toDetail, toView } from "./tasks";
 
 const TOKEN_KEY = "mcp-token";
