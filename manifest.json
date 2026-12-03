@@ -3,7 +3,7 @@
   "name": "Obdoist",
 	"version": "0.31.1",
   "minAppVersion": "1.7.2",
-  "description": "Inspired by Todoist. Inbox, Today, Upcoming, projects, labels, habits and goals, in list, board, calendar and Gantt, over plain Markdown in the Obsidian Tasks emoji format. Reminders, assignees, filters and an optional local AI server.",
+  "description": "Todoist-style task views over plain Markdown: Inbox, Today, Upcoming, projects, labels, habits and goals in list, board, calendar and Gantt. Reads and writes the Tasks emoji format.",
   "author": "Christen",
   "isDesktopOnly": false,
   "fundingUrl": {
