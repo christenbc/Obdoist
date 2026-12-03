@@ -200,7 +200,6 @@ export default class ObdoistPlugin extends Plugin {
 		void this.mcpClose?.();
 		this.mcpClose = null;
 		document.body.classList.remove("tdt-check-circle", "tdt-check-rounded", "tdt-check-square");
-		this.app.workspace.detachLeavesOfType(VIEW_TYPE);
 	}
 
 	/** Start or stop the loopback server so it matches Settings → AI access. */
