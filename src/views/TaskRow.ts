@@ -530,7 +530,6 @@ function paintDragCount(e: DragEvent, source: HTMLElement, n: number): void {
 	const rect = source.getBoundingClientRect();
 	host.classList.add("tdt-drag-image");
 	host.style.width = `${rect.width}px`;
-	host.setCssProps({ top: "-1000px", left: "0" });
 	document.body.appendChild(host);
 	const ox = Number.isFinite(e.offsetX) ? e.offsetX : Math.round(rect.width / 2);
 	const oy = Number.isFinite(e.offsetY) ? e.offsetY : 12;

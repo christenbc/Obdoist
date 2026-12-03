@@ -150,7 +150,7 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 			continue;
 		}
 		const { goal, span } = r;
-		label.setCssProps({ "padding-left": "8px" });
+		label.addClass("is-goal");
 		const title = label.createDiv({ cls: `tdt-gantt-title${goal.status === "completed" || goal.status === "abandoned" ? " is-done" : ""}`, text: goal.note });
 		owner.registerDomEvent(title, "click", () => input.open(goal));
 		if (!span) continue;

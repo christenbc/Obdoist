@@ -17,7 +17,8 @@ export function collapseNewlines(value: string, caret: number): { value: string;
 /** Size a textarea to its wrapped text. */
 export function autosizeTextarea(el: HTMLTextAreaElement): void {
 	if (!el.isConnected || el.clientWidth === 0) return;
-	el.setCssProps({ height: "auto" });
+	el.addClass("tdt-autogrow");
+	el.style.height = "";
 	el.style.height = `${el.scrollHeight}px`;
 }
 

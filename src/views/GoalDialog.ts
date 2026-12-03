@@ -218,13 +218,13 @@ export class GoalDialog extends Modal {
 			return;
 		}
 		const why = this.descWrap.createEl("textarea", {
-			cls: "tdt-detail-desc tdt-desc-text",
+			cls: "tdt-detail-desc tdt-desc-text tdt-autogrow",
 			attr: { placeholder: t("goals.why.ph"), rows: "1", "aria-label": t("goals.why") },
 		});
 		why.value = this.draft.why;
 		this.whyEl = why;
 		const grow = () => {
-			why.setCssProps({ height: "auto" });
+			why.style.height = "";
 			why.style.height = `${Math.min(why.scrollHeight, 280)}px`;
 		};
 		why.addEventListener("input", () => {
