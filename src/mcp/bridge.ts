@@ -27,7 +27,7 @@ export function vaultKey(plugin: ObdoistPlugin): string {
 
 /** Per vault, on this device. Not written to data.json, so Sync does not carry it. */
 export function mcpToken(plugin: ObdoistPlugin): string {
-	const cur = plugin.app.loadLocalStorage(TOKEN_KEY);
+	const cur: unknown = plugin.app.loadLocalStorage(TOKEN_KEY);
 	if (typeof cur === "string" && /^[a-f0-9]{64}$/.test(cur)) return cur;
 	const next = randomToken();
 	plugin.app.saveLocalStorage(TOKEN_KEY, next);

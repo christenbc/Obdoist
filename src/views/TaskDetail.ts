@@ -51,6 +51,11 @@ interface Draft {
 	reminders: ReminderOffset[];
 }
 
+/** Writes one field of a draft. The key and the value are tied together by the type, so no cast is needed. */
+function setDraftField<K extends keyof Draft>(draft: Draft, key: K, value: Draft[K]): void {
+	draft[key] = value;
+}
+
 const DRAFT_KEYS: (keyof Draft)[] = ["title", "date", "deadline", "time", "priority", "assignee", "project", "goal", "recurrence", "labels", "description"];
 
 function snapshot(task: Task): Draft {
@@ -215,7 +220,7 @@ export class TaskDetailModal extends Modal {
 			if (this.history[this.historyAt]) this.history[this.historyAt] = next;
 			// fold in outside changes to what the user has not touched
 			const fresh = snapshot(next);
-			for (const k of DRAFT_KEYS) if (this.draft[k] === this.base[k]) (this.draft[k] as Draft[typeof k]) = fresh[k];
+			for (const k of DRAFT_KEYS) if (this.draft[k] === this.base[k]) setDraftField(this.draft, k, fresh[k]);
 			if (remindersEqual(this.draft.reminders, this.base.reminders)) this.draft.reminders = fresh.reminders.map((r) => ({ ...r }));
 			this.base = fresh;
 			if (!this.depDirty()) {

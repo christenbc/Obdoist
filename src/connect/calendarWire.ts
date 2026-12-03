@@ -6,7 +6,7 @@ import type ObdoistPlugin from "../main";
 import type { Task } from "../model";
 import { taskReminderIdentity } from "../reminders";
 import { CONNECT_ORIGIN } from "./client";
-import { CalendarSync, type CalendarHost, type CalendarState } from "./calendarSync";
+import { CalendarSync, type CalendarHost } from "./calendarSync";
 import { headerOf, parseRetryAfter } from "./uploadPolicy";
 
 const QUIET_MS = 30_000;

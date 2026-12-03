@@ -208,11 +208,13 @@ export function planPaste(data: ClipboardBag | null | undefined): PastePlan | nu
 }
 
 async function readPaths(paths: string[]): Promise<File[]> {
-	let fs: { promises: { readFile(path: string): Promise<Uint8Array> } };
-	let pathMod: { basename(path: string): string };
+	type FsLike = { promises: { readFile(path: string): Promise<Uint8Array> } };
+	type PathLike = { basename(path: string): string };
+	let fs: FsLike;
+	let pathMod: PathLike;
 	try {
-		fs = require("fs");
-		pathMod = require("path");
+		fs = require("fs") as FsLike;
+		pathMod = require("path") as PathLike;
 	} catch (e) {
 		console.error("[obdoist]", e);
 		return [];
