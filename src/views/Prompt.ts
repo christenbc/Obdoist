@@ -17,8 +17,8 @@ export interface PromptColor {
 	value?: string;
 	clearLabel: string;
 	saved: readonly string[];
-	onRemember(hex: string): void;
-	onForget(hex: string): void;
+	onRemember: (hex: string) => void;
+	onForget: (hex: string) => void;
 }
 
 export interface PromptOptions {

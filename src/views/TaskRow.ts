@@ -26,7 +26,7 @@ import type ObdoistPlugin from "../main";
 
 /** Menu title with the member's avatar next to the name. */
 function personTitle(plugin: ObdoistPlugin, name: string): DocumentFragment {
-	const frag = document.createDocumentFragment();
+	const frag = createFragment();
 	const wrap = frag.createSpan({ cls: "tdt-menu-person" });
 	avatarCircle(wrap, plugin, name, { small: true });
 	wrap.createSpan({ text: name });
@@ -40,7 +40,7 @@ function personTitle(plugin: ObdoistPlugin, name: string): DocumentFragment {
  * ("ProjectInbox").
  */
 function withCurrent(label: string, current: string): DocumentFragment {
-	const frag = document.createDocumentFragment();
+	const frag = createFragment();
 	frag.createSpan({ text: `${label} ` });
 	frag.createSpan({ cls: "tdt-menu-current", text: current });
 	return frag;
@@ -521,10 +521,7 @@ function paintDragCount(e: DragEvent, source: HTMLElement, n: number): void {
 	const ghost = document.querySelector<HTMLElement>(".tdt-drag-ghost");
 	const host = ghost ?? (source.cloneNode(true) as HTMLElement);
 	if (!host.querySelector(".tdt-drag-count")) {
-		const badge = document.createElement("span");
-		badge.className = "tdt-drag-count";
-		badge.textContent = String(n);
-		host.appendChild(badge);
+		host.createSpan({ cls: "tdt-drag-count", text: String(n) });
 	}
 	if (ghost || !e.dataTransfer) return;
 	const rect = source.getBoundingClientRect();

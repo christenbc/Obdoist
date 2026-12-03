@@ -16,18 +16,21 @@ export function collapseNewlines(value: string, caret: number): { value: string;
 	};
 }
 
-/** The height a textarea needs for its wrapped text, measured while its height is left to the content. */
-export function textareaContentHeight(el: HTMLTextAreaElement): number {
-	el.addClass("tdt-autosizing");
-	const height = el.scrollHeight;
-	el.removeClass("tdt-autosizing");
-	return height;
+/**
+ * Size a textarea to its wrapped text, to at most `max` px. The height sits in `--tdt-h`, which
+ * `.tdt-autosize` in styles.css turns into the height; with the variable removed the height follows
+ * the content, which is how it is measured.
+ */
+export function fitTextarea(el: HTMLTextAreaElement, max = Infinity): void {
+	el.addClass("tdt-autosize");
+	el.style.removeProperty("--tdt-h");
+	el.style.setProperty("--tdt-h", `${Math.min(el.scrollHeight, max)}px`);
 }
 
 /** Size a textarea to its wrapped text. */
 export function autosizeTextarea(el: HTMLTextAreaElement): void {
 	if (!el.isConnected || el.clientWidth === 0) return;
-	el.style.height = `${textareaContentHeight(el)}px`;
+	fitTextarea(el);
 }
 
 /**
@@ -74,14 +77,10 @@ export function bindTitleField(el: HTMLTextAreaElement): () => void {
 export function bindTitlePreview(el: HTMLTextAreaElement, render: (host: HTMLElement, text: string) => void, startInSource = false): () => void {
 	const parent = el.parentElement;
 	if (!parent) return () => {};
-	const field = document.createElement("div");
-	field.className = "tdt-title-field";
+	const field = createDiv({ cls: "tdt-title-field" });
 	parent.insertBefore(field, el);
 	field.appendChild(el);
-	const preview = document.createElement("div");
-	preview.className = "tdt-title-preview";
-	preview.setAttribute("aria-hidden", "true");
-	field.appendChild(preview);
+	const preview = field.createDiv({ cls: "tdt-title-preview", attr: { "aria-hidden": "true" } });
 
 	let source = startInSource;
 	const paint = () => {

@@ -114,7 +114,7 @@ function assigneeItems(h: BulkHost): Fill {
 	return (m) => {
 		for (const mem of h.plugin.index.members) {
 			m.addItem((i) => {
-				const frag = document.createDocumentFragment();
+				const frag = createFragment();
 				const wrap = frag.createSpan({ cls: "tdt-menu-person" });
 				avatarCircle(wrap, h.plugin, mem.name, { small: true });
 				wrap.createSpan({ text: mem.name });

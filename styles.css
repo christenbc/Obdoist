@@ -609,7 +609,7 @@ button.tdt-yr-title:hover { color: var(--tdt-accent); }
 .tdt-pop {
 	position: fixed; z-index: var(--layer-popover, 30);
 	background: var(--background-primary); border: 1px solid var(--background-modifier-border);
-	border-radius: 12px; box-shadow: var(--shadow-l); padding: 12px; max-height: 80vh; overflow-y: auto; overscroll-behavior: contain;
+	border-radius: 12px; box-shadow: var(--shadow-l); padding: 12px; max-height: var(--tdt-pop-mh, 80vh); overflow-y: auto; overscroll-behavior: contain;
 }
 .tdt-pop.is-sheet {
 	left: 0; right: 0; top: auto; width: auto !important;
@@ -722,8 +722,8 @@ textarea.tdt-detail-title {
 	white-space: pre-wrap; min-height: calc(1.35em + 12px); field-sizing: fixed;
 }
 .tdt-detail-desc { width: 100%; resize: none; min-height: 60px; }
-/* while a textarea is measured, its inline height steps aside so scrollHeight is the content height */
-textarea.tdt-autosizing { height: auto !important; }
+/* the height of a textarea that fits its text, set by fitTextarea in --tdt-h */
+textarea.tdt-autosize { height: var(--tdt-h, auto); }
 .tdt-section { margin-top: 16px; }
 .tdt-section-title { font-weight: 600; margin-bottom: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-sub, .tdt-dep { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); cursor: pointer; }
@@ -1328,7 +1328,6 @@ button.tdt-fold-head:hover { color: var(--text-normal); }
 /* popovers used by the dialog sit above the modal (Obsidian's menu/suggest layer stays above them) */
 .tdt-pop-backdrop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 1); }
 .tdt-pop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 2); }
-.tdt-pop.is-measuring { max-height: none !important; }
 .tdt-detail-pop { padding: 6px; }
 .tdt-pop-list { display: flex; flex-direction: column; }
 .tdt-pop-list.is-separated, .tdt-pop-field { border-top: 1px solid var(--background-modifier-border); margin-top: 6px; padding-top: 6px; }

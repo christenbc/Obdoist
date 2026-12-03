@@ -14,10 +14,10 @@ export interface GoalsPageInput {
 	todayS: string;
 	folder: string;
 	open(goal: Goal): void;
-	setStatus(goal: Goal, status: GoalStatus): void;
+	setStatus: (goal: Goal, status: GoalStatus) => void;
 	/** average 30-day rate of the goal's habits (0–1), or null when it has none with a log */
 	rhythm(goal: Goal): number | null;
-	setLayout(next: GoalsLayout): void;
+	setLayout: (next: GoalsLayout) => void;
 	/** the saved manual order (goal keys), and a way to change it */
 	order: string[];
 	setOrder(next: string[]): void;
@@ -41,7 +41,7 @@ export interface GoalBannerInput {
 	todayS: string;
 	/** average 30-day rate of the goal's habits (0–1), or null when it has none with a log */
 	rhythm: number | null;
-	setStatus(status: GoalStatus): void;
+	setStatus: (status: GoalStatus) => void;
 	toggleKeyResult(kr: KeyResult): void;
 	addKeyResult(text: string): void;
 	editKeyResult(kr: KeyResult, text: string): void;

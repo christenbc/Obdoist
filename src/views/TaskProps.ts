@@ -49,7 +49,7 @@ export interface PropHost {
 	/** A picker wrote into `draft`. */
 	onChange(): void;
 	/** Quick add: the Parent chip. Absent in the task dialog. */
-	onPickParent?(anchor: HTMLElement): void;
+	onPickParent?: (anchor: HTMLElement) => void;
 	/** Attachments and "create note". Absent when the caller has nowhere to keep them. */
 	note?: NoteAttach;
 }

@@ -104,15 +104,14 @@ export function openPopover(anchor: HTMLElement, build: (ctx: PopoverCtx) => voi
 		pop.style.width = `${width}px`;
 		pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(origin.left)))}px`;
 		// Measure the content, then cap the box to the gap under or over the anchor so a tall list scrolls inside the screen.
-		pop.addClass("is-measuring");
+		pop.style.setProperty("--tdt-pop-mh", "none");
 		const frame = popoverFrame({
 			natural: pop.scrollHeight,
 			anchorTop: origin.top,
 			anchorBottom: origin.bottom,
 			viewport: window.innerHeight,
 		});
-		pop.removeClass("is-measuring");
-		pop.style.maxHeight = `${frame.maxHeight}px`;
+		pop.style.setProperty("--tdt-pop-mh", `${frame.maxHeight}px`);
 		pop.style.top = `${frame.top}px`;
 	};
 	const ctx: PopoverCtx = { pop, close, place };
@@ -135,7 +134,7 @@ export interface PopItem {
 	endIcon?: string;
 	/** nesting level; each step indents the row */
 	depth?: number;
-	onClick(): void;
+	onClick: () => void;
 }
 
 /**

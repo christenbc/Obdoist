@@ -281,10 +281,10 @@ function renderWeek(root: HTMLElement, week: DayLoad[], clashes: Clash[], deadli
 /** Date, then each task title, so a `[[link]]` inside a title opens that note. */
 function renderClash(parent: HTMLElement, clash: Clash, nice: (d: string) => string, env: AvatarEnv): void {
 	const line = parent.createDiv();
-	for (const bit of t("dash.clashPair", "\u0001", "\u0002", "\u0003").split(/(\u0001|\u0002|\u0003)/)) {
-		if (bit === "\u0001") line.appendText(nice(clash.date));
-		else if (bit === "\u0002") renderInline(line.createSpan(), clash.a, env.app, clash.pathA, env.owner);
-		else if (bit === "\u0003") renderInline(line.createSpan(), clash.b, env.app, clash.pathB, env.owner);
+	for (const bit of t("dash.clashPair", "\uE000", "\uE001", "\uE002").split(/([\uE000-\uE002])/)) {
+		if (bit === "\uE000") line.appendText(nice(clash.date));
+		else if (bit === "\uE001") renderInline(line.createSpan(), clash.a, env.app, clash.pathA, env.owner);
+		else if (bit === "\uE002") renderInline(line.createSpan(), clash.b, env.app, clash.pathB, env.owner);
 		else if (bit) line.appendText(bit);
 	}
 }
