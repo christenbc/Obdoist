@@ -120,7 +120,7 @@ export function enableTouchDrag(host: TouchDragHost): { lastWasTouch(): boolean 
 			}
 		}
 		if (moved) hover();
-		raf = requestAnimationFrame(autoscroll);
+		raf = window.requestAnimationFrame(autoscroll);
 	};
 
 	const begin = () => {
@@ -144,14 +144,14 @@ export function enableTouchDrag(host: TouchDragHost): { lastWasTouch(): boolean 
 		navigator.vibrate?.(15);
 		fire(row, "dragstart", dt, pos.x, pos.y);
 		hover();
-		raf = requestAnimationFrame(autoscroll);
+		raf = window.requestAnimationFrame(autoscroll);
 	};
 
 	const finish = (drop: boolean) => {
 		cancelPending();
 		if (!active || !dt) return;
 		active = false;
-		cancelAnimationFrame(raf);
+		window.cancelAnimationFrame(raf);
 		const t = target;
 		if (t) {
 			if (drop && accepted) fire(t, "drop", dt, pos.x, pos.y);

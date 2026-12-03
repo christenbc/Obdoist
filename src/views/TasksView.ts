@@ -179,7 +179,7 @@ export class TasksView extends ItemView {
 			if (e.key === "Escape" && this.rootEl.hasClass("is-drawer-open")) {
 				e.stopPropagation();
 				this.setDrawer(false);
-			} else if (e.key === "Escape" && this.selection.selecting && !(e.target instanceof HTMLInputElement)) {
+			} else if (e.key === "Escape" && this.selection.selecting && !(e.target as Node | null)?.instanceOf(HTMLInputElement)) {
 				e.stopPropagation();
 				endSelection(this.bulkHost());
 			}
@@ -1132,7 +1132,7 @@ export class TasksView extends ItemView {
 		};
 		apply();
 		// the list's height is sometimes not ready in the same turn the DOM is built
-		if (top > 0 && el.scrollTop + 1 < top) requestAnimationFrame(apply);
+		if (top > 0 && el.scrollTop + 1 < top) window.requestAnimationFrame(apply);
 	}
 
 	private renderContent(): void {

@@ -445,9 +445,9 @@ function pickFiles(doc: Document, onAdd: (files: File[]) => void): void {
 	input.value = "";
 	input.onchange = () => {
 		const list: File[] = [];
-		const picked = input!.files;
+		const picked = input.files;
 		if (picked) for (let i = 0; i < picked.length; i++) list.push(picked[i]);
-		input!.value = "";
+		input.value = "";
 		if (list.length) onAdd(list);
 	};
 	input.click();

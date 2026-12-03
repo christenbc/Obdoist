@@ -14,7 +14,7 @@ const KEYS: ViewFilterKey[] = ["priority", "label", "assignee", "hideBlocked", "
 
 /** Layout filters of a view that differ from their default, in menu order. */
 export function activeViewFilters(view: ViewState): ActiveViewFilter[] {
-	return KEYS.filter((k) => view[k] !== DEFAULT_VIEW[k]).map((key) => ({ key, clear: { [key]: DEFAULT_VIEW[key] } as Partial<ViewState> }));
+	return KEYS.filter((k) => view[k] !== DEFAULT_VIEW[k]).map((key) => ({ key, clear: { [key]: DEFAULT_VIEW[key] } }));
 }
 
 /** The change that switches every given filter off at once. */

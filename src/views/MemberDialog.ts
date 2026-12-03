@@ -155,7 +155,7 @@ export class MemberDialog extends Modal {
 			});
 		}
 		this.refresh();
-		setTimeout(() => this.nameEl.focus(), 30);
+		window.setTimeout(() => this.nameEl.focus(), 30);
 	}
 
 	onClose(): void {

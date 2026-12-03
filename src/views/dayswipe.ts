@@ -40,7 +40,7 @@ export function createDaySwipe(o: DaySwipeOptions): DaySwipe {
 	const idleMs = o.idleMs ?? 110;
 	let last = -Infinity;
 	let phase: "idle" | "drag" | "vertical" | "touch" = "idle";
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	let timer: number | undefined;
 
 	const end = () => {
 		timer = undefined;
@@ -53,7 +53,7 @@ export function createDaySwipe(o: DaySwipeOptions): DaySwipe {
 		offset: 0,
 		settling: false,
 		reset() {
-			if (timer !== undefined) clearTimeout(timer);
+			if (timer !== undefined) window.clearTimeout(timer);
 			timer = undefined;
 			phase = "idle";
 			self.settling = false;
@@ -61,7 +61,7 @@ export function createDaySwipe(o: DaySwipeOptions): DaySwipe {
 		},
 		width: () => o.width(),
 		begin() {
-			if (timer !== undefined) clearTimeout(timer);
+			if (timer !== undefined) window.clearTimeout(timer);
 			timer = undefined;
 			if (self.settling) {
 				self.settling = false;
@@ -107,8 +107,8 @@ export function createDaySwipe(o: DaySwipeOptions): DaySwipe {
 			if (w <= 0) return true;
 			self.offset += dx / w;
 			o.move(self.offset);
-			if (timer !== undefined) clearTimeout(timer);
-			timer = setTimeout(end, idleMs);
+			if (timer !== undefined) window.clearTimeout(timer);
+			timer = window.setTimeout(end, idleMs);
 			return true;
 		},
 	};

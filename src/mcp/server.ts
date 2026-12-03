@@ -66,7 +66,7 @@ function listen(
 		const fail = (err?: Error) => {
 			server.removeListener("listening", ready);
 			server.close();
-			reject(err);
+			reject(err ?? new Error("The server could not start"));
 		};
 		const ready = () => {
 			server.removeListener("error", fail);

@@ -232,7 +232,7 @@ export class TaskDetailModal extends Modal {
 			this.render();
 		});
 		this.contentEl.addEventListener("focusout", () => {
-			setTimeout(() => {
+			window.setTimeout(() => {
 				if (this.pendingRender && !this.isTyping()) {
 					this.pendingRender = false;
 					this.render();
@@ -287,7 +287,7 @@ export class TaskDetailModal extends Modal {
 
 	private isTyping(): boolean {
 		const a = document.activeElement;
-		return !!a && this.contentEl.contains(a) && (a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && a.type === "text"));
+		return !!a && this.contentEl.contains(a) && (a.instanceOf(HTMLTextAreaElement) || (a.instanceOf(HTMLInputElement) && a.type === "text"));
 	}
 
 	private updateButtons(): void {
@@ -576,7 +576,7 @@ export class TaskDetailModal extends Modal {
 				grow();
 			});
 			attachLinkSuggest(this.app, desc, task.path);
-			setTimeout(grow, 0);
+			window.setTimeout(grow, 0);
 			if (this.focusAfter === "desc") focusTarget = desc;
 		}
 

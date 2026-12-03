@@ -216,7 +216,7 @@ export function parseLine(line: string): ParsedLine | null {
 		time: g(RE.time),
 		duration: parseDuration(g(RE.duration)),
 		reminders: parseReminderValue(g(RE.reminders)).known,
-		priority: prio as Priority,
+		priority: prio,
 		recurrence: g(RE.recurrence)?.trim(),
 		target: parseTarget(g(RE.target)),
 		goal: parseGoal(body),

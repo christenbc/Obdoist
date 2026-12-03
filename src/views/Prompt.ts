@@ -105,7 +105,7 @@ class SectionDialog extends Modal {
 				submit();
 			}
 		});
-		setTimeout(() => {
+		window.setTimeout(() => {
 			name.focus();
 			name.select();
 		}, 30);

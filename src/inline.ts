@@ -75,7 +75,7 @@ function charBefore(text: string, index: number): string {
 		const lead = text.charCodeAt(index - 2);
 		if (lead >= 0xd800 && lead <= 0xdbff) return text.slice(index - 2, index);
 	}
-	return text[index - 1]!;
+	return text[index - 1];
 }
 
 function charAfter(text: string, index: number): string {
@@ -141,7 +141,7 @@ function lex(text: string): Tok[] {
 		buf = "";
 	};
 	while (i < text.length) {
-		const c = text[i]!;
+		const c = text[i];
 		if (c === "`") {
 			const code = readCode(text, i);
 			if (code) {
@@ -175,7 +175,7 @@ function lex(text: string): Tok[] {
 		if (c === "*" || c === "_" || c === "~" || c === "=") {
 			let n = 0;
 			while (text[i + n] === c) n++;
-			const marker = c as Marker;
+			const marker = c;
 			if ((marker === "~" || marker === "=") && n !== 2) {
 				buf += text.slice(i, i + n);
 				i += n;
@@ -223,17 +223,17 @@ function matchDelims(tokens: Tok[]): Match[] {
 	const delims = tokens.flatMap((tok, idx) => (tok.t === "delim" ? [{ tok, idx }] : []));
 	const matches: Match[] = [];
 	for (let i = 0; i < delims.length; i++) {
-		const closer = delims[i]!.tok;
+		const closer = delims[i].tok;
 		while (closer.close && leftOf(closer) > 0) {
 			let found = false;
 			for (let j = i - 1; j >= 0; j--) {
-				const opener = delims[j]!.tok;
+				const opener = delims[j].tok;
 				if (opener.marker !== closer.marker || !opener.open || leftOf(opener) <= 0 || blocked(opener, closer)) continue;
 				const openLen = leftOf(opener);
 				const closeLen = leftOf(closer);
 				const use = opener.marker === "=" || opener.marker === "~" ? 2 : openLen >= 2 && closeLen >= 2 ? 2 : 1;
 				const id = matches.length;
-				const color = opener.marker === "=" ? takeColor(tokens, delims[j]!.idx) : undefined;
+				const color = opener.marker === "=" ? takeColor(tokens, delims[j].idx) : undefined;
 				matches.push({ kind: opener.marker === "~" ? "strike" : opener.marker === "=" ? "mark" : use === 2 ? "strong" : "em", ...(color ? { color } : {}) });
 				for (let k = 0; k < use; k++) {
 					opener.role[opener.len - 1 - opener.usedOpen - k] = { id, side: "open" };
@@ -296,13 +296,13 @@ function pushText(list: InlinePart[], text: string) {
 function build(micros: Micro[], matches: Match[]): InlinePart[] {
 	const root: InlinePart[] = [];
 	const stack: { id: number; children: InlinePart[] }[] = [];
-	const cur = () => (stack.length ? stack[stack.length - 1]!.children : root);
+	const cur = () => (stack.length ? stack[stack.length - 1].children : root);
 	for (const micro of micros) {
 		if (micro.t === "open") stack.push({ id: micro.id, children: [] });
 		else if (micro.t === "close") {
 			const node = stack.pop();
 			if (!node) continue;
-			const match = matches[node.id]!;
+			const match = matches[node.id];
 			const part: InlinePart =
 				match.kind === "mark"
 					? { kind: "mark", ...(match.color ? { color: match.color } : {}), children: node.children }

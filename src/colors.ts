@@ -37,14 +37,15 @@ export const PALETTE: readonly PaletteTone[] = [
 	{ id: "accent", light: "", dark: "", cssVar: "--tdt-accent" },
 ];
 
-export type NamedColor = (typeof PALETTE)[number]["id"];
+/** The id of a palette colour. The palette ids are plain strings, so this is a string. */
+export type NamedColor = string;
 
 /** A palette name or a `#rrggbb` custom colour. */
-export type StoredColor = NamedColor | `#${string}`;
+export type StoredColor = string;
 
 const NAMED = new Set<string>(PALETTE.map((p) => p.id));
 
-export function isNamedColor(value: string): value is NamedColor {
+export function isNamedColor(value: string): boolean {
 	return NAMED.has(value);
 }
 
@@ -67,7 +68,7 @@ export function normalizeColor(value: string | null | undefined): StoredColor | 
 	const name = value.trim().toLowerCase();
 	if (isNamedColor(name)) return name;
 	const hex = normalizeHex(value);
-	return hex ? (hex as StoredColor) : undefined;
+	return hex ? (hex) : undefined;
 }
 
 export function isStoredColor(value: string): boolean {

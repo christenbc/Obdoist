@@ -169,7 +169,7 @@ export class GoalDialog extends Modal {
 		});
 
 		this.paint();
-		setTimeout(() => this.nameEl.focus(), 30);
+		window.setTimeout(() => this.nameEl.focus(), 30);
 	}
 
 	onClose(): void {
@@ -231,8 +231,8 @@ export class GoalDialog extends Modal {
 			grow();
 		});
 		attachLinkSuggest(this.app, why, this.notePath());
-		setTimeout(grow, 0);
-		if (focus) setTimeout(() => why.focus(), 0);
+		window.setTimeout(grow, 0);
+		if (focus) window.setTimeout(() => why.focus(), 0);
 	}
 
 	private paint(): void {

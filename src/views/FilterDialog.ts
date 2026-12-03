@@ -131,7 +131,7 @@ export class FilterDialog extends Modal {
 			}
 		});
 		this.validate();
-		setTimeout(() => (this.existing ? this.queryEl : this.nameEl).focus(), 30);
+		window.setTimeout(() => (this.existing ? this.queryEl : this.nameEl).focus(), 30);
 	}
 
 	private unfit?: () => void;

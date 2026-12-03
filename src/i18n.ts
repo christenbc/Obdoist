@@ -38,7 +38,7 @@ export function resolveLanguage(pref: string, navigatorLanguage?: string): Langu
 let current: Dict = es;
 let currentLocale: Language = "es";
 
-export function setLanguage(pref: LanguagePref | string): void {
+export function setLanguage(pref: string): void {
 	const lang = resolveLanguage(pref);
 	current = dictionaries[lang];
 	currentLocale = lang;

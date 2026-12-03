@@ -11,7 +11,6 @@ import {
 	type CalendarChange,
 	type CalendarOptions,
 	type CalendarProviderId,
-	type CalTask,
 } from "./calendarPlan";
 import { errorCode, errorOf, UploadGate, type Outcome } from "./uploadPolicy";
 
