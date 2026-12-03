@@ -1,6 +1,6 @@
 {
   "id": "obdoist",
-  "name": "Obdoist",
+  "name": "Tasks by Obdoist",
 	"version": "0.31.2",
   "minAppVersion": "1.11.4",
   "description": "Todoist-style task views over plain Markdown: Inbox, Today, Upcoming, projects, labels, habits and goals in list, board, calendar and Gantt. Reads and writes the Tasks emoji format.",
