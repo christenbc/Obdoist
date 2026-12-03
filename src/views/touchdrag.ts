@@ -134,8 +134,7 @@ export function enableTouchDrag(host: TouchDragHost): { lastWasTouch(): boolean 
 		ghost.addClass("tdt-drag-ghost");
 		ghost.removeClass("is-dragging");
 		ghost.style.width = `${rect.width}px`;
-		ghost.style.left = "0";
-		ghost.style.top = "0";
+		ghost.setCssProps({ left: "0", top: "0" });
 		row.ownerDocument.body.appendChild(ghost);
 		moveGhost();
 		try {

@@ -26,7 +26,7 @@ export function openGoalsLayoutMenu(opts: Opts): void {
 		pop.createDiv({ cls: "tdt-pop-title", text: t("layout") });
 
 		const modes = pop.createDiv({ cls: "tdt-seg" });
-		modes.style.gridTemplateColumns = "repeat(2, 1fr)";
+		modes.setCssProps({ "grid-template-columns": "repeat(2, 1fr)" });
 		const defs: [GoalsLayout["mode"], string, string][] = [
 			["cards", "layout-grid", t("layout.cards")],
 			["gantt", getIconIds().includes("lucide-chart-gantt") ? "chart-gantt" : "gantt-chart", t("layout.gantt")],

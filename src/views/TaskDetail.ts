@@ -568,7 +568,7 @@ export class TaskDetailModal extends Modal {
 			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
 			desc.value = d.description;
 			const grow = () => {
-				desc.style.height = "auto";
+				desc.setCssProps({ height: "auto" });
 				desc.style.height = `${Math.min(desc.scrollHeight, 280)}px`;
 			};
 			desc.addEventListener("input", () => {

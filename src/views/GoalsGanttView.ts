@@ -150,7 +150,7 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 			continue;
 		}
 		const { goal, span } = r;
-		label.style.paddingLeft = "8px";
+		label.setCssProps({ "padding-left": "8px" });
 		const title = label.createDiv({ cls: `tdt-gantt-title${goal.status === "completed" || goal.status === "abandoned" ? " is-done" : ""}`, text: goal.note });
 		owner.registerDomEvent(title, "click", () => input.open(goal));
 		if (!span) continue;
@@ -206,7 +206,7 @@ function renderBar(lane: HTMLElement, goal: Goal, span: GoalSpan, axis: Axis, in
 		let delta = 0;
 		bar.addClass("is-dragging");
 		const restore = () => {
-			bar.style.transform = "";
+			bar.setCssProps({ transform: "" });
 			bar.style.left = `${left}px`;
 			bar.style.width = `${width}px`;
 		};

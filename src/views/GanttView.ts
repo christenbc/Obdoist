@@ -231,7 +231,7 @@ export function renderGantt(parent: HTMLElement, groups: Group[], ctx: UICtx): v
 	// -------------------------------------------------- dependency arrows
 	if ([...placed.values()].some((p) => p.task.blockers.some((b) => placed.has(b.key)))) {
 		const svg = svgEl("svg", { class: "tdt-gantt-deps", width: laneW, height: rows.length * ROW_H });
-		(svg as unknown as HTMLElement).style.left = "var(--tdt-gl)";
+		svg.setCssProps({ left: "var(--tdt-gl)" });
 		const defs = svgEl("defs", {});
 		const marker = svgEl("marker", { id: "tdt-gantt-arrow", viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto" });
 		marker.appendChild(svgEl("path", { d: "M0 0 L8 4 L0 8 z", class: "tdt-gantt-arrowhead" }));
@@ -319,7 +319,7 @@ function renderBar(lane: HTMLElement, task: Task, span: NonNullable<ReturnType<t
 		let delta = 0;
 		bar.addClass("is-dragging");
 		const restore = () => {
-			bar.style.transform = "";
+			bar.setCssProps({ transform: "" });
 			bar.style.left = `${left}px`;
 			bar.style.width = `${width}px`;
 		};
