@@ -589,6 +589,7 @@ export const en: Dict = {
 	"funding.dismiss": "Dismiss",
 	"connect.title": "Obdoist Connect",
 	"connect.card.title": "Obdoist Connect",
+	"connect.comingSoon": "Coming soon.",
 	"connect.card.desc": "Reminders and calendar sync that keep working with Obsidian closed.",
 	"connect.signIn": "Sign in",
 	"connect.connected": "Connected",

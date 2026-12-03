@@ -589,6 +589,7 @@ export const ptBR: Dict = {
 	"funding.dismiss": "Fechar",
 	"connect.title": "Obdoist Connect",
 	"connect.card.title": "Obdoist Connect",
+	"connect.comingSoon": "Em breve.",
 	"connect.card.desc": "Lembretes e sincronização de calendário que continuam com o Obsidian fechado.",
 	"connect.signIn": "Entrar",
 	"connect.connected": "Conectado",

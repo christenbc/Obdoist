@@ -589,6 +589,7 @@ export const de: Dict = {
 	"funding.dismiss": "Schließen",
 	"connect.title": "Obdoist Connect",
 	"connect.card.title": "Obdoist Connect",
+	"connect.comingSoon": "Demnächst verfügbar.",
 	"connect.card.desc": "Erinnerungen und Kalendersynchronisierung, die weiterlaufen, wenn Obsidian geschlossen ist.",
 	"connect.signIn": "Anmelden",
 	"connect.connected": "Verbunden",

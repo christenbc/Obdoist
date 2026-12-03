@@ -125,6 +125,9 @@ export type CheckboxShape = "circle" | "rounded";
 
 const CHECKBOX_SHAPES: readonly CheckboxShape[] = ["circle", "rounded"];
 
+/** Obdoist Connect is not open to users yet, so its settings card only says so. */
+const CONNECT_AVAILABLE = false;
+
 export const checkboxShapeOf = (value: string | undefined): CheckboxShape =>
 	CHECKBOX_SHAPES.includes(value as CheckboxShape) ? (value as CheckboxShape) : "circle";
 
@@ -906,6 +909,11 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).addClass("tdt-setting-group");
 		group.addSetting((setting) => setting.setName(t("connect.card.title")).setDesc(t("connect.card.desc")));
+		// Connect is not open to users yet. Flip this to bring back the sign-in and the calendar sync below.
+		if (!CONNECT_AVAILABLE) {
+			group.addSetting((setting) => setting.setName(t("connect.comingSoon")));
+			return;
+		}
 		const connected = !!s.accountToken;
 		group.addSetting((setting) => {
 			setting.setName(connected ? t("connect.connected") : t("connect.signIn"));
