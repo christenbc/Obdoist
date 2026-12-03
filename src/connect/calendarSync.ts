@@ -138,9 +138,28 @@ export class CalendarSync {
 		return { titleMode: this.s.calendarTitle, genericTitle: this.host.genericTitle(), defaultDuration: this.s.calendarDuration, reminderMode: this.s.calendarReminders };
 	}
 
+	/** The token the server called a guest: invited to someone's vault, with no subscription and so no calendars. */
+	private guestToken = "";
+
+	get guest(): boolean {
+		return !!this.guestToken && this.guestToken === this.host.accountToken();
+	}
+
+	/**
+	 * Was this refusal for a guest? The calendar state is in `data.json`, which a shared vault syncs, so a guest's device
+	 * must leave it as the owner's device wrote it.
+	 */
+	private async refusedAsGuest(res: HttpResult): Promise<boolean> {
+		if (res.status !== 402) return false;
+		const account = await this.host.http("GET", "/v1/account");
+		if (account.status !== 200 || (account.json as { guest?: unknown } | null)?.guest !== true) return false;
+		this.guestToken = this.host.accountToken();
+		return true;
+	}
+
 	/** Is this calendar sync live, with at least one working connection? */
 	get active(): boolean {
-		return this.s.calendarSync && !!this.host.accountToken() && this.s.calendarLinks.some((l) => l.status === "ok");
+		return this.s.calendarSync && !!this.host.accountToken() && !this.guest && this.s.calendarLinks.some((l) => l.status === "ok");
 	}
 
 	/**
@@ -179,6 +198,8 @@ export class CalendarSync {
 		if (!host.accountToken() || !host.ready()) return;
 		// after a refusal the server's wait comes first; "Sync now" and a new sign-in lift a block
 		if (!this.gate.allowed(host.accountToken(), force)) return;
+		// "Sync now" asks again: a guest may have subscribed
+		if (this.guest && !force) return;
 		if (!this.s.calendarSync) {
 			if (this.s.calendarUploaded) await this.clear();
 			return;
@@ -202,7 +223,9 @@ export class CalendarSync {
 		this.lastLinks = this.host.now();
 		const res = await this.host.http("GET", "/v1/account");
 		if (res.status !== 200 || !res.json || typeof res.json !== "object") return;
-		const body = res.json as { calendars?: unknown; offered?: unknown };
+		const body = res.json as { calendars?: unknown; offered?: unknown; guest?: unknown };
+		this.guestToken = body.guest === true ? this.host.accountToken() : "";
+		if (this.guestToken) return;
 		const links = parseLinks(body.calendars);
 		if (links) this.setLinks(links);
 		if (Array.isArray(body.offered)) this.s.calendarOffered = body.offered.filter((p): p is CalendarProviderId => p === "google" || p === "microsoft");
@@ -221,7 +244,7 @@ export class CalendarSync {
 		const res = await host.http("GET", `/v1/calendar/changes?vaultKey=${encodeURIComponent(host.vaultKey())}`);
 		this.note(res);
 		if (res.status !== 200 || !res.json || typeof res.json !== "object") {
-			this.fail(res);
+			if (!(await this.refusedAsGuest(res))) this.fail(res);
 			return null;
 		}
 		const body = res.json as { changes?: unknown; links?: unknown };
@@ -301,7 +324,7 @@ export class CalendarSync {
 		const res = await host.http("PUT", "/v1/calendar/tasks", payload);
 		const verdict = this.note(res);
 		if (verdict !== "ok") {
-			this.fail(res);
+			if (!(await this.refusedAsGuest(res))) this.fail(res);
 			return;
 		}
 		this.lastJson = json;
@@ -324,7 +347,7 @@ export class CalendarSync {
 			this.lastJson = "";
 			this.s.calendarLastError = "";
 			await host.save();
-		} else if (res.status === 402 || res.status === 401) {
+		} else if ((res.status === 402 && !(await this.refusedAsGuest(res))) || res.status === 401) {
 			// no account that could hold events
 			this.s.calendarUploaded = false;
 			await host.save();
