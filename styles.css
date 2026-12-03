@@ -722,6 +722,7 @@ textarea.tdt-detail-title {
 	white-space: pre-wrap; min-height: calc(1.35em + 12px); field-sizing: fixed;
 }
 .tdt-detail-desc { width: 100%; resize: none; min-height: 60px; }
+textarea.tdt-autogrow { height: auto; }
 .tdt-section { margin-top: 16px; }
 .tdt-section-title { font-weight: 600; margin-bottom: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-sub, .tdt-dep { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); cursor: pointer; }
@@ -1091,6 +1092,7 @@ button.tdt-filter-chip-x:hover { color: var(--text-normal); }
 .tdt-gantt-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--tdt-accent); opacity: 0.7; z-index: 1; pointer-events: none; }
 .tdt-gantt-row { position: relative; z-index: 2; display: flex; height: 36px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb, var(--tdt-gantt-line) 55%, transparent); }
 .tdt-gantt-label { position: sticky; left: 0; z-index: 4; flex: 0 0 var(--tdt-gl); width: var(--tdt-gl); box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding-right: 8px; overflow: hidden; background: var(--background-primary); border-right: 1px solid var(--tdt-gantt-line); }
+.tdt-gantt-label.is-goal { padding-left: 8px; }
 .tdt-gantt-row.is-group .tdt-gantt-label { padding-left: 8px; background: var(--background-secondary); font-weight: 600; font-size: var(--font-ui-small); }
 .tdt-gantt-row.is-group .tdt-gantt-lane { background: color-mix(in srgb, var(--background-secondary) 70%, transparent); }
 .tdt-gantt-label.is-clickable { cursor: pointer; }
@@ -1127,7 +1129,7 @@ button.tdt-filter-chip-x:hover { color: var(--text-normal); }
 .tdt-gantt-handle.is-right { right: -3px; }
 .tdt-gantt-handle:hover { background: color-mix(in srgb, var(--text-normal) 14%, transparent); }
 
-.tdt-gantt-deps { position: absolute; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.tdt-gantt-deps { position: absolute; top: 0; left: var(--tdt-gl); z-index: 1; pointer-events: none; overflow: visible; }
 .tdt-gantt-dep { fill: none; stroke: var(--text-faint); stroke-width: 1.5; }
 .tdt-gantt-dep.is-done { opacity: 0.4; }
 .tdt-gantt-arrowhead { fill: var(--text-faint); }
@@ -1325,6 +1327,7 @@ button.tdt-fold-head:hover { color: var(--text-normal); }
 /* popovers used by the dialog sit above the modal (Obsidian's menu/suggest layer stays above them) */
 .tdt-pop-backdrop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 1); }
 .tdt-pop.is-over-modal { z-index: calc(var(--layer-modal, 50) + 2); }
+.tdt-pop.is-measuring { max-height: none; }
 .tdt-detail-pop { padding: 6px; }
 .tdt-pop-list { display: flex; flex-direction: column; }
 .tdt-pop-list.is-separated, .tdt-pop-field { border-top: 1px solid var(--background-modifier-border); margin-top: 6px; padding-top: 6px; }
@@ -1465,15 +1468,18 @@ body.is-mobile .tdt-modal {
 /* touch drag: no text-selection callout while a row is being picked up */
 .tdt-row.is-draggable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .tdt-drag-ghost {
+	top: 0; left: 0;
 	position: fixed !important; z-index: calc(var(--layer-modal, 50) + 10); pointer-events: none; margin: 0 !important;
 	background: var(--background-primary); border-radius: 10px; box-shadow: var(--shadow-l); opacity: 0.95;
 	outline: 2px solid var(--tdt-accent); outline-offset: -2px; overflow: visible;
 }
 .tdt-drag-ghost.is-rejected { outline-color: var(--text-faint); opacity: 0.8; }
 .tdt-drag-image {
+	top: -1000px; left: 0;
 	position: fixed; z-index: -1; pointer-events: none; margin: 0; overflow: visible;
 	background: var(--background-primary); border-radius: 10px; box-shadow: var(--shadow-l);
 }
+.tdt-file-pick { display: none; }
 .tdt-drag-count {
 	position: absolute; top: -8px; inset-inline-end: -8px; min-width: 20px; height: 20px; padding: 0 6px;
 	border-radius: 999px; background: var(--tdt-accent); color: var(--text-on-accent);

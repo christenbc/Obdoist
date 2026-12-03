@@ -565,10 +565,10 @@ export class TaskDetailModal extends Modal {
 				this.render();
 			});
 		} else {
-			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
+			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text tdt-autogrow", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
 			desc.value = d.description;
 			const grow = () => {
-				desc.setCssProps({ height: "auto" });
+				desc.style.height = "";
 				desc.style.height = `${Math.min(desc.scrollHeight, 280)}px`;
 			};
 			desc.addEventListener("input", () => {
