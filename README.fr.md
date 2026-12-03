@@ -27,7 +27,7 @@ Les rappels pendant qu'Obsidian est ouvert restent sur l'appareil. Obdoist Pro, 
 
 ## Prérequis
 
-Obsidian 1.7.2 ou plus récent, sur ordinateur et sur mobile. L'interface s'adapte aux volets étroits et aux téléphones, avec des gestes tactiles, et toutes les fonctions sont identiques sur les deux, sauf l'accès par IA, réservé à l'ordinateur. **Paramètres → Langue** suit la langue du système, ou vous pouvez en choisir une.
+Obsidian 1.11.4 ou plus récent, sur ordinateur et sur mobile. L'interface s'adapte aux volets étroits et aux téléphones, avec des gestes tactiles, et toutes les fonctions sont identiques sur les deux, sauf l'accès par IA, réservé à l'ordinateur. **Paramètres → Langue** suit la langue du système, ou vous pouvez en choisir une.
 
 Commandes : **Ouvrir les tâches**, **Ouvrir les tâches : Boîte de réception**, **Ouvrir les tâches : Aujourd'hui**, **Ouvrir les tâches : À venir**, **Ouvrir les tâches : Aperçu**, **Ouvrir les tâches : Objectifs**, **Ouvrir les tâches : Habitudes**, **Ouvrir les tâches : Filtres et étiquettes**, **Ouvrir les tâches : Membres**, **Ouvrir les tâches : Terminées**, **Ajout rapide**, **Annuler la dernière modification**. Dans une note, le curseur sur une tâche (ou sur une ligne en dessous) : **Terminer ou rouvrir la tâche sous le curseur**, **Planifier la tâche sous le curseur pour aujourd'hui**, **Planifier la tâche sous le curseur pour demain**, **Ouvrir la tâche sous le curseur**, **Passer cette occurrence de la tâche sous le curseur**. L'accès IA, décrit plus bas, fait partie de l'application de bureau.
 

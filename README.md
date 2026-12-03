@@ -27,7 +27,7 @@ Reminders while Obsidian is open stay on the device. Obdoist Pro, 36 € a year 
 
 ## Requirements
 
-Obsidian 1.7.2 or later, on desktop and on mobile. The layout adapts to narrow panes and phones, with touch gestures, and every feature works the same on both except AI access, which is desktop only. **Settings → Language** follows the system language, or you can choose one.
+Obsidian 1.11.4 or later, on desktop and on mobile. The layout adapts to narrow panes and phones, with touch gestures, and every feature works the same on both except AI access, which is desktop only. **Settings → Language** follows the system language, or you can choose one.
 
 Commands: **Open tasks**, **Open tasks: Inbox**, **Open tasks: Today**, **Open tasks: Upcoming**, **Open tasks: Overview**, **Open tasks: Goals**, **Open tasks: Habits**, **Open tasks: Filters & Labels**, **Open tasks: Members**, **Open tasks: Completed**, **Quick add task**, **Undo the last change**. In a note, with the cursor on a task (or on a line under it): **Complete or reopen the task at the cursor**, **Schedule the task at the cursor for today**, **Schedule the task at the cursor for tomorrow**, **Open the task at the cursor**, **Skip this occurrence of the task at the cursor**. AI access, described below, is part of the desktop app.
 
