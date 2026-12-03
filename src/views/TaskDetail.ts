@@ -16,7 +16,7 @@ import { remindersEqual } from "../reminders";
 import { detailDatePatch, scheduleFromTitle, taskDate, taskDeadline, UNLINKED_SCHEDULE, type ScheduleLink } from "../taskdates";
 import { renderAvatar } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
-import { bindTitleField, bindTitlePreview } from "./titlefield";
+import { bindTitleField, bindTitlePreview, textareaContentHeight } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 import { closeActivePopover } from "./Popover";
 import { confirmTaskDelete } from "./DeleteTask";
@@ -565,11 +565,10 @@ export class TaskDetailModal extends Modal {
 				this.render();
 			});
 		} else {
-			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text tdt-autogrow", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
+			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
 			desc.value = d.description;
 			const grow = () => {
-				desc.style.height = "";
-				desc.style.height = `${Math.min(desc.scrollHeight, 280)}px`;
+				desc.style.height = `${Math.min(textareaContentHeight(desc), 280)}px`;
 			};
 			desc.addEventListener("input", () => {
 				d.description = desc.value;

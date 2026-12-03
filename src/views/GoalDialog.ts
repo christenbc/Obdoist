@@ -8,7 +8,7 @@ import { attachAreaSuggest } from "./AreaSuggest";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { closeActivePopover, openPopover, popItem } from "./Popover";
 import { dateClass, dateLabel } from "./TaskRow";
-import { bindTitleField } from "./titlefield";
+import { bindTitleField, textareaContentHeight } from "./titlefield";
 import { fitModalToViewport } from "./viewport";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
@@ -218,14 +218,13 @@ export class GoalDialog extends Modal {
 			return;
 		}
 		const why = this.descWrap.createEl("textarea", {
-			cls: "tdt-detail-desc tdt-desc-text tdt-autogrow",
+			cls: "tdt-detail-desc tdt-desc-text",
 			attr: { placeholder: t("goals.why.ph"), rows: "1", "aria-label": t("goals.why") },
 		});
 		why.value = this.draft.why;
 		this.whyEl = why;
 		const grow = () => {
-			why.style.height = "";
-			why.style.height = `${Math.min(why.scrollHeight, 280)}px`;
+			why.style.height = `${Math.min(textareaContentHeight(why), 280)}px`;
 		};
 		why.addEventListener("input", () => {
 			this.draft.why = why.value;

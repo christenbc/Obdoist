@@ -14,12 +14,18 @@ export function collapseNewlines(value: string, caret: number): { value: string;
 	};
 }
 
+/** The height a textarea needs for its wrapped text, measured while its height is left to the content. */
+export function textareaContentHeight(el: HTMLTextAreaElement): number {
+	el.addClass("tdt-autosizing");
+	const height = el.scrollHeight;
+	el.removeClass("tdt-autosizing");
+	return height;
+}
+
 /** Size a textarea to its wrapped text. */
 export function autosizeTextarea(el: HTMLTextAreaElement): void {
 	if (!el.isConnected || el.clientWidth === 0) return;
-	el.addClass("tdt-autogrow");
-	el.style.height = "";
-	el.style.height = `${el.scrollHeight}px`;
+	el.style.height = `${textareaContentHeight(el)}px`;
 }
 
 /**

@@ -23,7 +23,7 @@ import { drawTaskProps, parseLabels, watchFilePaste, type NoteAttach, type PropD
 import { openPopover, popItem } from "./views/Popover";
 import { renderInline } from "./inline";
 import { inboxFileOf } from "./settings";
-import { autosizeTextarea, bindTitleField, bindTitlePreview } from "./views/titlefield";
+import { autosizeTextarea, bindTitleField, bindTitlePreview, textareaContentHeight } from "./views/titlefield";
 import { fitModalToViewport } from "./views/viewport";
 
 export interface QuickAddPrefill {
@@ -393,11 +393,10 @@ export class QuickAddModal extends Modal {
 		const descWrap = contentEl.createDiv({ cls: "tdt-desc-wrap" });
 		const openDesc = () => {
 			descWrap.empty();
-			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text tdt-autogrow", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
+			const desc = descWrap.createEl("textarea", { cls: "tdt-detail-desc tdt-desc-text", attr: { placeholder: t("task.desc.ph"), rows: "1" } });
 			this.descEl = desc;
 			const grow = () => {
-				desc.style.height = "";
-				desc.style.height = `${Math.min(desc.scrollHeight, 280)}px`;
+				desc.style.height = `${Math.min(textareaContentHeight(desc), 280)}px`;
 			};
 			desc.addEventListener("input", grow);
 			this.descLinks = attachLinkSuggest(this.app, desc);
