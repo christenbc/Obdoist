@@ -136,8 +136,26 @@ export interface NaturalResult {
 	removed: string[];
 }
 
-const L = "(?<![\\p{L}\\d])";
 const R = "(?![\\p{L}\\d])";
+
+/**
+ * First match of `source` that does not start in the middle of a word. This is the lookbehind
+ * `(?<![\p{L}\d])` done by hand, because lookbehinds do not run on iOS before 16.4. A start
+ * position that sits right after a letter or a digit is skipped and the search resumes one
+ * character later, which is what the lookbehind would do.
+ */
+function execGuarded(source: string, flags: string, text: string): RegExpExecArray | null {
+	const re = new RegExp(source, flags.includes("g") ? flags : `${flags}g`);
+	let from = 0;
+	while (from <= text.length) {
+		re.lastIndex = from;
+		const m = re.exec(text);
+		if (!m) return null;
+		if (!/[\p{L}\d]$/u.test(text.slice(0, m.index))) return m;
+		from = m.index + 1;
+	}
+	return null;
+}
 const WD_NAMES = alt(WEEKDAY_ALIASES.flat());
 const MONTH_NAMES = alt(MONTH_ALIASES.flat());
 const EVERY = "a cada|todos os|todas as|tous les|toutes les|every|cada|todo|toda|jeden|jede|jedes|alle|chaque";
@@ -176,7 +194,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 	};
 
 	// recurrence: "every day", "cada lunes", "jeden Montag", "tous les lundis", "a cada 2 semanas"
-	m = new RegExp(`${L}(?:${EVERY})\\s+(?:(\\d+)\\s+)?(${EVERY_UNIT}|${WD_NAMES})${R}`, "iu").exec(text);
+	m = execGuarded(`(?:${EVERY})\\s+(?:(\\d+)\\s+)?(${EVERY_UNIT}|${WD_NAMES})${R}`, "iu", text);
 	if (m) {
 		const n = m[1] ? Number(m[1]) : 1;
 		const unit = fold(m[2]);
@@ -195,27 +213,21 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 	}
 
 	// ISO date
-	m = new RegExp(`${L}(\\d{4}-\\d{2}-\\d{2})${R}`, "u").exec(text);
+	m = execGuarded(`(\\d{4}-\\d{2}-\\d{2})${R}`, "u", text);
 	if (m) {
 		due = m[1];
 		take(m);
 	}
 
 	if (!due) {
-		m = new RegExp(
-			`${L}(pasado\\s+ma[nñ]ana|day\\s+after\\s+tomorrow|übermorgen|ubermorgen|après-demain|apres-demain|depois\\s+de\\s+amanhã|depois\\s+de\\s+amanha)${R}`,
-			"iu",
-		).exec(text);
+		m = execGuarded(`(pasado\\s+ma[nñ]ana|day\\s+after\\s+tomorrow|übermorgen|ubermorgen|après-demain|apres-demain|depois\\s+de\\s+amanhã|depois\\s+de\\s+amanha)${R}`, "iu", text);
 		if (m) {
 			due = addDays(base, 2);
 			take(m);
 		}
 	}
 	if (!due) {
-		m = new RegExp(
-			`${L}(aujourd['’]hui|aujourdhui|ma[nñ]ana|tomorrow|morgen|demain|amanhã|amanha|heute|hoje|hoy|today)${R}`,
-			"iu",
-		).exec(text);
+		m = execGuarded(`(aujourd['’]hui|aujourdhui|ma[nñ]ana|tomorrow|morgen|demain|amanhã|amanha|heute|hoje|hoy|today)${R}`, "iu", text);
 		if (m) {
 			const word = fold(m[1]).replace(/['’]/g, "");
 			due = /^(hoy|today|heute|aujourdhui|hoje)$/.test(word) ? base : addDays(base, 1);
@@ -223,7 +235,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(?:en|in|em|dans)\\s+(\\d+)\\s+(${REL_UNIT})${R}`, "iu").exec(text);
+		m = execGuarded(`(?:en|in|em|dans)\\s+(\\d+)\\s+(${REL_UNIT})${R}`, "iu", text);
 		if (m) {
 			const n = Number(m[1]);
 			const u = fold(m[2]);
@@ -236,20 +248,14 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		}
 	}
 	if (!due) {
-		m = new RegExp(
-			`${L}(pr[oó]xima\\s+semana|next\\s+week|n[aä]chste\\s+woche|naechste\\s+woche|(?:la\\s+)?semaine\\s+prochaine|semana\\s+que\\s+vem)${R}`,
-			"iu",
-		).exec(text);
+		m = execGuarded(`(pr[oó]xima\\s+semana|next\\s+week|n[aä]chste\\s+woche|naechste\\s+woche|(?:la\\s+)?semaine\\s+prochaine|semana\\s+que\\s+vem)${R}`, "iu", text);
 		if (m) {
 			due = nextWeekday(base, 1);
 			take(m);
 		}
 	}
 	if (!due) {
-		m = new RegExp(
-			`${L}(?:(?:pr[oó]xim[oa]|next|este|esta|el|this|n[aä]chsten|n[aä]chste|naechsten|naechste|diesen|diese|prochain|prochaine|ce|cette)\\s+)?(${WD_NAMES})(?:\\s+(?:prochain|prochaine|que\\s+vem))?${R}`,
-			"iu",
-		).exec(text);
+		m = execGuarded(`(?:(?:pr[oó]xim[oa]|next|este|esta|el|this|n[aä]chsten|n[aä]chste|naechsten|naechste|diesen|diese|prochain|prochaine|ce|cette)\\s+)?(${WD_NAMES})(?:\\s+(?:prochain|prochaine|que\\s+vem))?${R}`, "iu", text);
 		if (m) {
 			const wdi = weekdayIndexFromName(m[1]);
 			if (wdi >= 0) {
@@ -259,7 +265,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(\\d{1,2})\\.?\\s+(?:de\\s+|d['’]\\s*)?(${MONTH_NAMES})(?:\\s+(?:de\\s+)?(\\d{4}))?${R}`, "iu").exec(text);
+		m = execGuarded(`(\\d{1,2})\\.?\\s+(?:de\\s+|d['’]\\s*)?(${MONTH_NAMES})(?:\\s+(?:de\\s+)?(\\d{4}))?${R}`, "iu", text);
 		let day: number | undefined;
 		let month = -1;
 		let year: number | undefined;
@@ -268,7 +274,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 			month = monthIndexFromName(m[2]);
 			year = m[3] ? Number(m[3]) : undefined;
 		} else {
-			m = new RegExp(`${L}(${MONTH_NAMES})\\s+(\\d{1,2})${R}`, "iu").exec(text);
+			m = execGuarded(`(${MONTH_NAMES})\\s+(\\d{1,2})${R}`, "iu", text);
 			if (m) {
 				month = monthIndexFromName(m[1]);
 				day = Number(m[2]);
@@ -286,7 +292,7 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		}
 	}
 	if (!due) {
-		m = new RegExp(`${L}(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?${R}`, "u").exec(text);
+		m = execGuarded(`(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?${R}`, "u", text);
 		if (m) {
 			const d = Number(m[1]);
 			const mo = Number(m[2]) - 1;
@@ -311,22 +317,22 @@ export function parseNatural(input: string, now = new Date()): NaturalResult {
 		take(match);
 	};
 	const clockPrefix = "a\\s+las|a\\s+la|às|as|à|um|at|@";
-	m = new RegExp(`${L}(?:(?:${clockPrefix})\\s*)?(\\d{1,2}):(\\d{2})\\s*(am|pm)?${R}`, "iu").exec(text);
+	m = execGuarded(`(?:(?:${clockPrefix})\\s*)?(\\d{1,2}):(\\d{2})\\s*(am|pm)?${R}`, "iu", text);
 	if (m) clock(m, Number(m[1]), Number(m[2]), m[3]?.toLowerCase());
 	if (!time) {
-		m = new RegExp(`${L}(?:(?:${clockPrefix})\\s*)?(\\d{1,2})\\s*(am|pm)${R}`, "iu").exec(text);
+		m = execGuarded(`(?:(?:${clockPrefix})\\s*)?(\\d{1,2})\\s*(am|pm)${R}`, "iu", text);
 		if (m) clock(m, Number(m[1]), 0, m[2].toLowerCase());
 	}
 	if (!time) {
-		m = new RegExp(`${L}(?:um\\s+)?(\\d{1,2})\\s*uhr${R}`, "iu").exec(text);
+		m = execGuarded(`(?:um\\s+)?(\\d{1,2})\\s*uhr${R}`, "iu", text);
 		if (m) clock(m, Number(m[1]), 0);
 	}
 	if (!time) {
-		m = new RegExp(`${L}(?:à|a)\\s*(\\d{1,2})\\s*h(?:\\s*(\\d{2}))?${R}`, "iu").exec(text);
+		m = execGuarded(`(?:à|a)\\s*(\\d{1,2})\\s*h(?:\\s*(\\d{2}))?${R}`, "iu", text);
 		if (m) clock(m, Number(m[1]), m[2] ? Number(m[2]) : 0);
 	}
 	if (!time) {
-		m = new RegExp(`${L}(\\d{1,2})\\s*h\\s*(\\d{2})${R}`, "iu").exec(text);
+		m = execGuarded(`(\\d{1,2})\\s*h\\s*(\\d{2})${R}`, "iu", text);
 		if (m) clock(m, Number(m[1]), Number(m[2]));
 	}
 	if (recurrence && !due) due = base;
