@@ -20,7 +20,7 @@ export interface GoalsGanttInput {
 	open(goal: Goal): void;
 	setDates(goal: Goal, patch: GoalDatesPatch): void;
 	setZoom(zoom: GanttZoom): void;
-	setLayout(next: GoalsLayout): void;
+	setLayout: (next: GoalsLayout) => void;
 	/** the saved manual order (goal keys) */
 	order: string[];
 }

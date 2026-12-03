@@ -167,7 +167,7 @@ function dropLabelToken(text: string, start: number, end: number): string {
 
 function stripLabels(text: string): string {
 	return text
-		.replace(/(^|\s)#[^\s#.,;:!?'"()[\]{}]+/gu, (all, pre, off, str) => {
+		.replace(/(^|\s)#[^\s#.,;:!?'"()[\]{}]+/gu, (all: string, pre: string, off: number, str: string) => {
 			// keep tags that live inside a wikilink
 			const before = str.slice(0, off);
 			const open = before.lastIndexOf("[[");

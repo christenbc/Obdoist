@@ -18,4 +18,4 @@ export function activeViewFilters(view: ViewState): ActiveViewFilter[] {
 }
 
 /** The change that switches every given filter off at once. */
-export const clearAll = (filters: ActiveViewFilter[]): Partial<ViewState> => Object.assign({}, ...filters.map((f) => f.clear));
+export const clearAll = (filters: ActiveViewFilter[]): Partial<ViewState> => filters.reduce<Partial<ViewState>>((all, f) => ({ ...all, ...f.clear }), {});

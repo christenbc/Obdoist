@@ -184,7 +184,7 @@ function lex(text: string): Tok[] {
 			const fl = flanking(text, i, n, marker);
 			if (fl.open || fl.close) {
 				flush();
-				out.push({ t: "delim", marker, len: n, orig: n, open: fl.open, close: fl.close, usedOpen: 0, usedClose: 0, role: Array(n).fill(null) });
+				out.push({ t: "delim", marker, len: n, orig: n, open: fl.open, close: fl.close, usedOpen: 0, usedClose: 0, role: new Array<Role>(n).fill(null) });
 				i += n;
 				continue;
 			}

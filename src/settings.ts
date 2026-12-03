@@ -392,7 +392,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		const s = this.plugin.settings;
 		const save = async (reindex = false) => {
 			await this.plugin.saveSettings();
-			if (reindex) this.plugin.index.rebuild();
+			if (reindex) void this.plugin.index.rebuild();
 		};
 
 		const folders = new SettingGroup(el).addClass("tdt-setting-group");

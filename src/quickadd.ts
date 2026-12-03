@@ -76,7 +76,7 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 	let project: string | undefined;
 	let goal: string | undefined;
 
-	text = text.replace(/(^|\s)p([1-4])(?=\s|$)/i, (_, pre, p) => {
+	text = text.replace(/(^|\s)p([1-4])(?=\s|$)/i, (_: string, pre: string, p: string) => {
 		priority = Number(p) as Priority;
 		return pre;
 	});
@@ -120,7 +120,7 @@ export function parseQuick(input: string, projects: string[], members: Member[] 
 	});
 	// +name assigns to a member (exact or by prefix); an unknown name stays in the title
 	let assignee: string | undefined;
-	text = text.replace(/(^|\s)\+([^\s+]+)(?=\s|$)/, (all, pre, name: string) => {
+	text = text.replace(/(^|\s)\+([^\s+]+)(?=\s|$)/, (all: string, pre: string, name: string) => {
 		const m = findMember(members, name);
 		if (!m) return all;
 		assignee = m.note;

@@ -187,7 +187,7 @@ export function parseIcs(source: string, opts: ParseOptions): ExtEvent[] {
 	const o = { ...opts, tz };
 	let root: ICAL.Component;
 	try {
-		root = new ICAL.Component(ICAL.parse(source));
+		root = new ICAL.Component(ICAL.parse(source) as unknown[]);
 		if (root.name !== "vcalendar") return [];
 	} catch {
 		return [];

@@ -291,5 +291,5 @@ function prio(v: unknown): number | false | undefined {
 function strList(v: unknown): string[] | false | undefined {
 	if (v === undefined) return undefined;
 	if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) return false;
-	return v.map((x) => x.trim()).filter(Boolean);
+	return (v as string[]).map((x) => x.trim()).filter(Boolean);
 }
