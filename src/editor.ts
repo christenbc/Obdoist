@@ -262,8 +262,7 @@ type ToggleOutcome =
 	| { kind: "complete"; habit?: { id: string; title: string; project?: string; goal?: string; rule: string; target?: number; anchor?: string } };
 
 /** How each action that writes is called in the "undo" toast; a function gets the call's arguments. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const UNDO_LABELS: Record<string, string | ((...args: any[]) => string)> = {
+const UNDO_LABELS: Record<string, string | ((...args: never[]) => string)> = {
 	update: "undo.taskUpdated",
 	setLabels: "undo.taskUpdated",
 	setDescription: "undo.taskUpdated",
@@ -337,11 +336,10 @@ export class TaskEditor {
 		// every action that writes is one undo step, however many notes it touches: nested calls
 		// (saveDetails → update, bulk → toggle…) join the outermost one
 		for (const [name, label] of Object.entries(UNDO_LABELS)) {
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			const self = this as any;
-			const original = self[name] as (...args: unknown[]) => Promise<unknown>;
+			const self = this as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+			const original = self[name];
 			self[name] = (...args: unknown[]) => {
-				const key = typeof label === "function" ? label(...args) : label;
+				const key = typeof label === "function" ? (label as (...a: unknown[]) => string)(...args) : label;
 				return this.track(key === "undo.bulk" ? t(key, (args[0] as unknown[]).length) : t(key), () => original.apply(this, args));
 			};
 		}
@@ -460,10 +458,10 @@ export class TaskEditor {
 	private childIndent(lines: string[], i: number, end: number): string {
 		if (end > i) return /^\s*/.exec(lines[i + 1])![0];
 		const parent = /^\s*/.exec(lines[i])![0];
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const cfg = (this.app.vault as any).getConfig?.bind(this.app.vault);
+		const vault = this.app.vault as unknown as { getConfig?: (key: string) => unknown };
+		const cfg = vault.getConfig?.bind(vault);
 		const useTab = cfg ? cfg("useTab") !== false : true;
-		const size = (cfg ? cfg("tabSize") : 4) || 4;
+		const size = (cfg ? Number(cfg("tabSize")) : 4) || 4;
 		return parent + (useTab ? "\t" : " ".repeat(size));
 	}
 

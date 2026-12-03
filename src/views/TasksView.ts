@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon, type EventRef } from "obsidian";
 import { blocksSoon } from "../dashboard";
 import { addDays, today } from "../dates";
 import { bestDayStreak, doneCount, fundingDue } from "../funding";
@@ -52,6 +52,19 @@ export const VIEW_TYPE = "obdoist-view";
 
 /** The sidebar row being dragged to a new place (dataTransfer data is unreadable during dragover). */
 let draggedNav: { group: string; key: string } | null = null;
+
+/** The tab history of a leaf. Obsidian does not type it, so the parts used here are listed. */
+interface HistoryLeaf {
+	on(name: "history-change", callback: () => void): EventRef;
+	history?: {
+		back?: () => unknown;
+		forward?: () => unknown;
+		backHistory?: unknown[];
+		forwardHistory?: unknown[];
+	};
+}
+
+const historyLeaf = (leaf: WorkspaceLeaf): HistoryLeaf => leaf as unknown as HistoryLeaf;
 
 const COMPACT_W = 640;
 const NARROW_W = 900;
@@ -186,8 +199,7 @@ export class TasksView extends ItemView {
 
 		this.registerEvent(this.plugin.index.on("changed", () => this.render()));
 		// keep the back/forward arrows in sync with the tab history
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		this.registerEvent((this.leaf as any).on("history-change", () => this.updateHistoryButtons()));
+		this.registerEvent(historyLeaf(this.leaf).on("history-change", () => this.updateHistoryButtons()));
 		this.render();
 		await this.plugin.index.ensureBuilt();
 		this.render();
@@ -831,8 +843,7 @@ export class TasksView extends ItemView {
 				const b = row.createEl("button", { cls: "clickable-icon tdt-hist-btn", attr: { "aria-label": label, type: "button" } });
 				setIcon(b, icon);
 				this.registerDomEvent(b, "click", () => {
-					// eslint-disable-next-line @typescript-eslint/no-explicit-any
-					void (this.leaf as any).history?.[dir]?.();
+					void historyLeaf(this.leaf).history?.[dir]?.();
 				});
 				return b;
 			};
@@ -1014,8 +1025,7 @@ export class TasksView extends ItemView {
 	}
 
 	private updateHistoryButtons(): void {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const h = (this.leaf as any).history as { backHistory?: unknown[]; forwardHistory?: unknown[] } | undefined;
+		const h = historyLeaf(this.leaf).history;
 		const set = (b: HTMLButtonElement | undefined, enabled: boolean) => {
 			if (!b) return;
 			b.disabled = !enabled;
