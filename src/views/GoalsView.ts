@@ -289,7 +289,7 @@ function dragCard(grip: HTMLElement, el: HTMLElement, els: HTMLElement[], index:
 			grip.removeEventListener("pointerup", onUp);
 			grip.removeEventListener("pointercancel", onUp);
 			el.removeClass("is-dragging");
-			el.style.transform = "";
+			el.setCssProps({ transform: "" });
 			clear();
 			if (moved && target >= 0) drop(target, where);
 		};
@@ -478,7 +478,7 @@ function dragToReorder(box: HTMLInputElement, rows: HTMLElement[], from: number,
 			row.removeClass("is-dragging");
 			for (const r of rows) {
 				r.removeClass("is-shifting");
-				r.style.transform = "";
+				r.setCssProps({ transform: "" });
 			}
 			swallowClick = true;
 			setTimeout(() => (swallowClick = false), 0);

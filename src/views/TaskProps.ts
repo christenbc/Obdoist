@@ -440,7 +440,7 @@ function pickFiles(doc: Document, onAdd: (files: File[]) => void): void {
 		input.type = "file";
 		input.multiple = true;
 		input.className = "tdt-file-pick";
-		input.style.display = "none";
+		input.setCssProps({ display: "none" });
 		doc.body.append(input);
 	}
 	input.value = "";

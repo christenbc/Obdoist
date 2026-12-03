@@ -224,7 +224,7 @@ export class GoalDialog extends Modal {
 		why.value = this.draft.why;
 		this.whyEl = why;
 		const grow = () => {
-			why.style.height = "auto";
+			why.setCssProps({ height: "auto" });
 			why.style.height = `${Math.min(why.scrollHeight, 280)}px`;
 		};
 		why.addEventListener("input", () => {
