@@ -346,13 +346,15 @@ npm test        # vitest
 npm run dev     # watch mode (pair with the Hot Reload plugin)
 ```
 
-To try Obdoist Connect against its staging server, build into a separate test vault:
+`npm run build` and `npm run dev` follow the checked-out branch. On `staging` they talk to `https://connect-staging.obdoist.com`. On `main`, and on any other branch, they talk to production. A release is built from a tag, so the published plugin talks to production too. Restart `npm run dev` after switching branches.
+
+To install a staging copy in a separate test vault from any branch:
 
 ```bash
 npm run build:staging -- "/path/to/test vault"
 ```
 
-It installs the plugin there, pointing at `https://connect-staging.obdoist.com`, and leaves this folder's `main.js` alone. Every other build talks to production. Start the test vault empty: do not copy `data.json` into it.
+It points that copy at `https://connect-staging.obdoist.com` and does not change this folder's `main.js`. Start the test vault empty: do not copy `data.json` into it.
 
 Copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/obdoist/`.
 

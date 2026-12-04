@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import esbuild from "esbuild";
 import { copyFileSync, mkdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -5,12 +6,15 @@ import { fileURLToPath } from "node:url";
 
 const watch = process.argv[2] === "watch";
 
-// `staging <test vault>` builds a copy that talks to the staging server and installs it in that vault.
-// This folder is never its destination, so the everyday plugin cannot end up pointing at staging.
-const staging = process.argv[2] === "staging";
+// `staging <test vault>` installs a copy in that vault. It forces the staging server from any branch.
+// A normal build follows the checked-out branch: `staging` talks to connect-staging, and every other
+// branch talks to production. A release is built from a tag, which has no branch, so it stays on production.
+const install = process.argv[2] === "staging";
 const here = fileURLToPath(new URL(".", import.meta.url));
+const branch = checkedOutBranch(here);
+const staging = install || branch === "staging";
 let outdir = here;
-if (staging) {
+if (install) {
   const vault = process.argv[3];
   if (!vault) {
     console.error('Give the folder of a test vault: npm run build:staging -- "/path/to/test vault"');
@@ -48,13 +52,30 @@ const ctx = await esbuild.context({
   outfile: join(outdir, "main.js"),
 });
 
+const origin = staging ? "https://connect-staging.obdoist.com" : "https://connect.obdoist.com";
+const why = install ? "build:staging" : branch && branch !== "HEAD" ? `branch ${branch}` : "no branch";
+console.log(`Connect: ${origin} (${why})`);
+
 if (watch) {
   await ctx.watch();
 } else {
   await ctx.rebuild();
   await ctx.dispose();
-  if (staging) {
+  if (install) {
     for (const file of ["manifest.json", "styles.css"]) copyFileSync(join(here, file), join(outdir, file));
     console.log(`Staging build installed in ${outdir}`);
+  }
+}
+
+/** The branch checked out at `cwd`, or `HEAD` when detached, or `""` when this folder is not a git checkout. */
+function checkedOutBranch(cwd) {
+  try {
+    return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
   }
 }
