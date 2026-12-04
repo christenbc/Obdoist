@@ -24,13 +24,22 @@ export const CONNECT_ARM_MS = 20 * 60 * 1000;
 /**
  * The device token from a connect link, or null when this vault did not just ask for one.
  * A link opened in a vault that did not start the sign-in does not replace the account stored here.
+ * Desktop Obsidian removes `vault` before the handler runs. Mobile still passes it, and names match
+ * the way Obsidian picks the window: case-insensitive.
  */
 export function connectHandoff(params: { token?: string; vault?: string }, armed: boolean, vaultName: string): string | null {
 	if (!armed) return null;
 	const token = params.token ?? "";
 	if (token.length < 20) return null;
-	if (params.vault && params.vault !== vaultName) return null;
+	if (params.vault && params.vault.toUpperCase() !== vaultName.toUpperCase()) return null;
 	return token;
+}
+
+/** A sign-in deadline kept across a plugin reload, or 0 when it is missing or already past. */
+export function armedUntil(stored: unknown, now: number): number {
+	if (typeof stored !== "string" || !stored) return 0;
+	const n = Number(stored);
+	return Number.isFinite(n) && n > now ? n : 0;
 }
 
 /** What `data.json` holds: everything but the token. */

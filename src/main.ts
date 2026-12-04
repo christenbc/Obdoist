@@ -11,7 +11,7 @@ import { addDays, today } from "./dates";
 import { datePatch, taskDate } from "./taskdates";
 import { CONNECT_ORIGIN } from "./connect/client";
 import { resolveMe, type MeSource } from "./connect/me";
-import { CONNECT_ARM_MS, connectHandoff, readConnectToken, storeConnectToken, withoutToken } from "./connect/token";
+import { CONNECT_ARM_MS, armedUntil, connectHandoff, readConnectToken, storeConnectToken, withoutToken } from "./connect/token";
 import { cleanFeeds, feedSecretId, type CalendarFeed } from "./ics";
 import { IcsService, type CacheMap } from "./icsService";
 import { isBuiltinFilterId, navKey, type CustomFilter, type NavTarget, type Task } from "./model";
@@ -34,6 +34,8 @@ import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
 /** Per device and per vault, like the token it belongs to. */
 const ACCOUNT_EMAIL_KEY = "obdoist-account-email";
+/** Until when this vault accepts `obsidian://obdoist-connect`. Survives a reload; the token does not. */
+const CONNECT_UNTIL_KEY = "obdoist-connect-until";
 
 export default class ObdoistPlugin extends Plugin {
 	settings!: Settings;
@@ -47,7 +49,7 @@ export default class ObdoistPlugin extends Plugin {
 	mcpPort: number | null = null;
 	mcpError: string | null = null;
 	private mcpClose: (() => Promise<void>) | null = null;
-	/** Until when a Sign in click in this vault may accept `obsidian://obdoist-connect`. */
+	/** Until when a Sign in click in this vault may accept `obsidian://obdoist-connect`. Restored in `onload`. */
 	private connectUntil = 0;
 	/** The `filters` array of an older `data.json`, kept (and written back) until the migration to notes has worked. */
 	private legacyFilters: unknown[] | null = null;
@@ -182,13 +184,15 @@ export default class ObdoistPlugin extends Plugin {
 		const uploadNow = startScheduleSync(this);
 		this.calendarSync = startCalendarSync(this);
 		// The server ends sign-in with obsidian://obdoist-connect?token=…&vault=…
+		// A reload between Sign in and this link would otherwise forget that this vault asked.
+		this.connectUntil = armedUntil(this.app.loadLocalStorage(CONNECT_UNTIL_KEY), Date.now());
 		const connect = (params: Record<string, string>) => {
 			const token = connectHandoff(params, Date.now() < this.connectUntil, this.app.vault.getName());
 			if (!token) {
 				if ((params.token ?? "").length >= 20) new Notice(t("connect.ignored"));
 				return;
 			}
-			this.connectUntil = 0;
+			this.clearConnectArm();
 			this.settings.accountToken = token;
 			this.settings.connectLastError = "";
 			// a new sign-in can be another account
@@ -344,10 +348,18 @@ export default class ObdoistPlugin extends Plugin {
 	/** This vault asked to sign in. A connect link is accepted only until this window ends. */
 	armConnect(): void {
 		this.connectUntil = Date.now() + CONNECT_ARM_MS;
+		this.app.saveLocalStorage(CONNECT_UNTIL_KEY, String(this.connectUntil));
+	}
+
+	/** The window closed: the link was used, or the account was disconnected. */
+	private clearConnectArm(): void {
+		this.connectUntil = 0;
+		this.app.saveLocalStorage(CONNECT_UNTIL_KEY, null);
 	}
 
 	/** Forget the account on this device. */
 	async disconnectAccount(): Promise<void> {
+		this.clearConnectArm();
 		this.settings.accountToken = "";
 		this.settings.connectLastError = "";
 		this.setAccountEmail("");
