@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanFeeds, feedRequestUrl, feedSecretId, looksLikeIcs, parseIcs, shiftDay, type CalendarFeed } from "../src/ics";
 import { packLanes } from "../src/extlayout";
-import { IcsService, RETRY_MS, TTL_MS, type CacheMap } from "../src/icsService";
+import { feedUrlKey, IcsService, RETRY_MS, TTL_MS, type CacheMap } from "../src/icsService";
 
 const MADRID = `BEGIN:VTIMEZONE
 TZID:Europe/Madrid
@@ -219,7 +219,8 @@ describe("IcsService", () => {
 		expect(titles(svc)).toEqual([]);
 		expect(await svc.refresh()).toBe(true);
 		expect(titles(svc)).toEqual(["First"]);
-		expect(state.saved?.f1.url).toBe(feed.url);
+		expect(state.saved?.f1.urlKey).toBe(feedUrlKey(feed.url));
+		expect(JSON.stringify(state.saved)).not.toContain(feed.url);
 		expect(await svc.refresh()).toBe(false);
 		expect(state.calls).toEqual(["https://example.com/w.ics"]);
 	});

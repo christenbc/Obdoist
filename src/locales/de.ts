@@ -593,6 +593,7 @@ export const de: Dict = {
 	"connect.card.title": "Obdoist Connect",
 	"connect.card.desc": "Erinnerungen und Kalendersynchronisierung, die weiterlaufen, wenn Obsidian geschlossen ist.",
 	"connect.signIn": "Anmelden",
+	"connect.ignored": "Dieser Tresor hat die Anmeldung nicht gestartet, der Link wurde ignoriert.",
 	"connect.connected": "Verbunden",
 	"connect.guest": "Eingeladen",
 	"connect.guest.desc": "Du empfängst und sendest Zuweisungen für die Vaults, denen du beigetreten bist. Der Rest von Connect braucht ein eigenes Abo.",

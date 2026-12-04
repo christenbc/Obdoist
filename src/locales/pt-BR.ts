@@ -593,6 +593,7 @@ export const ptBR: Dict = {
 	"connect.card.title": "Obdoist Connect",
 	"connect.card.desc": "Lembretes e sincronização de calendário que continuam com o Obsidian fechado.",
 	"connect.signIn": "Entrar",
+	"connect.ignored": "Este cofre não pediu o acesso, então o link foi ignorado.",
 	"connect.connected": "Conectado",
 	"connect.guest": "Convidado",
 	"connect.guest.desc": "Você recebe e envia avisos de atribuição dos vaults em que entrou. O resto do Connect exige a sua própria assinatura.",

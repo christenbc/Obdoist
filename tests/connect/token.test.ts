@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readConnectToken, storeConnectToken, withoutToken, type SecretStore } from "../../src/connect/token";
+import { connectHandoff, readConnectToken, storeConnectToken, withoutToken, type SecretStore } from "../../src/connect/token";
 
 const VAULT = "11111111-1111-4111-8111-111111111111";
 
@@ -36,5 +36,14 @@ describe("the Connect token", () => {
 
 	it("never reaches data.json", () => {
 		expect(withoutToken({ accountToken: "token", vaultKey: VAULT })).toEqual({ vaultKey: VAULT });
+	});
+
+	it("accepts a connect link only after this vault asked, and only for this vault", () => {
+		const token = "a".repeat(24);
+		expect(connectHandoff({ token, vault: "Work" }, true, "Work")).toBe(token);
+		expect(connectHandoff({ token }, true, "Work")).toBe(token);
+		expect(connectHandoff({ token, vault: "Work" }, false, "Work")).toBeNull();
+		expect(connectHandoff({ token, vault: "Other" }, true, "Work")).toBeNull();
+		expect(connectHandoff({ token: "short", vault: "Work" }, true, "Work")).toBeNull();
 	});
 });

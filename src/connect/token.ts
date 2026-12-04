@@ -18,6 +18,21 @@ export function storeConnectToken(store: SecretStore | undefined, vaultKey: stri
 	if (store && readConnectToken(store, vaultKey) !== token) store.setSecret(secretId(vaultKey), token);
 }
 
+/** How long a click on Sign in may be answered by `obsidian://obdoist-connect`. */
+export const CONNECT_ARM_MS = 20 * 60 * 1000;
+
+/**
+ * The device token from a connect link, or null when this vault did not just ask for one.
+ * A link opened in a vault that did not start the sign-in does not replace the account stored here.
+ */
+export function connectHandoff(params: { token?: string; vault?: string }, armed: boolean, vaultName: string): string | null {
+	if (!armed) return null;
+	const token = params.token ?? "";
+	if (token.length < 20) return null;
+	if (params.vault && params.vault !== vaultName) return null;
+	return token;
+}
+
 /** What `data.json` holds: everything but the token. */
 export function withoutToken<T extends { accountToken: string }>(settings: T): Omit<T, "accountToken"> {
 	const { accountToken: _kept, ...rest } = settings;

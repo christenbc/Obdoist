@@ -302,8 +302,22 @@ export function portSetting(value: unknown): number {
 	return Number.isInteger(n) && n >= 1024 && n <= 65535 ? n : 0;
 }
 
+/**
+ * A path inside the vault. `..` is dropped entirely: `normalizePath` does not resolve it, so a folder
+ * setting could otherwise point a write outside the folders the user named.
+ */
+export function safeVaultPath(raw: string): string {
+	const kept: string[] = [];
+	for (const part of raw.trim().replace(/\\/g, "/").split("/")) {
+		if (!part || part === ".") continue;
+		if (part === ".." || part.includes("\0")) return "";
+		kept.push(part);
+	}
+	return kept.join("/");
+}
+
 function cleanPath(path: string): string {
-	return path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+	return safeVaultPath(path);
 }
 
 /**
@@ -411,7 +425,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 				}),
 			);
 		};
-		const folder = (v: string) => v.trim().replace(/\/+$/, "");
+		const folder = (v: string) => safeVaultPath(v);
 		pathSetting(t("set.inboxFile"), t("set.inboxFile.desc"), s.inboxFile, "file", (v) => { s.inboxFile = inboxFileOf(v); });
 		pathSetting(t("set.projects"), t("set.projects.desc"), s.projectsFolder, "folder", (v) => { s.projectsFolder = folder(v); });
 		pathSetting(t("set.members"), t("set.members.desc"), s.membersFolder, "folder", (v) => { s.membersFolder = folder(v); });
@@ -429,7 +443,9 @@ export class ObdoistSettingTab extends PluginSettingTab {
 		pathSetting(t("set.notes"), t("set.notes.desc"), s.notesFolder, "folder", (v) => { s.notesFolder = folder(v); });
 		pathSetting(t("set.goals"), t("set.goals.desc"), s.goalsFolder, "folder", (v) => { s.goalsFolder = folder(v); });
 		pathSetting(t("set.filters"), t("set.filters.desc"), s.filtersFolder, "folder", (v) => { s.filtersFolder = folder(v); });
-		pathSetting(t("set.exclude"), t("set.exclude.desc"), s.excludeFolders, "folders", (v) => { s.excludeFolders = v; });
+		pathSetting(t("set.exclude"), t("set.exclude.desc"), s.excludeFolders, "folders", (v) => {
+			s.excludeFolders = v.split(",").map((part) => safeVaultPath(part)).filter(Boolean).join(", ");
+		});
 
 		// "Me": the default member (author of your comments). Typing a new name creates the member note.
 		this.plugin.index.refreshMembers();
@@ -922,6 +938,7 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			else if (!connected) setting.setDesc(t("cal.sync.needAccount"));
 			setting.addButton((b) =>
 				b.setButtonText(connected ? t("connect.manage") : t("connect.signIn")).onClick(() => {
+					this.plugin.armConnect();
 					openExternal(connectAccountUrl(locale(), connected ? undefined : this.app.vault.getName()));
 				}),
 			);

@@ -593,6 +593,7 @@ export const es: Dict = {
 	"connect.card.title": "Obdoist Connect",
 	"connect.card.desc": "Recordatorios y sincronización del calendario que siguen con Obsidian cerrado.",
 	"connect.signIn": "Entrar",
+	"connect.ignored": "Esta bóveda no pidió el acceso, así que el enlace se ha ignorado.",
 	"connect.connected": "Conectado",
 	"connect.guest": "Invitado",
 	"connect.guest.desc": "Recibes y envías avisos de asignación de los vaults a los que te has unido. El resto de Connect requiere tu propia suscripción.",

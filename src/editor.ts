@@ -31,7 +31,7 @@ import { titleNoteLink } from "./inline";
 import { plainTitle } from "./parentmatch";
 import { appendEmbeds, embedTargets, isOwnedAttachment, linkPointsAt, newNoteBody, noteBaseName, pathForLink, planTaskNote, uniqueAttachmentName, wikiTargets, type PendingFile } from "./tasknotes";
 import { effectiveTarget, splitRule, habitPath, newHabitId, parseHabitLog, periodOf, renderHabitLog, scheduleSeg, setEntry, updateMeta, type HabitLog, type HabitState } from "./habitlog";
-import { inboxFileOf, type Settings } from "./settings";
+import { inboxFileOf, safeVaultPath, type Settings } from "./settings";
 import { UndoStack, addChange, type FileChange, type UndoEntry, type UndoFS, type UndoResult } from "./undo";
 
 export class StaleError extends Error {}
@@ -1400,8 +1400,8 @@ export class TaskEditor {
 
 	targetPath(project?: string): string {
 		const s = this.settings();
-		if (project) return normalizePath(`${s.projectsFolder}/${project}.md`);
-		return normalizePath(inboxFileOf(s.inboxFile) || "tasks/active.md");
+		if (project) return normalizePath(safeVaultPath(`${s.projectsFolder}/${project}.md`) || "Obdoist/projects/untitled.md");
+		return normalizePath(safeVaultPath(inboxFileOf(s.inboxFile)) || "tasks/active.md");
 	}
 
 	/** `every week x3` → `🔁 every week` + `🎯 3`. */

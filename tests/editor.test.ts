@@ -2203,6 +2203,13 @@ describe("custom filter notes", () => {
 		expect(frontmatterOf(ctx.vault.files.get("filters/P.md")!).query).toBe("/Casa & /Casa* & #compras");
 	});
 
+	it("does not build a project path that climbs out of the folder", () => {
+		const ctx = setup({});
+		expect(ctx.ed.targetPath("Casa")).toBe("projects/Casa.md");
+		expect(ctx.ed.targetPath("../secret")).toBe("Obdoist/projects/untitled.md");
+		expect(ctx.ed.targetPath("ok/../../secret")).toBe("Obdoist/projects/untitled.md");
+	});
+
 	it("imports a filter with its id and no undo step", async () => {
 		const ctx = setup({});
 		const made = await ctx.ed.importFilter({ name: "Old one", query: "recurring" }, "k7m2pqa1");
