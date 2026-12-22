@@ -537,9 +537,27 @@ export class TaskEditor {
 		}
 	}
 
-	/** Edits that came back from a calendar, one undo step for all of them. */
-	async applyCalendarChanges(list: Array<{ task: Task; patch: LinePatch }>): Promise<void> {
-		for (const { task, patch } of list) await this.update(task, patch);
+	/** Edits that came back from a calendar, one undo step for all of them. Finishing or reopening does what a click would, next occurrence and habit log included. */
+	async applyCalendarChanges(list: Array<{ task: Task; patch: LinePatch; done?: boolean }>): Promise<void> {
+		for (const { task, patch, done } of list) {
+			let now = task;
+			if (Object.keys(patch).length) {
+				await this.update(task, patch);
+				const raw = patchLine(task.raw, patch);
+				const line = parseLine(raw);
+				now = { ...task, raw, ...(line ? { title: line.title, titleRaw: line.titleRaw } : {}) };
+			}
+			if (done === undefined || done === now.done) continue;
+			// a flexible habit already checked today: a second check would take it back
+			const p = done ? parseLine(now.raw) : null;
+			if (p?.habitId && this.habitsOn() && effectiveTarget(p.recurrence, p.target) && (await this.readHabit(p.habitId))?.entries.get(today()) === "done") continue;
+			try {
+				await this.toggle(now);
+			} catch (e) {
+				// it waits for another task: it stays open, and the next upload takes the mark off the event
+				if (!(e instanceof BlockedError)) throw e;
+			}
+		}
 	}
 
 	setLabels(task: Task, labels: string[]): Promise<void> {

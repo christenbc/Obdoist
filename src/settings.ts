@@ -97,6 +97,7 @@ export interface Settings {
 	calendarOffered: CalendarProviderId[];
 	/** the server may hold events from this vault */
 	calendarUploaded: boolean;
+	calendarSkipped: Record<string, string>;
 	calendarLastOk: string;
 	calendarLastError: string;
 	/** desktop: let an AI client call the loopback MCP server. Off until the user turns it on. */
@@ -286,6 +287,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	calendarLinks: [],
 	calendarOffered: [],
 	calendarUploaded: false,
+	calendarSkipped: {},
 	calendarLastOk: "",
 	calendarLastError: "",
 	aiAccess: false,

@@ -4,7 +4,7 @@ import type { Settings } from "../settings";
 
 type State = Pick<
 	Settings,
-	"calendarSync" | "calendarFilter" | "calendarTitle" | "calendarDuration" | "calendarReminders" | "calendarLinks" | "calendarOffered" | "calendarUploaded" | "calendarLastOk" | "calendarLastError"
+	"calendarSync" | "calendarFilter" | "calendarTitle" | "calendarDuration" | "calendarReminders" | "calendarLinks" | "calendarOffered" | "calendarUploaded" | "calendarSkipped" | "calendarLastOk" | "calendarLastError"
 >;
 
 const provider = (x: unknown): x is CalendarProviderId => x === "google" || x === "microsoft";
@@ -20,6 +20,10 @@ export function cleanCalendarSync(saved: Partial<Record<keyof State, unknown>>):
 			links.push({ provider: l.provider, status: l.status, calendarName: String(l.calendarName ?? ""), email: String(l.email ?? ""), lastSyncAt: typeof l.lastSyncAt === "string" ? l.lastSyncAt : null });
 		}
 	}
+	const skipped: Record<string, string> = {};
+	if (saved.calendarSkipped && typeof saved.calendarSkipped === "object") {
+		for (const [ref, key] of Object.entries(saved.calendarSkipped)) if (typeof key === "string") skipped[ref] = key;
+	}
 	return {
 		calendarSync: saved.calendarSync === true,
 		calendarFilter: typeof saved.calendarFilter === "string" ? saved.calendarFilter : "",
@@ -29,6 +33,7 @@ export function cleanCalendarSync(saved: Partial<Record<keyof State, unknown>>):
 		calendarLinks: links,
 		calendarOffered: Array.isArray(saved.calendarOffered) ? saved.calendarOffered.filter(provider) : [],
 		calendarUploaded: saved.calendarUploaded === true,
+		calendarSkipped: skipped,
 		calendarLastOk: typeof saved.calendarLastOk === "string" ? saved.calendarLastOk : "",
 		calendarLastError: typeof saved.calendarLastError === "string" ? saved.calendarLastError : "",
 	};

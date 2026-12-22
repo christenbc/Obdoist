@@ -232,7 +232,7 @@ describe("links back from an email", () => {
 		const done = { ...open, key: "k2", id: "t2", done: true } as unknown as Task;
 		const ref = taskRef("s", open);
 		expect(findByRef([done, open], "s", ref)).toBe(open);
-		expect(findByRef([done], "s", taskRef("s", done))).toBeNull();
+		expect(findByRef([done], "s", taskRef("s", done)), "the calendar keeps an event of a finished task").toBe(done);
 		expect(findByRef([open], "other", ref)).toBeNull();
 		expect(landing(open, "Elsewhere")).toEqual({ nav: { type: "project", name: "Home" }, task: open });
 		expect(landing(null, "Garden")).toEqual({ nav: { type: "project", name: "Garden" }, task: null });

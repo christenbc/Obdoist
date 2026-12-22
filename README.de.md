@@ -93,7 +93,7 @@ Die **[Obdoist-Anleitung](https://github.com/christenbc/Obdoist/blob/main/docs/g
 Obdoist kontaktiert das Internet in zwei Fällen, beide optional und aus, bis du sie einrichtest:
 
 - **Abonnierte Kalender.** Die ICS-Links, die du hinzufügst, werden direkt von ihrer Adresse geladen.
-- **Obdoist Pro (demnächst verfügbar).** Ein optionales Konto, 36 € im Jahr über Paddle, für Erinnerungen per E-Mail bei geschlossenem Obsidian und Synchronisation in beide Richtungen mit Google Calendar oder Outlook. Sobald du dich anmeldest, erhält `https://connect.obdoist.com` Titel, Uhrzeiten und Projekte der Erinnerungen der nächsten 48 Stunden, die Namen und die `email` deiner Mitgliedsnotizen und, wenn du die Kalendersynchronisation einschaltest, Titel, Beginn, Länge und Erinnerungen der synchronisierten Aufgaben. Dateipfade, Notiztext und Kommentare bleiben in deinem Vault.
+- **Obdoist Pro (demnächst verfügbar).** Ein optionales Konto, 36 € im Jahr über Paddle, für Erinnerungen per E-Mail bei geschlossenem Obsidian und Synchronisation in beide Richtungen mit Google Calendar oder Outlook. Sobald du dich anmeldest, erhält `https://connect.obdoist.com` Titel, Uhrzeiten und Projekte der Erinnerungen der nächsten 48 Stunden, die Namen und die `email` deiner Mitgliedsnotizen und, wenn du die Kalendersynchronisation einschaltest, Titel, Beginn, Länge, Erinnerungen, Priorität und Wiederholung der synchronisierten Aufgaben und ob sie erledigt sind. Dateipfade, Notiztext und Kommentare bleiben in deinem Vault.
 
 Die Einzelheiten stehen in der [Anleitung](https://github.com/christenbc/Obdoist/blob/main/docs/guide.de.md#netz-und-privatsphäre).
 

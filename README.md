@@ -93,7 +93,7 @@ The **[Obdoist guide](https://github.com/christenbc/Obdoist/blob/main/docs/guide
 Obdoist contacts the internet in two cases, both optional and off until you set them up:
 
 - **Subscribed calendars.** The ICS links you add are downloaded directly from their address.
-- **Obdoist Pro (coming soon).** An optional account, 36 € a year through Paddle, for reminders by email with Obsidian closed and two-way sync with Google Calendar or Outlook. Once you sign in, `https://connect.obdoist.com` receives the titles, times and projects of the next 48 hours of reminders, the names and `email` of your member notes and, if you turn on calendar sync, the title, start, length and reminders of the synced tasks. File paths, note text and comments stay in your vault.
+- **Obdoist Pro (coming soon).** An optional account, 36 € a year through Paddle, for reminders by email with Obsidian closed and two-way sync with Google Calendar or Outlook. Once you sign in, `https://connect.obdoist.com` receives the titles, times and projects of the next 48 hours of reminders, the names and `email` of your member notes and, if you turn on calendar sync, the title, start, length, reminders, priority and repeat of the synced tasks and whether they are done. File paths, note text and comments stay in your vault.
 
 The [guide](https://github.com/christenbc/Obdoist/blob/main/docs/guide.md#network-and-privacy) has the details.
 
