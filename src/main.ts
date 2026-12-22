@@ -501,6 +501,11 @@ export default class ObdoistPlugin extends Plugin {
 		}
 	}
 
+	/** The Obdoist screen the user is looking at, or null when another tab is in front. */
+	currentNav(): NavTarget | null {
+		return this.app.workspace.getActiveViewOfType(TasksView)?.screen ?? null;
+	}
+
 	openQuickAdd(prefill?: QuickAddPrefill): void {
 		new QuickAddModal(this.app, this, prefill).open();
 	}

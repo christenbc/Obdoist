@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, selectTasks, sortTasks, taskMatchesQuery } from "../src/filters";
+import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, overdueTasks, selectTasks, sortTasks, taskMatchesQuery } from "../src/filters";
 import { linkDependencies } from "../src/deps";
 import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
@@ -357,5 +357,15 @@ describe("dashboard alert filters", () => {
 	});
 	it("blocking lists blockers, through the chain, of a deadline within the week", () => {
 		expect(by("blocking")).toEqual(["a", "b"]);
+	});
+});
+
+describe("overdueTasks", () => {
+	it("lists open tasks dated before today, oldest first", () => {
+		const list = parseFileTasks(
+			"tasks/active.md",
+			"- [ ] b 📅 2026-07-09\n- [ ] a 📅 2026-07-01\n- [x] done 📅 2026-07-01 ✅ 2026-07-02\n- [ ] today 📅 2026-07-10\n- [ ] none\n",
+		);
+		expect(overdueTasks(list, "2026-07-10").map((x) => x.title)).toEqual(["a", "b"]);
 	});
 });

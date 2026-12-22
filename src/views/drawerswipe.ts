@@ -1,3 +1,4 @@
+import type { Component } from "obsidian";
 import { targetElement } from "../dom";
 
 /** Horizontal travel (px) that turns a finger move into a swipe. */
@@ -27,6 +28,16 @@ function horizontalScroller(el: HTMLElement | null, root: HTMLElement): HTMLElem
 		if (/(auto|scroll)/.test(getComputedStyle(p).overflowX)) return p;
 	}
 	return null;
+}
+
+/**
+ * Keep the finger moves that start in `el` away from the sideways swipes above it: the Obdoist drawer
+ * and Obsidian's own sidebars. For areas that are panned or scrolled with a finger. `el`'s own handlers still run.
+ */
+export function ownTouches(owner: Component, el: HTMLElement): void {
+	const stop = (e: TouchEvent) => e.stopPropagation();
+	owner.registerDomEvent(el, "touchstart", stop, { passive: true });
+	owner.registerDomEvent(el, "touchmove", stop, { passive: true });
 }
 
 export interface DrawerSwipeHost {

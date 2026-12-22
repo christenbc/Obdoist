@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import { addDays, addMonths, diffDays, parseYmd, restBands, startOfWeek } from "../dates";
-import { sortTasks, taskDate } from "../filters";
+import { overdueTasks, sortTasks, taskDate } from "../filters";
 import { datePatch, taskDeadline } from "../taskdates";
 import { locale, t } from "../i18n";
 import { renderInline } from "../inline";
@@ -10,6 +10,7 @@ import type { CalendarFeed, ExtEvent } from "../ics";
 import { packLanes } from "../extlayout";
 import { ExtEventModal } from "./ExtEventModal";
 import { createDaySwipe } from "./dayswipe";
+import { renderOverdueTray } from "./OverdueTray";
 import { applyToDragged, beginTaskDrag, droppedTasks, endTaskDrag, renderRow, toggleTask, type UICtx } from "./TaskRow";
 import { targetElement } from "../dom";
 
@@ -177,6 +178,7 @@ export function renderCalendar(parent: HTMLElement, tasks: Task[], ctx: UICtx, r
 	parent.toggleClass("is-fill", range !== "month" && range !== "year"); // the time grid takes the pane's height, so it is the only scroll
 	const wrap = parent.createDiv({ cls: `tdt-cal tdt-cal-${range}` });
 	renderHeader(wrap, ctx, range, weekStart, rerender);
+	if (range !== "year") renderOverdueTray(wrap, overdueTasks(tasks, ctx.todayS), ctx);
 	const shown =
 		range === "year"
 			? [`${focus.slice(0, 4)}-01-01`, `${focus.slice(0, 4)}-12-31`]

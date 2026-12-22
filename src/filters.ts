@@ -168,6 +168,12 @@ export function selectTasks(
 	return applyViewFilters(list, view, settings.me);
 }
 
+/** The open tasks of `tasks` whose date has passed, oldest first. A nested one counts on its own date. */
+export function overdueTasks(tasks: Iterable<Task>, todayS: string): Task[] {
+	const late = [...tasks].filter((x) => !isDone(x) && !!taskDate(x) && taskDate(x)! < todayS);
+	return late.sort((a, b) => taskDate(a)!.localeCompare(taskDate(b)!));
+}
+
 /** Is the task assigned to the member `key`? ("" = unassigned) */
 const assigneeKey = (x: Task): string => (x.assignee ? memberKey(x.assignee) : "");
 

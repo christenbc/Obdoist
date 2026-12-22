@@ -246,14 +246,19 @@ export interface NewTask {
 	blocks?: Task[];
 }
 
-/** Find the current index of a task's line, tolerating shifts caused by other edits. */
-function locate(lines: string[], task: Task): number {
-	if (lines[task.line] === task.raw) return task.line;
+/** Find the current index of a task's line, tolerating shifts caused by other edits. `taken` lines belong to other tasks. */
+function locate(lines: string[], task: Task, taken?: ReadonlySet<number>): number {
+	if (lines[task.line] === task.raw && !taken?.has(task.line)) return task.line;
 	let best = -1;
 	for (let j = 0; j < lines.length; j++) {
-		if (lines[j] === task.raw && (best === -1 || Math.abs(j - task.line) < Math.abs(best - task.line))) best = j;
+		if (lines[j] === task.raw && !taken?.has(j) && (best === -1 || Math.abs(j - task.line) < Math.abs(best - task.line))) best = j;
 	}
 	return best;
+}
+
+/** Run `op` on every item, a few at a time: one by one is slow on disk, all at once is heavy on a phone. */
+async function inBatches<T>(items: readonly T[], op: (item: T) => Promise<void>, size = 8): Promise<void> {
+	for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(op));
 }
 
 /** What toggling a task did, for the habit log. */
@@ -278,8 +283,9 @@ const UNDO_LABELS: Record<string, string | ((...args: never[]) => string)> = {
 	skipHabit: "undo.habitSkipped",
 	setHabitDay: "undo.habitUpdated",
 	delete: "undo.taskDeleted",
+	deleteMany: "undo.bulk",
 	addTask: "undo.taskAdded",
-	addTasks: "undo.tasksAdded",
+	addTasks: "task.paste.added",
 	moveTask: "undo.taskMoved",
 	moveToSection: "undo.taskMoved",
 	reorderTask: "undo.taskMoved",
@@ -340,7 +346,7 @@ export class TaskEditor {
 			const original = self[name];
 			self[name] = (...args: unknown[]) => {
 				const key = typeof label === "function" ? (label as (...a: unknown[]) => string)(...args) : label;
-				return this.track(key === "undo.bulk" ? t(key, (args[0] as unknown[]).length) : t(key), () => original.apply(this, args));
+				return this.track(Array.isArray(args[0]) ? t(key, args[0].length) : t(key), () => original.apply(this, args));
 			};
 		}
 	}
@@ -936,18 +942,69 @@ export class TaskEditor {
 	}
 
 	private async deleteTask(task: Task, withNotes: boolean | readonly string[], withHabits: readonly string[] = []): Promise<void> {
-		if (withNotes === true || (Array.isArray(withNotes) && withNotes.length > 0)) {
-			await this.removeOwnedNotes(this.subtree(task), withNotes === true ? undefined : new Set(withNotes));
+		const res = await this.removeTasks([task], withNotes, withHabits);
+		if (res.error) throw res.error;
+	}
+
+	/**
+	 * Delete several tasks as one step. Each note is written once however many of its tasks go, and the
+	 * linked notes are checked and trashed together. A task that is no longer there does not stop the rest,
+	 * and keeps its notes.
+	 */
+	async deleteMany(tasks: Task[], withNotes: boolean | readonly string[] = false, withHabits: readonly string[] = []): Promise<{ ok: number; failed: number; blocked: number }> {
+		const { ok, failed, error } = await this.removeTasks(tasks, withNotes, withHabits);
+		if (error && !(error instanceof StaleError)) console.error("[obdoist]", error);
+		return { ok, failed, blocked: 0 };
+	}
+
+	private async removeTasks(tasks: Task[], withNotes: boolean | readonly string[], withHabits: readonly string[]): Promise<{ ok: number; failed: number; error?: Error }> {
+		const byPath = new Map<string, Task[]>();
+		for (const task of tasks) {
+			const list = byPath.get(task.path);
+			if (list) list.push(task);
+			else byPath.set(task.path, [task]);
 		}
-		await this.mutate(task, (lines, i, end) => {
-			lines.splice(i, end - i + 1);
-		});
-		if (!withHabits.length || !this.habitsOn()) return;
-		const own = new Set(this.subtree(task).map((x) => x.habitId));
-		for (const id of withHabits) {
-			const file = own.has(id) ? this.habitFile(id) : null;
-			if (file) await this.trash(file);
+		const removed: Task[] = [];
+		let error: Error | undefined;
+		for (const [path, list] of byPath) {
+			let done: Task[] = [];
+			try {
+				await this.proc(this.file(path), (data) => {
+					done = [];
+					const eol = data.includes("\r\n") ? "\r\n" : "\n";
+					const lines = data.split(/\r?\n/);
+					const drop = new Set<number>();
+					for (const task of list) {
+						const i = locate(lines, task, drop);
+						if (i < 0) continue;
+						const end = blockEnd(lines, i, indentWidth(/^\s*/.exec(lines[i])![0]));
+						for (let k = i; k <= end; k++) drop.add(k);
+						done.push(task);
+					}
+					return drop.size ? lines.filter((_, k) => !drop.has(k)).join(eol) : data;
+				});
+			} catch (e) {
+				error = e instanceof Error ? e : new Error(String(e));
+				continue;
+			}
+			removed.push(...done);
+			if (done.length < list.length) {
+				error ??= new StaleError();
+				void this.index.reindexPath(path);
+			}
 		}
+
+		const gone = removed.flatMap((x) => this.subtree(x));
+		if (withNotes === true) await this.removeOwnedNotes(gone);
+		else if (Array.isArray(withNotes) && withNotes.length) await this.removeOwnedNotes(gone, new Set(withNotes));
+		if (withHabits.length && this.habitsOn()) {
+			const own = new Set(gone.map((x) => x.habitId));
+			for (const id of withHabits) {
+				const file = own.has(id) ? this.habitFile(id) : null;
+				if (file) await this.trash(file);
+			}
+		}
+		return { ok: removed.length, failed: tasks.length - removed.length, error };
 	}
 
 	/** Trash a habit log (and with it the history). The task, if any, keeps its `^hb-` id. */
@@ -1026,11 +1083,13 @@ export class TaskEditor {
 		const paths = new Set(notes.map((n) => n.path));
 		const linkedBy = new Map<string, number>();
 		let shared = 0;
-		for (const t of this.index.all) {
+		const resolved = new Map<string, string | undefined>(); // a link nobody can resolve scans the vault: do it once
+		for (const t of paths.size ? this.index.all : []) {
 			if (keys.has(t.key)) continue;
 			const link = titleNoteLink(t.title) ?? titleNoteLink(t.titleRaw);
 			if (!link) continue;
-			const path = this.resolveLink(link);
+			if (!resolved.has(link)) resolved.set(link, this.resolveLink(link));
+			const path = resolved.get(link);
 			if (!path || !paths.has(path)) continue;
 			shared++;
 			linkedBy.set(path, (linkedBy.get(path) ?? 0) + 1);
@@ -1058,24 +1117,36 @@ export class TaskEditor {
 				if (file instanceof TFile) attachments.set(file.path, file);
 			}
 		}
-		const elsewhere = await this.outsideLinks(own);
-		for (const file of attachments.values()) {
-			if (elsewhere.some((target) => linkPointsAt(target, file.path))) continue;
-			await this.trashBinary(file);
+		// only an attachment can be in use elsewhere, so without one there is no need to look at the vault
+		if (attachments.size) {
+			const elsewhere = await this.outsideLinks(own);
+			const unused = [...attachments.values()].filter((file) => ![...elsewhere].some((target) => linkPointsAt(target, file.path)));
+			await inBatches(unused, (file) => this.trashBinary(file));
 		}
-		for (const note of notes) {
-			if (!(this.app.vault.getAbstractFileByPath(note.path) instanceof TFile)) continue;
-			await this.trash(note);
-		}
+		await inBatches(notes, async (note) => {
+			if (this.app.vault.getAbstractFileByPath(note.path) instanceof TFile) await this.trash(note);
+		});
 	}
 
-	/** Wikilink targets in every markdown file except the notes about to be deleted. */
-	private async outsideLinks(ownNotes: Set<string>): Promise<string[]> {
-		const out: string[] = [];
+	/** Link targets in every markdown file except the notes about to be deleted. Read from the metadata cache; a file it has not seen is read from disk. */
+	private async outsideLinks(ownNotes: Set<string>): Promise<Set<string>> {
+		const out = new Set<string>();
+		const unread: TFile[] = [];
 		for (const f of this.app.vault.getMarkdownFiles?.() ?? []) {
 			if (ownNotes.has(f.path)) continue;
-			out.push(...wikiTargets(await this.app.vault.read(f)));
+			const cache = this.app.metadataCache?.getFileCache?.(f);
+			if (!cache) {
+				unread.push(f);
+				continue;
+			}
+			for (const ref of [...(cache.links ?? []), ...(cache.embeds ?? []), ...(cache.frontmatterLinks ?? [])]) {
+				const target = ref.link.split("#")[0].trim();
+				if (target) out.add(target);
+			}
 		}
+		await inBatches(unread, async (f) => {
+			for (const target of wikiTargets(await this.app.vault.cachedRead(f))) out.add(target);
+		});
 		return out;
 	}
 
@@ -1349,6 +1420,13 @@ export class TaskEditor {
 		const created = await this.app.vault.createBinary(p, data);
 		this.record({ kind: "createBinary", path: created.path });
 		return created.path;
+	}
+
+	/** Copy an image into `<folder>/files` under a free name. Returns the wikilink an avatar or a cover holds. */
+	private async storeImage(folder: string, image: PendingFile): Promise<string> {
+		const dir = normalizePath(`${folder.replace(/\/+$/, "")}/files`);
+		const name = uniqueAttachmentName(image.name, (n) => !!this.app.vault.getAbstractFileByPath(normalizePath(`${dir}/${n}`)));
+		return `[[${await this.writeBinary(`${dir}/${name}`, image.data)}]]`;
 	}
 
 	/**
@@ -1806,13 +1884,14 @@ export class TaskEditor {
 	/**
 	 * Create a goal note in the goals folder. The body is a heading plus empty sections;
 	 * the page reads the frontmatter. Returns the note name, or undefined when the name
-	 * or the folder is missing.
+	 * or the folder is missing. `image` is copied into the vault and becomes the cover.
 	 */
-	async createGoal(fields: GoalFields): Promise<string | undefined> {
+	async createGoal(fields: GoalFields, image?: PendingFile): Promise<string | undefined> {
 		const folder = this.settings().goalsFolder.replace(/\/+$/, "");
 		const name = TaskEditor.projectName(fields.name);
 		if (!folder || !name) return undefined;
 		if (this.goalNameTaken(null, folder, name)) throw new GoalExistsError();
+		if (image) fields = { ...fields, cover: await this.storeImage(folder, image) };
 		const file = await this.ensureFile(normalizePath(`${folder}/${name}.md`));
 		await this.proc(file, (data) => (data.trim() ? data : renderNewGoal({ ...fields, name })));
 		await this.index.refreshGoals();
@@ -1821,9 +1900,10 @@ export class TaskEditor {
 
 	/**
 	 * Write the dialog onto the goal note. A new name renames the file and retargets the
-	 * tasks and habit logs that point at it. Returns the note name it has now.
+	 * tasks and habit logs that point at it. `image` is copied into the vault and becomes the cover.
+	 * Returns the note name it has now.
 	 */
-	async updateGoal(goal: Goal, fields: GoalFields): Promise<string> {
+	async updateGoal(goal: Goal, fields: GoalFields, image?: PendingFile): Promise<string> {
 		const found = this.app.vault.getAbstractFileByPath(goal.path);
 		if (!(found instanceof TFile)) throw new StaleError();
 		let file: TFile = found;
@@ -1839,6 +1919,7 @@ export class TaskEditor {
 			if (!(moved instanceof TFile)) throw new StaleError();
 			file = moved;
 		}
+		if (image) fields = { ...fields, cover: await this.storeImage(this.settings().goalsFolder, image) };
 		await this.fm(file, (fm) => applyGoalFrontmatter(fm, { ...fields, name }));
 		if (name !== goal.note) await this.proc(file, (data) => renameGoalHeading(data, goal.note, name));
 		await this.index.refreshGoals();
@@ -1964,15 +2045,16 @@ export class TaskEditor {
 
 	/**
 	 * Create a member note (the note name is the name; `color` / `avatar` go in the frontmatter when given) in the members
-	 * folder, or reuse the existing one (then `fields` are ignored).
+	 * folder, or reuse the existing one (then `fields` are ignored). `image` is copied into the vault and becomes the avatar.
 	 */
-	async createMember(raw: string, fields: MemberFields = {}): Promise<Member | undefined> {
+	async createMember(raw: string, fields: MemberFields = {}, image?: PendingFile): Promise<Member | undefined> {
 		const name = sanitizeMemberName(raw);
 		if (!name) return undefined;
 		const path = normalizePath(`${this.settings().membersFolder}/${name}.md`);
 		const existing = this.app.vault.getAbstractFileByPath(path);
 		const fm: Record<string, unknown> = {};
 		if (!(existing instanceof TFile)) {
+			if (image) fields = { ...fields, avatar: await this.storeImage(this.settings().membersFolder, image) };
 			const file = await this.ensureFile(path);
 			const color = fields.color?.trim();
 			const avatar = fields.avatar?.trim();
@@ -1998,9 +2080,10 @@ export class TaskEditor {
 	 * "Automatically update internal links" is on); `color` and
 	 * `avatar` and `email` set (string) or remove (null) their property; the email goes in the property the settings name
 	 * (the one the note already uses, when it differs only in case). Other frontmatter is left alone.
-	 * Invalid colours, avatars and emails are ignored. Returns the member as it is now.
+	 * Invalid colours, avatars and emails are ignored. `image` is copied into the vault and becomes the avatar.
+	 * Returns the member as it is now.
 	 */
-	async updateMember(member: Member, edits: MemberEdits): Promise<Member> {
+	async updateMember(member: Member, edits: MemberEdits, image?: PendingFile): Promise<Member> {
 		const file = this.app.vault.getAbstractFileByPath(member.path);
 		if (!(file instanceof TFile)) throw new StaleError();
 		let { path, note, name } = member;
@@ -2017,6 +2100,7 @@ export class TaskEditor {
 			note = clean;
 			name = clean;
 		}
+		if (image) edits = { ...edits, avatar: await this.storeImage(this.settings().membersFolder, image) };
 		let color = member.color;
 		let avatar = member.avatar;
 		let email = member.email;

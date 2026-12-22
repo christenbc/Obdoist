@@ -48,6 +48,11 @@ class MemVault {
 	async read(f: TFile) {
 		return this.files.get(f.path)!;
 	}
+	reads = 0;
+	async cachedRead(f: TFile) {
+		this.reads++;
+		return this.files.get(f.path)!;
+	}
 	async create(p: string, c: string) {
 		this.set(p, c);
 		return this.handles.get(p)!;
@@ -98,6 +103,8 @@ function setup(files: Record<string, string>) {
 		upsertFilter: () => {},
 		dropFilter: () => {},
 		refreshFilters: () => {},
+		goals: [] as { key: string; path: string }[],
+		refreshGoals: async () => {},
 		parentOf,
 		childrenOf: (n: string) => childrenMap(projectNames(), parentOf).get(n) ?? [],
 		descendantsOf: (n: string) => descendantsOf(n, projectNames(), parentOf),
@@ -111,6 +118,7 @@ function setup(files: Record<string, string>) {
 		reindexPath: async () => {},
 		refreshMembers: () => {},
 		refreshHabits: async () => {},
+		goals: [] as { key: string; path: string }[],
 		refreshGoals: async () => {},
 		/** habit logs as the index would list them */
 		get habits() {
@@ -2076,6 +2084,93 @@ describe("flexible habits (🎯 N per week)", () => {
 		expect(ctx.vault.files.get("Obdoist/notes/Llamar a Ana.md")).toContain("foto.png");
 		expect(ctx.vault.files.has("Obdoist/notes/files/foto.png")).toBe(true);
 		expect(ctx.vault.files.get("Obdoist/notes/Comprar leche.md")).toContain("leche.png");
+	});
+});
+
+describe("images uploaded from the device", () => {
+	const png = { name: "me.png", data: new ArrayBuffer(4) };
+	const goal = { name: "Run 10k", status: "active" as const, focus: false, area: "", why: "", horizon: "", start: "", end: "", cover: "me.png" };
+
+	it("stores a member's avatar beside the members, under a free name, in one undo step", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		await ctx.vault.createBinary("members/files/me.png", new ArrayBuffer(1));
+		const m = await ctx.ed.createMember("Marta Vidal", { avatar: "me.png" }, png);
+		const link = m!.avatar!;
+		expect(link).toMatch(/^\[\[members\/files\/me.+\.png\]\]$/);
+		expect(ctx.vault.files.has(link.slice(2, -2))).toBe(true);
+		expect(ctx.ed.undo.size).toBe(1);
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.has(link.slice(2, -2))).toBe(false);
+		expect(ctx.vault.files.has("members/files/me.png")).toBe(true);
+	});
+
+	it("replaces the avatar of an existing member", async () => {
+		const ctx = setup({ "members/Ana.md": "---\nrole: Product\n---\n" });
+		const m = await ctx.ed.updateMember(memberFromFile("members/Ana.md", "Ana", {}), { avatar: "me.png" }, png);
+		expect(m.avatar).toBe("[[members/files/me.png]]");
+		expect(frontmatterOf(ctx.vault.files.get("members/Ana.md")!)).toMatchObject({ role: "Product", avatar: "[[members/files/me.png]]" });
+	});
+
+	it("does not copy the image when the name is taken", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		const folder = DEFAULT_SETTINGS.goalsFolder;
+		expect(await ctx.ed.createGoal(goal, png)).toBe("Run 10k");
+		expect(frontmatterOf(ctx.vault.files.get(`${folder}/Run 10k.md`)!)).toMatchObject({ cover: `[[${folder}/files/me.png]]` });
+		const before = ctx.vault.files.size;
+		await expect(ctx.ed.createGoal(goal, png)).rejects.toThrow();
+		expect(ctx.vault.files.size).toBe(before);
+	});
+});
+
+describe("deleting a batch", () => {
+	const many = (n: number, body: (i: number) => string) => {
+		const files: Record<string, string> = { "tasks/active.md": "" };
+		for (let i = 0; i < n; i++) {
+			files["tasks/active.md"] += `- [ ] [[Note ${i}]]\n\t- detail ${i}\n`;
+			files[`Obdoist/notes/Note ${i}.md`] = body(i);
+		}
+		for (let i = 0; i < 50; i++) files[`Vault/${i}.md`] = "text";
+		return setup(files);
+	};
+
+	it("writes the note once and does not read the vault when no note has an attachment", async () => {
+		const c = many(20, (i) => `# Note ${i}\n`);
+		let writes = 0;
+		const process = c.vault.process.bind(c.vault);
+		c.vault.process = async (f, fn) => (writes++, process(f, fn));
+		const tasks = c.index.all;
+		const notes = c.ed.deletionNotes(tasks).notes.map((n) => n.path);
+		expect(notes).toHaveLength(20);
+		expect(await c.ed.deleteMany(tasks, notes)).toEqual({ ok: 20, failed: 0, blocked: 0 });
+		expect(writes).toBe(1);
+		expect(c.vault.reads).toBe(0);
+		expect(c.vault.files.get("tasks/active.md")!.trim()).toBe("");
+		expect([...c.vault.files.keys()].some((p) => p.startsWith("Obdoist/notes/"))).toBe(false);
+		expect(c.ed.undo.size).toBe(1);
+		expect(await c.ed.undoLast()).toBe("ok");
+		expect(c.index.all).toHaveLength(20);
+		expect(c.vault.files.get("Obdoist/notes/Note 7.md")).toBe("# Note 7\n");
+	});
+
+	it("reads the rest of the vault once for the whole batch when there are attachments", async () => {
+		const c = many(10, (i) => `![[Obdoist/notes/files/${i}.png]]\n`);
+		for (let i = 0; i < 10; i++) await c.vault.createBinary(`Obdoist/notes/files/${i}.png`, new ArrayBuffer(1));
+		c.vault.set("Vault/0.md", "uses ![[Obdoist/notes/files/3.png]]");
+		await c.ed.deleteMany(c.index.all, true);
+		expect(c.vault.reads).toBe(51); // the 50 other notes and the task note
+		expect([...c.vault.files.keys()].filter((p) => p.endsWith(".png"))).toEqual(["Obdoist/notes/files/3.png"]);
+	});
+
+	it("deletes identical lines one each, and keeps the note of a task that is no longer there", async () => {
+		const c = setup({
+			"tasks/active.md": "- [ ] same\n- [ ] same\n- [ ] same\n- [ ] [[Kept]]\n",
+			"Obdoist/notes/Kept.md": "# Kept\n",
+		});
+		const [a, b, , kept] = c.index.all;
+		c.vault.files.set("tasks/active.md", "- [ ] new\n- [ ] same\n- [ ] same\n- [ ] same\n");
+		expect(await c.ed.deleteMany([a, b, kept], true)).toEqual({ ok: 2, failed: 1, blocked: 0 });
+		expect(c.vault.files.get("tasks/active.md")).toBe("- [ ] new\n- [ ] same\n");
+		expect(c.vault.files.has("Obdoist/notes/Kept.md")).toBe(true);
 	});
 });
 

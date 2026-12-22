@@ -38,9 +38,9 @@ export function avatarCircle(parent: HTMLElement | DocumentFragment, plugin: Obd
 }
 
 /** The avatar circle of a given member, which may be a draft that is not saved yet (the member dialog's preview). */
-export function memberAvatar(parent: HTMLElement | DocumentFragment, app: App, member: Member, opts: { small?: boolean } = {}): HTMLElement {
+export function memberAvatar(parent: HTMLElement | DocumentFragment, app: App, member: Member, opts: { small?: boolean; src?: string } = {}): HTMLElement {
 	const label = member.name;
-	const src = resolveMemberAvatar(app, member);
+	const src = opts.src ?? resolveMemberAvatar(app, member);
 	const el = parent.createSpan({
 		cls: `tdt-avatar${opts.small ? " is-sm" : ""}${src ? " has-image" : ""}`,
 		text: src ? "" : initials(label),

@@ -3,6 +3,7 @@ import { buildGraph, DEFAULT_SHOW, settle, Simulation, type Graph, type GraphInp
 import { t } from "../i18n";
 import type { NavTarget } from "../model";
 import type { AvatarEnv } from "./Avatar";
+import { ownTouches } from "./drawerswipe";
 
 /** What the Overview gives the graph; the toggles are the graph's own. */
 export type GraphSource = Omit<GraphInput, "show">;
@@ -88,6 +89,8 @@ export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: 
 	const note = root.createDiv({ cls: "tdt-dash-note", text: t("graph.hint") });
 	const empty = stage.createDiv({ cls: "tdt-dash-note tdt-graph-empty", text: t("graph.empty") });
 	empty.hide();
+
+	ownTouches(owner, stage); // dragging the graph sideways must not open a menu
 
 	const show = loadShow(env);
 	const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;

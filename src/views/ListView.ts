@@ -2,13 +2,14 @@ import { Menu, setIcon } from "obsidian";
 import type { SectionRef } from "../editor";
 import { applyColor } from "../colors";
 import { labelColor, siblingSection } from "../codec";
-import type { Group } from "../filters";
+import { overdueTasks, type Group } from "../filters";
 import { t } from "../i18n";
 import { navKey } from "../model";
 import { renderInline } from "../inline";
 import { linkExistingButton } from "./LinkGoalTasks";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
+import { rescheduleButton } from "./Reschedule";
 import { anchorOrder, structuralDrag } from "./dragset";
 import * as row from "./TaskRow";
 import { applyToDragged, droppedTasks, renderTaskTree, type UICtx } from "./TaskRow";
@@ -55,6 +56,10 @@ export function renderList(parent: HTMLElement, groups: Group[], ctx: UICtx): vo
 			const title = head.createSpan({ cls: "tdt-group-title", text: g.label });
 			if (ctx.view.groupBy === "label") applyColor(title, labelColor(ctx.plugin.settings.labelColors, g.id));
 			head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
+			if (g.overdue) {
+				head.createSpan({ cls: "tdt-spacer" });
+				rescheduleButton(head, ctx, overdueTasks(ctx.visible, ctx.todayS));
+			}
 			if (g.section && ctx.projectPath) {
 				const path = ctx.projectPath;
 				const ref = refOf(g)!;

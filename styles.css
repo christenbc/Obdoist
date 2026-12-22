@@ -170,6 +170,7 @@ button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }
 .tdt-nav-item.is-dragging { opacity: 0.45; }
 .tdt-nav-item.is-drop-before { box-shadow: inset 0 2px 0 var(--tdt-accent); }
 .tdt-nav-item.is-drop-after { box-shadow: inset 0 -2px 0 var(--tdt-accent); }
+.tdt-nav-item.is-drop { background: var(--tdt-accent-soft); box-shadow: inset 0 0 0 1px var(--tdt-accent); }
 .tdt-nav-item.is-active { background: var(--tdt-sidebar-active); font-weight: 600; }
 .tdt-nav-ico { display: inline-flex; color: var(--text-muted); }
 .tdt-nav-item.is-active .tdt-nav-ico { color: var(--tdt-accent); }
@@ -1664,7 +1665,44 @@ button.tdt-dash-issue:focus-visible {
 .tdt-member-preview .tdt-avatar { width: 64px; height: 64px; font-size: 22px; }
 .tdt-member-colorrow, .tdt-member-avatarrow { display: flex; align-items: center; gap: 8px; }
 .tdt-member-avatarrow input[type="text"] { flex: 1; min-width: 0; }
+.tdt-member-avatarrow.is-actions { flex-wrap: wrap; margin-top: 8px; }
 .tdt-member-colorrow input[type="color"] { width: 44px; height: 32px; padding: 2px; }
+
+/* ------------------------------------------------------- overdue: reschedule and the calendar tray */
+button.tdt-reschedule {
+	display: inline-flex; align-items: center; gap: 5px; flex: none; height: auto; padding: 2px 8px;
+	background: transparent; box-shadow: none; border: 0; border-radius: 6px; cursor: pointer;
+	color: var(--tdt-accent); font-size: var(--font-ui-small); font-weight: 500;
+}
+button.tdt-reschedule:hover { background: var(--tdt-accent-soft); }
+button.tdt-reschedule:focus-visible, button.tdt-od-toggle:focus-visible, .tdt-od-chip:focus-visible { outline: 2px solid var(--tdt-accent); outline-offset: 1px; }
+button.tdt-reschedule .tdt-ico svg { width: 14px; height: 14px; }
+.tdt-subtitle button.tdt-reschedule { margin-inline-start: 6px; }
+.tdt-od { flex: none; margin-bottom: 10px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: 10px; }
+.tdt-od-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+button.tdt-od-toggle {
+	display: inline-flex; align-items: center; gap: 6px; flex: none; height: auto; padding: 2px 4px;
+	background: transparent; box-shadow: none; border: 0; border-radius: 6px; cursor: pointer; font-size: var(--font-ui-small);
+}
+.tdt-od-title { color: var(--tdt-red); font-weight: 600; }
+.tdt-od-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.tdt-od-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; margin-top: 6px; overflow-y: auto; }
+.tdt-od.is-closed .tdt-od-list, .tdt-od.is-closed .tdt-od-hint { display: none; }
+.tdt-od-chip {
+	display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 260px; padding: 3px 8px;
+	border: 1px solid color-mix(in srgb, var(--tdt-od, var(--tdt-p4)) 45%, transparent); border-radius: 6px;
+	background: color-mix(in srgb, var(--tdt-od, var(--tdt-p4)) 14%, var(--background-primary));
+	font-size: var(--font-ui-smaller); cursor: grab;
+	-webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.tdt-od-chip.p1 { --tdt-od: var(--tdt-p1); } .tdt-od-chip.p2 { --tdt-od: var(--tdt-p2); } .tdt-od-chip.p3 { --tdt-od: var(--tdt-p3); }
+.tdt-od-chip.is-dragging { opacity: 0.45; }
+.tdt-od-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-od-date { flex: none; color: var(--tdt-red); }
+/* a phone keeps the height for the calendar: one row that scrolls sideways */
+.tdt-root.is-compact .tdt-od-hint { display: none; }
+.tdt-root.is-compact .tdt-od-list { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+.tdt-root.is-compact .tdt-od-chip { max-width: 210px; padding: 8px 10px; }
 
 /* ------------------------------------------------------- undo toast */
 .tdt-toast { display: flex; align-items: center; gap: 12px; }
