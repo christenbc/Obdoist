@@ -210,6 +210,7 @@ export const de: Dict = {
 	"nav.labels": "Etiketten",
 	"nav.menu": "Menü",
 	"view.title": "Obdoist",
+	"sidebar.resize": "Breite der Seitenleiste ändern. Doppelklick setzt sie zurück.",
 	"view.openCmd": "Aufgaben öffnen",
 	"view.quickAdd": "Schnell Aufgabe hinzufügen",
 	"cmd.toggle": "Aufgabe unter dem Cursor erledigen oder wieder öffnen",

@@ -210,6 +210,7 @@ export const en: Dict = {
 	"nav.labels": "Labels",
 	"nav.menu": "Menu",
 	"view.title": "Obdoist",
+	"sidebar.resize": "Resize the sidebar. Double-click to reset.",
 	"view.openCmd": "Open tasks",
 	"view.quickAdd": "Quick add task",
 	"cmd.toggle": "Complete or reopen the task at the cursor",

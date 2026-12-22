@@ -92,18 +92,19 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 /* ------------------------------------------------------------ sidebar */
 .tdt-root { --tdt-navbar-clear: calc(96px + env(safe-area-inset-bottom)); }
 .tdt-sidebar {
-	flex: 0 0 280px;
-	width: 280px;
+	flex: 0 0 var(--tdt-sidebar-w, 280px);
+	width: var(--tdt-sidebar-w, 280px);
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	padding: 12px 10px;
 	overflow-y: auto;
 	background: var(--tdt-sidebar-bg);
-	scrollbar-width: thin;
-	scrollbar-color: transparent transparent;
+	/* anything but auto makes Chromium drop the ::-webkit-scrollbar rules, and macOS then shows the bar only while scrolling */
+	scrollbar-width: auto;
+	scrollbar-color: auto;
 }
-/* thumb stays hidden until the pointer is over the sidebar or it is scrolling */
+/* the bar is there whenever the sidebar has more than fits */
 body .tdt-root .tdt-sidebar::-webkit-scrollbar {
 	width: 10px;
 	background: transparent;
@@ -113,24 +114,26 @@ body .tdt-root .tdt-sidebar::-webkit-scrollbar-track-piece {
 	background: transparent;
 }
 body .tdt-root .tdt-sidebar::-webkit-scrollbar-thumb {
-	background-color: transparent !important;
+	background-color: var(--scrollbar-thumb-bg) !important;
 	border: 2px solid transparent;
 	background-clip: padding-box;
 	border-radius: var(--radius-m, 8px);
 }
-body .tdt-root .tdt-sidebar:hover,
-body .tdt-root .tdt-sidebar.is-scrolling {
-	scrollbar-color: var(--scrollbar-thumb-bg) transparent;
-}
-body .tdt-root .tdt-sidebar:hover::-webkit-scrollbar-thumb,
-body .tdt-root .tdt-sidebar.is-scrolling::-webkit-scrollbar-thumb {
-	background-color: var(--scrollbar-thumb-bg) !important;
-}
-body .tdt-root .tdt-sidebar:hover::-webkit-scrollbar-thumb:hover,
-body .tdt-root .tdt-sidebar.is-scrolling::-webkit-scrollbar-thumb:hover {
+body .tdt-root .tdt-sidebar::-webkit-scrollbar-thumb:hover,
+body .tdt-root .tdt-sidebar::-webkit-scrollbar-thumb:active {
 	background-color: var(--scrollbar-active-thumb-bg, var(--scrollbar-thumb-bg)) !important;
 }
-.is-narrow .tdt-sidebar { flex-basis: 232px; width: 232px; }
+.is-narrow .tdt-sidebar { flex-basis: var(--tdt-sidebar-w, 232px); width: var(--tdt-sidebar-w, 232px); }
+/* the edge that resizes the sidebar: takes no room, and shows a line while hovered, focused or dragged */
+.tdt-sidebar-resize { position: relative; z-index: 5; flex: 0 0 0; width: 0; cursor: col-resize; touch-action: none; outline: none; }
+.tdt-sidebar-resize::before { content: ""; position: absolute; inset-block: 0; inset-inline: -2px -6px; } /* mostly on the task side: the sidebar's scrollbar is on the other */
+.tdt-sidebar-resize::after {
+	content: ""; position: absolute; inset: 0 -1px; background: var(--interactive-accent);
+	opacity: 0; pointer-events: none; transition: opacity 0.15s ease;
+}
+.tdt-sidebar-resize:hover::after, .tdt-sidebar-resize:focus-visible::after, .tdt-sidebar-resize.is-active::after { opacity: 1; }
+.tdt-root.is-compact .tdt-sidebar-resize, .tdt-root.is-sidebar-collapsed .tdt-sidebar-resize { display: none; }
+@media (pointer: coarse) { .tdt-sidebar-resize::before { inset-inline: -8px -12px; } }
 .tdt-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; }
 .tdt-sidebar-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tdt-sidebar-logo { display: flex; flex: none; color: var(--text-muted); }
@@ -185,6 +188,7 @@ button.tdt-crumb:hover { color: var(--tdt-accent); text-decoration: underline; }
 .tdt-nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tdt-nav-count { font-size: var(--font-ui-smaller); color: var(--text-faint); }
 .tdt-nav-section { margin-top: 14px; }
+.tdt-nav-section-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tdt-nav-section-head {
 	display: flex; align-items: center; justify-content: space-between;
 	padding: 4px 8px; cursor: pointer; font-weight: 600; color: var(--text-muted);

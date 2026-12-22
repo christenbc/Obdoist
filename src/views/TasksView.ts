@@ -43,6 +43,7 @@ import { endSelection, openBulkMenu, renderBulkBar, type BulkHost } from "./Bulk
 import { rescheduleButton } from "./Reschedule";
 import { Selection } from "./selection";
 import { enableDrawerSwipe } from "./drawerswipe";
+import { enableSidebarResize } from "./sidebarwidth";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
 import { applyColor, normalizeColor } from "../colors";
@@ -116,6 +117,8 @@ export class TasksView extends ItemView {
 	private nav: NavTarget;
 	private rootEl!: HTMLElement;
 	private sidebarEl!: HTMLElement;
+	/** apply the width the user gave the sidebar, as far as the pane allows */
+	private fitSidebar?: () => void;
 	private mainEl!: HTMLElement;
 	private topEl!: HTMLElement;
 	private fundingEl!: HTMLElement;
@@ -127,7 +130,6 @@ export class TasksView extends ItemView {
 	private filtersOpen = true;
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
-	private scrollTimer?: number;
 	private memory: PaneMemory;
 	/** Obsidian has not said yet which screen this new view shows. */
 	private fresh = true;
@@ -198,10 +200,8 @@ export class TasksView extends ItemView {
 		this.sidebarEl = this.rootEl.createDiv({ cls: "tdt-sidebar" });
 		this.registerDomEvent(this.sidebarEl, "scroll", () => {
 			if (this.sidebarEl.clientHeight) this.memory.sidebar = this.sidebarEl.scrollTop;
-			this.sidebarEl.addClass("is-scrolling");
-			window.clearTimeout(this.scrollTimer);
-			this.scrollTimer = window.setTimeout(() => this.sidebarEl.removeClass("is-scrolling"), 700);
 		});
+		this.fitSidebar = enableSidebarResize(this.app, this, this.rootEl, this.sidebarEl);
 		const backdrop = this.rootEl.createDiv({ cls: "tdt-drawer-backdrop" });
 		this.mainEl = this.rootEl.createDiv({ cls: "tdt-main" });
 		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
@@ -247,7 +247,6 @@ export class TasksView extends ItemView {
 		lastClosed = this.memory;
 		this.ro?.disconnect();
 		window.clearTimeout(this.saveTimer);
-		window.clearTimeout(this.scrollTimer);
 	}
 
 	/** The screen on display. */
@@ -277,6 +276,7 @@ export class TasksView extends ItemView {
 		const compact = w < COMPACT_W;
 		this.rootEl.toggleClass("is-compact", compact);
 		this.rootEl.toggleClass("is-narrow", w < NARROW_W);
+		this.fitSidebar?.();
 		if (compact !== this.compact) {
 			this.compact = compact;
 			if (!compact) this.setDrawer(false);

@@ -210,6 +210,7 @@ export const ptBR: Dict = {
 	"nav.labels": "Etiquetas",
 	"nav.menu": "Menu",
 	"view.title": "Obdoist",
+	"sidebar.resize": "Redimensionar a barra lateral. Clique duas vezes para restaurar.",
 	"view.openCmd": "Abrir tarefas",
 	"view.quickAdd": "Adicionar tarefa rápida",
 	"cmd.toggle": "Concluir ou reabrir a tarefa sob o cursor",
