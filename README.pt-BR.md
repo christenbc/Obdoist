@@ -47,7 +47,7 @@ Agrupe, ordene e filtre qualquer visão, e arraste as tarefas para mudar a data 
 
 Cada tarefa recorrente é um hábito, com sua sequência, sua taxa de conclusão e seu mapa de calor de 12 meses. Também pode ser flexível: três vezes por semana, nos dias que forem melhores para você.
 
-![A página Hábitos, com os últimos 56 dias de cada hábito](docs/screenshots/habits.webp)
+![A página Hábitos, com os dias recentes de cada hábito](docs/screenshots/habits.webp)
 
 ### Avançar nos seus objetivos
 

@@ -47,7 +47,7 @@ Group, sort and filter any view, and drag tasks to reschedule or reorder them.
 
 Every recurring task is a habit, with its streak, completion rate and 12-month heatmap. It can be flexible too: three times a week, on whichever days suit you.
 
-![The Habits page, with the last 56 days of each habit](docs/screenshots/habits.webp)
+![The Habits page, with the recent days of each habit](docs/screenshots/habits.webp)
 
 ### Work towards goals
 

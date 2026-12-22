@@ -282,6 +282,7 @@ const UNDO_LABELS: Record<string, string | ((...args: never[]) => string)> = {
 	setCancelled: (_task: Task, on: boolean) => (on ? "undo.taskCancelled" : "undo.taskRestored"),
 	skipHabit: "undo.habitSkipped",
 	setHabitDay: "undo.habitUpdated",
+	clearHabitToday: "undo.habitUpdated",
 	delete: "undo.taskDeleted",
 	deleteMany: "undo.bulk",
 	addTask: "undo.taskAdded",
@@ -734,6 +735,37 @@ export class TaskEditor {
 	async setHabitDay(habitId: string, date: string, state: HabitState | null): Promise<void> {
 		if (!this.habitFile(habitId)) throw new StaleError();
 		await this.writeHabitDay(habitId, date, state);
+	}
+
+	/**
+	 * Take back today's completion of a habit. The finished task opens again and the occurrence that finishing it
+	 * created goes away, so there are never two open ones. When that occurrence is no longer as it was created,
+	 * the task stays as it is: only the log changes, and the answer is false.
+	 */
+	async clearHabitToday(habitId: string): Promise<boolean> {
+		if (!this.habitFile(habitId)) throw new StaleError();
+		const todayS = today();
+		const finished = this.index.all.find((x) => x.habitId === habitId && x.done && !x.cancelled && x.doneDate === todayS);
+		let whole = !finished;
+		if (finished) {
+			await this.mutate(finished, (lines, i, end) => {
+				const block = lines.slice(i, end + 1);
+				this.toggleLine(block, 0, { bubble: false });
+				const again = [...block];
+				const p = parseLine(again[0]);
+				this.toggleLine(again, 0, { habit: true, period: !!effectiveTarget(p?.recurrence, p?.target), bubble: false });
+				const created = again.slice(block.length);
+				const at = end + 1;
+				const same = created.every((line, k) => lines[at + k] === line);
+				// something was added under it: it is a task of its own by now
+				const grown = created.length > 0 && blockEnd(lines, at, indentWidth(/^\s*/.exec(lines[at] ?? "")![0])) >= at + created.length;
+				if (!same || grown) return;
+				lines.splice(i, block.length + created.length, ...block);
+				whole = true;
+			});
+		}
+		await this.writeHabitDay(habitId, todayS, null);
+		return whole;
 	}
 
 	private async writeHabitDay(id: string, date: string, state: HabitState | null): Promise<void> {

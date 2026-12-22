@@ -47,7 +47,7 @@ Regroupez, triez et filtrez chaque vue, et faites glisser les tâches pour chang
 
 Chaque tâche répétée est une habitude, avec sa série, son taux de réalisation et sa carte de chaleur sur 12 mois. Elle peut aussi être souple : trois fois par semaine, les jours qui vous conviennent.
 
-![La page Habitudes, avec les 56 derniers jours de chaque habitude](docs/screenshots/habits.webp)
+![La page Habitudes, avec les jours récents de chaque habitude](docs/screenshots/habits.webp)
 
 ### Avancer vers vos objectifs
 

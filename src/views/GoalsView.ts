@@ -1,3 +1,5 @@
+import type { StreakUnit } from "../habits";
+import { percent, streakText } from "./habitText";
 import { getIconIds, setIcon } from "obsidian";
 import { moveInOrder } from "../order";
 import { FOCUS_MAX, HORIZONS, formatCoverPosition, filterGoals, durationParts, goalSignals, goalTaskProgress, goalTime, groupGoals, paceTone, sortGoals, visibleGoals, type Area, type Goal, type GoalGroupBy, type GoalStatus, type GoalsLayout, type KeyResult, type Pace } from "../goals";
@@ -31,7 +33,7 @@ export interface LinkedHabit {
 	id: string;
 	title: string;
 	streak: number;
-	unit: "day" | "week" | "month";
+	unit: StreakUnit;
 	rate30: number | null;
 }
 
@@ -49,14 +51,6 @@ export interface GoalBannerInput {
 	/** put the key result at this position among the key results */
 	moveKeyResult(kr: KeyResult, to: number): void;
 	coverSrc?: string;
-}
-
-const percent = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
-
-function span(n: number, unit: "day" | "week" | "month"): string {
-	if (unit === "day") return n === 1 ? t("dash.day") : t("dash.days", n);
-	if (unit === "week") return n === 1 ? t("habits.week") : t("habits.weeks", n);
-	return n === 1 ? t("habits.month") : t("habits.months", n);
 }
 
 /** "3 months and 12 days": the two largest units between two dates, in the language of the app. */
@@ -585,7 +579,7 @@ export function renderGoalHabits(el: HTMLElement, input: GoalHabitsInput): void 
 		const row = h.id ? block.createEl("button", { cls: "tdt-goal-habit", type: "button" }) : block.createDiv({ cls: "tdt-goal-habit" });
 		row.createSpan({ cls: "tdt-goal-habit-title", text: h.title });
 		const rate = percent(h.rate30);
-		row.createSpan({ cls: "tdt-goal-meta", text: `${span(h.streak, h.unit)} · ${rate}` });
+		row.createSpan({ cls: "tdt-goal-meta", text: `${streakText(h.streak, h.unit)} · ${rate}` });
 		if (h.id) row.addEventListener("click", () => input.openHabit(h.id));
 	}
 }

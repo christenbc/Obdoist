@@ -815,7 +815,7 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 	.tdt-more { opacity: 1; width: 36px; height: 36px; }
 	.tdt-section-more { opacity: 1; }
 	button.tdt-check { --tdt-check-size: 24px; }
-	button.tdt-add-inline, button.tdt-link-btn, button.tdt-empty-link, button.tdt-habit-task { min-height: 44px; }
+	button.tdt-add-inline, button.tdt-link-btn, button.tdt-empty-link { min-height: 44px; }
 	.tdt-field input, .tdt-field select { min-height: 40px; }
 	.tdt-comment-actions { opacity: 1; }
 }
@@ -1659,6 +1659,11 @@ button.tdt-hbar { cursor: pointer; }
 	background: color-mix(in srgb, var(--tdt-accent) 45%, transparent);
 }
 .tdt-spark span.is-today { background: var(--tdt-accent); }
+.tdt-habit-trend span { background: color-mix(in srgb, var(--tdt-green) 60%, transparent); }
+.tdt-habit-trend span.is-today { background: var(--tdt-green); }
+.tdt-habit-trend span.is-zero { background: color-mix(in srgb, var(--tdt-red) 55%, transparent); }
+.tdt-habit-trend span.is-none { background: transparent; }
+.tdt-habit-axis { display: flex; justify-content: space-between; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--background-modifier-border); color: var(--text-faint); font-size: var(--font-ui-smaller); }
 
 .tdt-dash-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .tdt-dash-day, button.tdt-dash-day {
@@ -1780,26 +1785,20 @@ button.tdt-toast-undo:hover { background: rgba(255, 255, 255, 0.15); }
 .tdt-chip.tdt-habit.is-met { color: var(--tdt-green); }
 
 /* --------------------------------------------------- habits page */
-.tdt-habit-project { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.tdt-habit-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-button.tdt-habit-where-link {
-	height: auto; padding: 0; background: transparent; box-shadow: none; border: 0;
+.tdt-habit-project { overflow: hidden; color: var(--text-faint); font-size: var(--font-ui-smaller); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-habit-head { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.tdt-habit-now { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.tdt-habit-now > button.tdt-check { margin: 0; }
+.tdt-habit-where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.tdt-habit-where-i { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.tdt-habit-where-i .tdt-ico { flex: none; color: var(--text-faint); }
+.tdt-habit-where-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tdt-habit-where-i {
+	width: auto; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none;
 	color: inherit; font-size: inherit; cursor: pointer;
 }
-button.tdt-habit-where-link:hover { color: var(--tdt-accent); text-decoration: underline; }
-.tdt-habit-rule { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
-.tdt-habit-rule .tdt-ico { flex: none; margin-top: 2px; color: var(--text-faint); }
-.tdt-habit-task-block { margin-top: 12px; }
-.tdt-habit-task-block .tdt-subtitle { margin-bottom: 2px; }
-button.tdt-habit-task {
-	display: flex; align-items: center; gap: 8px;
-	width: 100%; padding: 6px 4px; height: auto; border: 0; border-radius: 6px;
-	background: transparent; box-shadow: none; color: var(--text-normal); text-align: left; cursor: pointer;
-}
-button.tdt-habit-task:hover { background: var(--background-modifier-hover); }
-button.tdt-habit-task .tdt-ico { color: var(--text-muted); }
-.tdt-habit-task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.tdt-habit-task.is-done .tdt-habit-task-title { color: var(--text-faint); text-decoration: line-through; }
+button.tdt-habit-where-i:hover { color: var(--tdt-accent); }
+button.tdt-habit-where-i:hover .tdt-habit-where-t { text-decoration: underline; }
 .tdt-habit-orphan {
 	display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 10px;
 	border-radius: 6px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-small);
@@ -1810,21 +1809,34 @@ button.tdt-habit-task.is-done .tdt-habit-task-title { color: var(--text-faint); 
 .tdt-habit-group-name { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 650; margin: 4px 0 0; }
 .tdt-habit-list { display: flex; flex-direction: column; margin-top: 14px; }
 .tdt-habit-group .tdt-habit-list { margin-top: 4px; }
-button.tdt-habit-row {
-	display: flex; flex-direction: column; align-items: stretch; gap: 10px;
-	width: 100%; min-width: 0; height: auto; padding: 12px 8px; border: 0; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0;
-	background: transparent; box-shadow: none; text-align: left; cursor: pointer; color: var(--text-normal);
+.tdt-habit-part + .tdt-habit-part { margin-top: 28px; }
+.tdt-habit-part-n { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 400; }
+.tdt-habit-part .tdt-dash-h { margin-bottom: 4px; }
+.tdt-habit-part .tdt-habit-list { margin-top: 0; }
+.tdt-habit-part.is-ended .tdt-habit-row { opacity: 0.6; }
+.tdt-habit-part.is-ended .tdt-habit-row:is(:hover, :focus-within) { opacity: 1; }
+.tdt-habit-row {
+	display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 8px;
+	border-bottom: 1px solid var(--background-modifier-border); cursor: pointer;
 }
-button.tdt-habit-row:hover { background: var(--background-modifier-hover); }
-.tdt-habit-top { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.tdt-habit-name { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.tdt-habit-list > .tdt-habit-row:last-child { border-bottom: 0; }
+.tdt-habit-row:hover { background: var(--background-modifier-hover); }
+.tdt-habit-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tdt-habit-top > button.tdt-check { margin: 0; }
+button.tdt-habit-name {
+	display: flex; flex: 1; flex-direction: column; align-items: stretch; justify-content: center; gap: 1px; min-width: 0; width: auto; height: auto; padding: 0;
+	border: 0; border-radius: 4px; background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-medium); text-align: left; cursor: pointer;
+}
 .tdt-habit-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdt-habit-hint-narrow, .tdt-root.is-compact .tdt-habit-hint-wide { display: none; }
+.tdt-root.is-compact .tdt-habit-hint-narrow { display: block; }
 .tdt-habit-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--tdt-orange); font-size: var(--font-ui-small); white-space: nowrap; }
 .tdt-habit-streak.is-zero { color: var(--text-faint); }
 .tdt-habit-rate { min-width: 40px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 .tdt-heat-cell { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--background-modifier-border); }
 .tdt-heat-cell.is-done { background: var(--tdt-green); }
+.tdt-heat-cell.is-moved { background: color-mix(in srgb, var(--tdt-green) 22%, transparent); box-shadow: inset 0 0 0 1.5px var(--tdt-green); }
 .tdt-heat-cell.is-extra { background: color-mix(in srgb, var(--tdt-green) 55%, transparent); }
 .tdt-heat-cell.is-skip { background: repeating-linear-gradient(45deg, var(--text-faint) 0 2px, transparent 2px 4px); }
 .tdt-heat-cell.is-missed { background: color-mix(in srgb, var(--tdt-red) 55%, transparent); }
@@ -1835,25 +1847,39 @@ button.tdt-habit-row:hover { background: var(--background-modifier-hover); }
 .tdt-heat-cell.is-today { outline: 1.5px solid var(--text-normal); outline-offset: 1px; }
 .tdt-heat-cell.is-clickable { cursor: pointer; }
 .tdt-heat-cell.is-clickable:hover { filter: brightness(1.3); }
+.tdt-heat-cell.is-picked, .tdt-heat-cell.is-clickable:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.tdt-habit-day-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.tdt-habit-day-mid { flex: 1; min-width: 0; text-align: center; }
+.tdt-habit-day-date { font-weight: 600; }
+.tdt-habit-day-state { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
-.tdt-habit-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; margin-top: 14px; }
-.tdt-habit-fig-v { font-size: var(--font-ui-large); font-weight: 650; }
+.tdt-habit-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 16px 36px; margin-top: 22px; }
+.tdt-habit-figures-more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; }
+.tdt-root.is-compact .tdt-habit-fig.is-big { flex: 1 1 130px; }
+.tdt-habit-fig-v { font-size: var(--font-ui-medium); font-weight: 650; line-height: 1.3; }
+.tdt-habit-fig.is-big .tdt-habit-fig-v { font-size: calc(var(--font-ui-large) * 1.35); }
 .tdt-habit-fig-l { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.tdt-habit-fig-n { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 
 .tdt-heat { display: flex; align-items: flex-start; column-gap: 6px; }
-.tdt-heat-scroll { flex: 1; min-width: 0; overflow-x: auto; padding-bottom: 4px; padding-inline-end: 3px; }
+.tdt-heat-scroll { flex: 1; min-width: 0; overflow-x: auto; padding-bottom: 4px; padding-inline: 3px; }
 .tdt-heat-months { display: grid; grid-template-columns: repeat(53, 12px); gap: 3px; height: 16px; color: var(--text-faint); font-size: var(--font-ui-smaller); white-space: nowrap; }
 .tdt-heat-days { flex: none; display: grid; grid-template-rows: repeat(7, 12px); gap: 3px; margin-top: 16px; color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 12px; }
 .tdt-heat-grid { display: grid; grid-template-rows: repeat(7, 12px); grid-auto-flow: column; grid-auto-columns: 12px; gap: 3px; }
 .tdt-heat .tdt-heat-cell { width: 12px; height: 12px; }
+.tdt-heat-key { display: inline-flex; align-items: center; gap: 6px; }
 .tdt-heat-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.tdt-heat-wd { display: flex; align-items: flex-end; gap: 12px; height: 104px; }
+.tdt-heat-wd { display: flex; align-items: flex-end; gap: 12px; }
 .tdt-heat-wd-col { display: flex; flex: 1; max-width: 56px; flex-direction: column; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.tdt-heat-wd-n { color: var(--text-normal); font-variant-numeric: tabular-nums; }
 .tdt-heat-wd-bar { width: 100%; height: var(--h); border-radius: 4px; background: var(--tdt-green); }
+.tdt-heat-wd-bar.is-none { background: var(--background-modifier-border); }
 .tdt-heat-mini { grid-template-rows: repeat(7, 10px); grid-auto-columns: 10px; gap: 2px; align-self: flex-start; }
 /* one row of cells: the recent days stay on the right, older ones clip */
 .tdt-heat-line { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 3px; }
 .tdt-heat-mini.tdt-heat-line { width: 100%; min-width: 0; gap: 2px; overflow: hidden; justify-content: flex-end; }
+.tdt-heat-mini.tdt-heat-line { padding: 3px; }
+.tdt-heat-mini.tdt-heat-line > .is-future { display: none; }
 .tdt-heat-line > .tdt-heat-cell.is-week { margin-inline-start: 4px; }
 .tdt-heat.is-line { min-width: 0; }
 .tdt-heat.is-line .tdt-heat-scroll { display: flex; width: 0; overflow-x: auto; }
