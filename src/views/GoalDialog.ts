@@ -9,9 +9,9 @@ import { attachLinkSuggest } from "./LinkSuggest";
 import { closeActivePopover, openPopover, popItem } from "./Popover";
 import { dateClass, dateLabel } from "./TaskRow";
 import { bindTitleField, fitTextarea } from "./titlefield";
+import { IMAGE, PendingImage, uploadImage, watchImagePaste } from "./imagepick";
 import { fitModalToViewport } from "./viewport";
 
-const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Pick a vault image for a goal cover. */
@@ -79,6 +79,9 @@ export class GoalDialog extends Modal {
 	private saveBtn!: HTMLButtonElement;
 	private unbindTitle?: () => void;
 	private unfit?: () => void;
+	private unwatchPaste?: () => void;
+	/** an image from the device; the cover field shows its file name until it is saved */
+	private upload = new PendingImage();
 	private draft: GoalFields;
 	/** the why field is open, even when it is still empty */
 	private whyOpen: boolean;
@@ -168,11 +171,23 @@ export class GoalDialog extends Modal {
 			}
 		});
 
+		this.unwatchPaste = watchImagePaste(this.containerEl, (file) => this.useFile(file));
 		this.paint();
 		window.setTimeout(() => this.nameEl.focus(), 30);
 	}
 
+	/** The cover becomes an image of the device. */
+	private useFile(file: File): void {
+		closeActivePopover();
+		this.setCover("");
+		this.upload.set(file);
+		this.draft.cover = this.upload.name ?? "";
+		this.paint();
+	}
+
 	onClose(): void {
+		this.unwatchPaste?.();
+		this.upload.set(null);
 		closeActivePopover();
 		this.unbindTitle?.();
 		this.unbindTitle = undefined;
@@ -458,7 +473,7 @@ export class GoalDialog extends Modal {
 				const hint = ctx.pop.createDiv({ cls: "tdt-pop-hint" });
 				const syncHint = () => {
 					const cover = input.value.trim();
-					const bad = !!cover && !parseAvatar(cover);
+					const bad = !!cover && !this.upload.name && !parseAvatar(cover);
 					hint.setText(bad ? t("goals.cover.invalid") : "");
 					hint.toggleClass("is-error", bad);
 				};
@@ -478,8 +493,13 @@ export class GoalDialog extends Modal {
 				});
 				const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
 				popItem(list, {
+					icon: pickIcon(["upload", "image-up", "paperclip"]),
+					label: t("image.upload"),
+					onClick: () => uploadImage(anchor.ownerDocument, (file) => this.useFile(file)),
+				});
+				popItem(list, {
 					icon: pickIcon(["image", "file-image", "paperclip"]),
-					label: t("goals.pick"),
+					label: t("member.pick.btn"),
 					onClick: () => {
 						ctx.close();
 						new ImagePicker(this.app, (file) => {
@@ -565,6 +585,11 @@ export class GoalDialog extends Modal {
 	/** Remember a new cover string. A different image starts centred again. */
 	private setCover(raw: string): void {
 		const cover = raw.trim();
+		if (this.upload.name) {
+			this.upload.set(null);
+			this.coverKey = "";
+			this.coverPos = { ...COVER_CENTER };
+		}
 		if (cover !== this.coverKey) {
 			this.coverKey = cover;
 			this.coverPos = { ...COVER_CENTER };
@@ -576,7 +601,7 @@ export class GoalDialog extends Modal {
 	private paintPreview(): void {
 		const cover = this.draft.cover.trim();
 		this.previewEl.empty();
-		const src = goalCoverSrc(this.app, this.notePath(), cover);
+		const src = this.upload.url ?? goalCoverSrc(this.app, this.notePath(), cover);
 		if (!src) return;
 		const img = this.previewEl.createEl("img", { attr: { src, alt: "", draggable: "false" } });
 		img.style.objectPosition = formatCoverPosition(this.coverPos);
@@ -589,7 +614,7 @@ export class GoalDialog extends Modal {
 		const name = this.cleanName(this.nameEl?.value ?? this.draft.name);
 		const cover = this.draft.cover.trim();
 		const nameOk = !!name && !this.taken(name);
-		const coverOk = !cover || !!parseAvatar(cover);
+		const coverOk = !cover || !!this.upload.name || !!parseAvatar(cover);
 		this.statusMsg.empty();
 		this.statusMsg.toggleClass("is-error", !nameOk || !coverOk);
 		if (name && this.taken(name)) this.statusMsg.setText(t("goals.exists"));
@@ -656,8 +681,8 @@ export class GoalDialog extends Modal {
 		const fields = this.fields();
 		const ed = this.plugin.editor;
 		const name = this.existing
-			? await ed.run(() => ed.updateGoal(this.existing!, fields))
-			: await ed.run(() => ed.createGoal(fields));
+			? await ed.run(async () => ed.updateGoal(this.existing!, fields, await this.upload.read()))
+			: await ed.run(async () => ed.createGoal(fields, await this.upload.read()));
 		if (!name) return;
 		this.onDone?.(name);
 		this.close();

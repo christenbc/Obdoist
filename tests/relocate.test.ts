@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { leavesView, placeOf } from "../src/views/relocate";
+import { parseFileTasks } from "../src/codec";
+import { leavesView, placeOf, tasksToRelocate } from "../src/views/relocate";
 
 describe("placeOf", () => {
 	it("sends a task with no project to the inbox", () => {
@@ -22,5 +23,17 @@ describe("leavesView", () => {
 		expect(leavesView({ type: "project", name: "Hogar" }, undefined)).toBe(true);
 		expect(leavesView({ type: "project", name: "Hogar" }, "Compras")).toBe(true);
 		expect(leavesView({ type: "today" }, "Hogar")).toBe(true);
+	});
+});
+
+describe("tasksToRelocate", () => {
+	const tasks = parseFileTasks("tasks/active.md", "- [ ] parent\n\t- [ ] child\n- [ ] other\n");
+
+	it("moves a sub-task with its parent, not on its own", () => {
+		expect(tasksToRelocate(tasks, "projects/Home.md").map((x) => x.title)).toEqual(["parent", "other"]);
+	});
+
+	it("leaves alone what already lives in that note", () => {
+		expect(tasksToRelocate(tasks, "tasks/active.md")).toEqual([]);
 	});
 });

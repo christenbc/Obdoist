@@ -2,7 +2,8 @@ import { Menu, setIcon } from "obsidian";
 import { applyColor } from "../colors";
 import { labelColor, siblingSection } from "../codec";
 import type { SectionRef } from "../editor";
-import type { Group } from "../filters";
+import { overdueTasks, type Group } from "../filters";
+import { rescheduleButton } from "./Reschedule";
 import { t } from "../i18n";
 import type { Priority, Task } from "../model";
 import { datePatch } from "../taskdates";
@@ -31,6 +32,10 @@ export function renderBoard(
 		const title = head.createSpan({ cls: "tdt-group-title", text: g.label || (groupBy === "section" ? t("section.none") : t("board.noGroup")) });
 		if (groupBy === "label") applyColor(title, labelColor(ctx.plugin.settings.labelColors, g.id));
 		head.createSpan({ cls: "tdt-group-count", text: String(g.tasks.length) });
+		if (g.overdue) {
+			head.createSpan({ cls: "tdt-spacer" });
+			rescheduleButton(head, ctx, overdueTasks(ctx.visible, ctx.todayS));
+		}
 		const sec = groupBy === "section" && g.section && ctx.projectPath ? { path: ctx.projectPath, section: g.section } : null;
 		if (sec) {
 			const ed = ctx.plugin.editor;

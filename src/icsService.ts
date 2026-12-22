@@ -1,10 +1,36 @@
 import { feedRequestUrl, looksLikeIcs, parseIcs, type CalendarFeed, type ExtEvent } from "./ics";
 
 export interface FeedCache {
-	/** URL the text came from. A feed with another URL does not use it. */
-	url: string;
+	/** Hash of the URL the text came from. A feed with another URL does not use it. The URL itself is not stored. */
+	urlKey?: string;
 	fetchedAt: number;
 	text: string;
+	/** Older cache files stored the URL. Read once, then rewritten as `urlKey`. */
+	url?: string;
+}
+
+/** Tells two feed URLs apart without writing the URL into the cache file. */
+export function feedUrlKey(url: string): string {
+	let a = 0x811c9dc5;
+	let b = 0x811c9dc5 ^ url.length;
+	for (let i = 0; i < url.length; i++) {
+		const c = url.charCodeAt(i);
+		a = Math.imul(a ^ c, 0x01000193);
+		b = Math.imul(b ^ (c << 1), 0x01000193);
+	}
+	return `${(a >>> 0).toString(16)}${(b >>> 0).toString(16)}`;
+}
+
+function keyOf(entry: FeedCache): string {
+	return entry.urlKey || (entry.url ? feedUrlKey(entry.url) : "");
+}
+
+function cacheWithoutUrls(cache: CacheMap): CacheMap {
+	const out: CacheMap = {};
+	for (const [id, entry] of Object.entries(cache)) {
+		out[id] = { urlKey: keyOf(entry), fetchedAt: entry.fetchedAt, text: entry.text };
+	}
+	return out;
 }
 
 export type CacheMap = Record<string, FeedCache>;
@@ -43,7 +69,10 @@ export class IcsService {
 		this.loaded = true;
 		try {
 			const saved = await this.deps.load();
-			if (saved && typeof saved === "object") this.cache = saved;
+			if (saved && typeof saved === "object") {
+				this.cache = cacheWithoutUrls(saved);
+				if (Object.values(saved).some((entry) => entry?.url)) await this.deps.save(this.cache);
+			}
 		} catch {
 			this.cache = {};
 		}
@@ -64,7 +93,7 @@ export class IcsService {
 		const out: ExtEvent[] = [];
 		for (const feed of this.active()) {
 			const entry = this.cache[feed.id];
-			if (!entry || entry.url !== this.deps.urlOf(feed)) continue;
+			if (!entry || keyOf(entry) !== feedUrlKey(this.deps.urlOf(feed))) continue;
 			const key = `${entry.fetchedAt}|${from}|${to}|${tz}`;
 			const memo = this.parsed.get(feed.id);
 			if (memo?.key === key) {
@@ -87,7 +116,7 @@ export class IcsService {
 			if (tried !== undefined && now - tried < RETRY_MS) return false;
 		}
 		const entry = this.cache[feed.id];
-		if (!entry || entry.url !== url) return true;
+		if (!entry || keyOf(entry) !== feedUrlKey(url)) return true;
 		return force || now - entry.fetchedAt >= TTL_MS;
 	}
 
@@ -118,9 +147,10 @@ export class IcsService {
 					if (res.status < 200 || res.status >= 300) throw new Error(String(res.status));
 					if (!looksLikeIcs(res.text)) throw new Error("not-ics");
 					const prev = this.cache[feed.id];
-					this.cache[feed.id] = { url, fetchedAt: this.deps.now(), text: res.text };
+					const urlKey = feedUrlKey(url);
+					this.cache[feed.id] = { urlKey, fetchedAt: this.deps.now(), text: res.text };
 					this.errors.delete(feed.id);
-					if (prev?.text !== res.text || prev?.url !== url) changed = true;
+					if (prev?.text !== res.text || keyOf(prev) !== urlKey) changed = true;
 				} catch (e) {
 					this.errors.set(feed.id, e instanceof Error ? e.message : "network");
 				}
@@ -128,7 +158,7 @@ export class IcsService {
 		);
 		if (changed) {
 			try {
-				await this.deps.save(this.cache);
+				await this.deps.save(cacheWithoutUrls(this.cache));
 			} catch {
 				/* the cache is an optimisation */
 			}

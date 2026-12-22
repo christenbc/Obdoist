@@ -547,7 +547,7 @@ export function beginTaskDrag(ctx: UICtx, task: Task, source: HTMLElement, e: Dr
 export function endTaskDrag(): void {
 	currentDrag = null;
 	document
-		.querySelectorAll(".tdt-row.is-dragging, .tdt-cal-chip.is-dragging, .tdt-tg-adchip.is-dragging, .tdt-tg-ev.is-dragging")
+		.querySelectorAll(".tdt-row.is-dragging, .tdt-cal-chip.is-dragging, .tdt-tg-adchip.is-dragging, .tdt-tg-ev.is-dragging, .tdt-od-chip.is-dragging")
 		.forEach((el) => el.removeClass("is-dragging"));
 	dragImage?.remove();
 	dragImage = null;

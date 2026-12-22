@@ -25,6 +25,7 @@ import { renderInline } from "./inline";
 import { inboxFileOf } from "./settings";
 import { autosizeTextarea, bindTitleField, bindTitlePreview, fitTextarea } from "./views/titlefield";
 import { fitModalToViewport } from "./views/viewport";
+import { armAddedLink, clearPlaceLink } from "./views/relocate";
 
 export interface QuickAddPrefill {
 	due?: string;
@@ -807,7 +808,6 @@ export class QuickAddModal extends Modal {
 	private async createPastedTasks(items: NewTask[]): Promise<void> {
 		const n = await this.plugin.editor.run(() => this.plugin.editor.addTasks(items));
 		if (n === undefined) return;
-		new Notice(t("task.paste.added", n));
 		if (!this.holdsOwnTask()) this.close();
 	}
 
@@ -836,6 +836,8 @@ export class QuickAddModal extends Modal {
 			return;
 		}
 		const ed = this.plugin.editor;
+		// the undo toast is the only notice: it also offers to open the place the task went to
+		armAddedLink(this.plugin, parent ? parent.project : e.project);
 		const path = await ed.run(() =>
 			ed.addTask({
 				title: e.title,
@@ -858,10 +860,8 @@ export class QuickAddModal extends Modal {
 				blocks: blocks.length ? (blocks as Task[]) : undefined,
 			}),
 		);
-		if (path) {
-			new Notice(t("task.written", path));
-			this.close();
-		}
+		clearPlaceLink();
+		if (path) this.close();
 	}
 
 	private unfit?: () => void;

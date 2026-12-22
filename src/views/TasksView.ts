@@ -2,7 +2,7 @@ import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon, type E
 import { blocksSoon } from "../dashboard";
 import { addDays, today } from "../dates";
 import { bestDayStreak, doneCount, fundingDue } from "../funding";
-import { clearRecentlyDone, countOpen, groupTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
+import { clearRecentlyDone, countOpen, groupTasks, overdueTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
 import { renderInline } from "../inline";
@@ -37,8 +37,10 @@ import { linkExistingButton } from "./LinkGoalTasks";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
-import { submenu, type UICtx } from "./TaskRow";
+import { applyToDragged, currentDrag, endTaskDrag, submenu, type UICtx } from "./TaskRow";
+import { armPlaceLink, clearPlaceLink, tasksToRelocate } from "./relocate";
 import { endSelection, openBulkMenu, renderBulkBar, type BulkHost } from "./BulkBar";
+import { rescheduleButton } from "./Reschedule";
 import { Selection } from "./selection";
 import { enableDrawerSwipe } from "./drawerswipe";
 import type { ProjectNode } from "../projects";
@@ -62,6 +64,34 @@ interface HistoryLeaf {
 		backHistory?: unknown[];
 		forwardHistory?: unknown[];
 	};
+}
+
+/**
+ * What a pane remembers of its screens. Opening a note in the same tab destroys the view, and going
+ * back builds a new one, so this outlives the view: it is kept per tab.
+ */
+interface PaneMemory {
+	/** Vertical scroll of each screen, so back/forward returns to where it was left. */
+	content: Map<string, number>;
+	/** Horizontal scroll of a board on that screen. */
+	board: Map<string, number>;
+	sidebar: number;
+	/** Per-view text filter. Not written to settings. */
+	queries: Map<string, string>;
+	/** What the search page was looking for. */
+	search: string;
+}
+const paneMemory = new WeakMap<WorkspaceLeaf, PaneMemory>();
+/** The last view that closed. A phone may bring Obdoist back in another tab, which then starts from these scrolls. */
+let lastClosed: PaneMemory | undefined;
+
+function memoryOf(leaf: WorkspaceLeaf): PaneMemory {
+	let m = paneMemory.get(leaf);
+	if (!m) {
+		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "" };
+		paneMemory.set(leaf, m);
+	}
+	return m;
 }
 
 const historyLeaf = (leaf: WorkspaceLeaf): HistoryLeaf => leaf as unknown as HistoryLeaf;
@@ -98,14 +128,13 @@ export class TasksView extends ItemView {
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
 	private scrollTimer?: number;
-	/** Vertical scroll of each screen, so back/forward returns to where it was left. */
-	private contentScroll = new Map<string, number>();
-	/** Horizontal scroll of a board on that screen. */
-	private boardScroll = new Map<string, number>();
+	private memory: PaneMemory;
+	/** Obsidian has not said yet which screen this new view shows. */
+	private fresh = true;
+	/** A scroll that could not be put back because the pane is hidden. Applied once it has a size. */
+	private pendingTop: { key: string; top: number } | null = null;
 	/** Nav key the content currently on screen belongs to. */
 	private scrolledNav = "";
-	/** Per-view text filter, kept while this pane stays open. Not written to settings. */
-	private queries = new Map<string, string>();
 	/** Views whose search field is expanded. A non-empty query also keeps it open. */
 	private searchOpen = new Set<string>();
 	private searchInput?: HTMLInputElement;
@@ -117,6 +146,7 @@ export class TasksView extends ItemView {
 		super(leaf);
 		this.navigation = true; // enables the back/forward arrows in the tab header
 		this.nav = parseNav(plugin.settings.lastNav);
+		this.memory = memoryOf(leaf);
 	}
 
 	getViewType(): string {
@@ -135,6 +165,10 @@ export class TasksView extends ItemView {
 	async setState(state: { nav?: string }, result: Parameters<ItemView["setState"]>[1]): Promise<void> {
 		if (state?.nav) {
 			const next = parseNav(state.nav);
+			// back from a note opened from the results: the same search. Any other way in starts empty.
+			if (next.type === "search" && this.fresh) next.query = this.memory.search;
+			else this.memory.search = "";
+			this.fresh = false;
 			// ask Obsidian to push the previous state onto the leaf history
 			if (navKey(next) !== navKey(this.nav)) {
 				result.history = true;
@@ -163,6 +197,7 @@ export class TasksView extends ItemView {
 		if (Platform.isMobile) this.rootEl.addClass("is-mobile-platform");
 		this.sidebarEl = this.rootEl.createDiv({ cls: "tdt-sidebar" });
 		this.registerDomEvent(this.sidebarEl, "scroll", () => {
+			if (this.sidebarEl.clientHeight) this.memory.sidebar = this.sidebarEl.scrollTop;
 			this.sidebarEl.addClass("is-scrolling");
 			window.clearTimeout(this.scrollTimer);
 			this.scrollTimer = window.setTimeout(() => this.sidebarEl.removeClass("is-scrolling"), 700);
@@ -172,6 +207,9 @@ export class TasksView extends ItemView {
 		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
 		this.fundingEl = this.mainEl.createDiv({ cls: "tdt-funding" });
 		this.contentEl2 = this.mainEl.createDiv({ cls: "tdt-content" });
+		// by the time the view closes its elements may be gone, so the position is noted as it changes
+		// (captured: a board scrolls sideways in an element of its own)
+		this.registerDomEvent(this.contentEl2, "scroll", () => this.snapshotScroll(), { capture: true, passive: true });
 		this.bulkEl = this.mainEl.createDiv({ cls: "tdt-bulkbar" });
 
 		this.registerDomEvent(backdrop, "click", () => this.setDrawer(false));
@@ -206,9 +244,15 @@ export class TasksView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		lastClosed = this.memory;
 		this.ro?.disconnect();
 		window.clearTimeout(this.saveTimer);
 		window.clearTimeout(this.scrollTimer);
+	}
+
+	/** The screen on display. */
+	get screen(): NavTarget {
+		return this.nav;
 	}
 
 	/** Called by the plugin when settings that affect rendering changed. */
@@ -228,6 +272,8 @@ export class TasksView extends ItemView {
 	private measure(): void {
 		const w = this.rootEl.clientWidth;
 		if (!w) return;
+		const pending = this.pendingTop;
+		if (pending) this.placeScroll(this.contentEl2, pending.key, pending.top);
 		const compact = w < COMPACT_W;
 		this.rootEl.toggleClass("is-compact", compact);
 		this.rootEl.toggleClass("is-narrow", w < NARROW_W);
@@ -247,7 +293,7 @@ export class TasksView extends ItemView {
 	}
 
 	private viewQuery(): string {
-		return this.queries.get(navKey(this.nav)) ?? "";
+		return this.memory.queries.get(navKey(this.nav)) ?? "";
 	}
 
 	/** Query that nested subtasks must match: the view field, or the global search page. */
@@ -257,8 +303,8 @@ export class TasksView extends ItemView {
 
 	private setViewQuery(q: string): void {
 		const key = navKey(this.nav);
-		if (q) this.queries.set(key, q);
-		else this.queries.delete(key);
+		if (q) this.memory.queries.set(key, q);
+		else this.memory.queries.delete(key);
 		this.renderContent();
 	}
 
@@ -368,6 +414,8 @@ export class TasksView extends ItemView {
 		reorder?: { group: string; key: string; onDrop(from: string, where: "before" | "after"): void },
 		/** palette name or `#rrggbb` painted on the row */
 		tint?: string,
+		/** tasks can be dropped here to move them: a project name, or null for the inbox */
+		dropProject?: string | null,
 	): void {
 		const item = parent.createDiv({ cls: `tdt-nav-item ${cls}`, attr: { role: "button", tabindex: "0" } });
 		if (tint) applyColor(item, tint);
@@ -416,6 +464,7 @@ export class TasksView extends ItemView {
 				r.onDrop(from.key, e.clientY < rect.top + rect.height / 2 ? "before" : "after");
 			});
 		}
+		if (dropProject !== undefined) this.acceptTasks(item, dropProject ?? undefined);
 		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), icon);
 		item.createSpan({ cls: "tdt-nav-label", text: label });
 		if (onMenu) {
@@ -471,6 +520,30 @@ export class TasksView extends ItemView {
 				e.preventDefault();
 				go();
 			}
+		});
+	}
+
+	/** Dropping tasks on this sidebar row moves them to `project` (undefined: the inbox). */
+	private acceptTasks(item: HTMLElement, project?: string): void {
+		const movable = (e: DragEvent) =>
+			e.dataTransfer?.types.includes("text/tdt-task") ? tasksToRelocate(currentDrag?.tasks ?? [], this.plugin.editor.targetPath(project)) : [];
+		this.registerDomEvent(item, "dragover", (e) => {
+			if (!movable(e).length) return;
+			e.preventDefault();
+			item.addClass("is-drop");
+		});
+		this.registerDomEvent(item, "dragleave", (e) => {
+			if (!item.contains(e.relatedTarget as Node)) item.removeClass("is-drop");
+		});
+		this.registerDomEvent(item, "drop", (e) => {
+			item.removeClass("is-drop");
+			const tasks = movable(e);
+			if (!tasks.length) return;
+			e.preventDefault();
+			endTaskDrag();
+			const ed = this.plugin.editor;
+			armPlaceLink(this.plugin, this.nav, project);
+			void applyToDragged(ed, tasks, (x) => ed.moveTask(x, project)).finally(clearPlaceLink);
 		});
 	}
 
@@ -607,7 +680,8 @@ export class TasksView extends ItemView {
 
 	private renderSidebar(): void {
 		const sb = this.sidebarEl;
-		const scroll = sb.scrollTop;
+		// the first draw of a new view starts from where the last one was left
+		const scroll = sb.childElementCount && sb.clientHeight ? sb.scrollTop : this.memory.sidebar;
 		sb.empty();
 		const idx = this.plugin.index;
 		const todayS = today();
@@ -633,7 +707,7 @@ export class TasksView extends ItemView {
 		const inboxCount = idx.built
 			? countOpen(idx.activeTasks, (x) => !x.project && !x.parent)
 			: 0;
-		this.navItem(nav, "inbox", t("nav.inbox"), { type: "inbox" }, inboxCount);
+		this.navItem(nav, "inbox", t("nav.inbox"), { type: "inbox" }, inboxCount, "", undefined, undefined, undefined, undefined, null);
 		const todayCount = idx.built ? countOpen(idx.activeTasks, (x) => !!taskDate(x) && taskDate(x)! <= todayS) : 0;
 		this.navItem(nav, "calendar-check", t("nav.today"), { type: "today" }, todayCount, "is-today");
 		this.navItem(nav, "calendar-days", t("nav.upcoming"), { type: "upcoming" });
@@ -790,6 +864,7 @@ export class TasksView extends ItemView {
 						{ depth: node.depth },
 						{ group, key: name, onDrop: (from, where) => void this.reorderNav("project", siblings, from, name, where) },
 						idx.projectColor(name),
+						name,
 					);
 					if (node.children.length) {
 						const kids = into.createDiv({ cls: "tdt-nav-children" });
@@ -1101,8 +1176,9 @@ export class TasksView extends ItemView {
 	 * A scroller that has not been laid out yet still reads 0, so a saved offset wins until the list has a height.
 	 */
 	private contentTop(el: HTMLElement, key: string): number {
+		if (this.pendingTop?.key === key) return this.pendingTop.top;
 		const live = el.scrollTop;
-		const saved = this.contentScroll.get(key) ?? 0;
+		const saved = this.memory.content.get(key) ?? 0;
 		if (this.scrolledNav !== key) return saved;
 		const laidOut = el.scrollHeight > el.clientHeight + 1;
 		if (!laidOut && live === 0 && saved > 0) return saved;
@@ -1113,17 +1189,19 @@ export class TasksView extends ItemView {
 	private snapshotScroll(): void {
 		if (!this.scrolledNav) return;
 		const el = this.contentEl2;
+		if (!el.clientHeight) return; // hidden: it reads 0 whatever the position
 		const top = el.scrollTop;
-		const saved = this.contentScroll.get(this.scrolledNav) ?? 0;
+		const saved = this.memory.content.get(this.scrolledNav) ?? 0;
 		// a rebuild can zero the scroller before layout; don't let that erase a real position
 		const laidOut = el.scrollHeight > el.clientHeight + 1;
-		if (laidOut || top > 0 || saved === 0) this.contentScroll.set(this.scrolledNav, top);
+		if (laidOut || top > 0 || saved === 0) this.memory.content.set(this.scrolledNav, top);
 		const board = el.querySelector<HTMLElement>(".tdt-board");
-		if (board) this.boardScroll.set(this.scrolledNav, board.scrollLeft);
+		if (board) this.memory.board.set(this.scrolledNav, board.scrollLeft);
 	}
 
 	private placeScroll(el: HTMLElement, key: string, top: number): void {
-		const boardX = this.boardScroll.get(key) ?? 0;
+		const boardX = this.memory.board.get(key) ?? 0;
+		this.pendingTop = el.clientHeight ? null : { key, top };
 		const apply = () => {
 			if (!el.isConnected || this.scrolledNav !== key) return;
 			el.scrollTop = top;
@@ -1570,6 +1648,8 @@ export class TasksView extends ItemView {
 		if (open || tasks.length) {
 			const sub = el.createDiv({ cls: "tdt-subtitle" });
 			sub.setText(open === 1 ? t("count.task") : t("count.tasks", open));
+			// the Overdue page is not grouped by date, so the button of that group goes here
+			if (nav.type === "filter" && nav.id === "overdue" && !calendar) rescheduleButton(sub, ctx, overdueTasks(tasks, todayS));
 		}
 
 		if (q.trim() && !tasks.length) {
@@ -1992,6 +2072,7 @@ export class TasksView extends ItemView {
 		};
 		this.registerDomEvent(input, "input", () => {
 			(this.nav as { query: string }).query = input.value;
+			this.memory.search = input.value;
 			run();
 		});
 		run();

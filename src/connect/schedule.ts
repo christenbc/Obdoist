@@ -43,6 +43,8 @@ export interface ScheduleAssignment {
 	title: string;
 	project?: string;
 	when?: string;
+	/** Opaque handle the email link carries back to this vault. Same salt as a morning-note row. */
+	ref?: string;
 	/** 1 red, 2 orange, 3 blue. Omitted for 4, the default grey check. */
 	priority?: 1 | 2 | 3;
 }
@@ -257,6 +259,7 @@ function assignmentsFor(tasks: readonly ScheduleTask[], me: string, salt: string
 			...projectField(task.project),
 			...(when ? { when } : {}),
 			...priorityField(task.priority),
+			...(salt ? { ref: taskRef(salt, task) } : {}),
 		});
 		if (out.length >= SCHEDULE_MAX_LINES) break;
 	}

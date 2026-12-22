@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, followGoalRename, inObdoistFolder, inboxFileOf } from "../src/settings";
+import { DEFAULT_SETTINGS, followGoalRename, inObdoistFolder, inboxFileOf, safeVaultPath } from "../src/settings";
 
 describe("inboxFileOf", () => {
 	it("makes the inbox a markdown note, whatever way it was typed", () => {
@@ -13,6 +13,9 @@ describe("inboxFileOf", () => {
 	it("leaves an empty setting empty", () => {
 		expect(inboxFileOf("")).toBe("");
 		expect(inboxFileOf("   ")).toBe("");
+		expect(inboxFileOf("Obdoist/../secret")).toBe("");
+		expect(safeVaultPath("a/../../b")).toBe("");
+		expect(safeVaultPath("Obdoist/projects")).toBe("Obdoist/projects");
 	});
 
 	it("counts the note as the inbox even when the setting lacks the extension", () => {

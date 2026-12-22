@@ -2,6 +2,7 @@ import type { SectionRef } from "../editor";
 import { t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { navKey, type NavTarget, type Task } from "../model";
+import { structuralDrag } from "./dragset";
 import { setToastLink } from "./UndoToast";
 
 /** Where a task lives after it is sent to `project` (no project means the inbox). */
@@ -40,6 +41,21 @@ export async function relocateTask(
 	} finally {
 		setToastLink(null);
 	}
+}
+
+/**
+ * The dragged tasks that dropping on `project` (none means the inbox) would really move: a sub-task
+ * travels with its parent, and a task that already lives in that note stays where it is.
+ */
+export function tasksToRelocate(tasks: Task[], targetPath: string): Task[] {
+	return structuralDrag(tasks).filter((x) => x.path !== targetPath);
+}
+
+/** After adding a task: offer to open the project (or inbox) it went to, unless it is already on screen. */
+export function armAddedLink(plugin: ObdoistPlugin, project?: string): void {
+	const from = plugin.currentNav();
+	if (from) arm(plugin, from, project);
+	else setToastLink({ label: t("toast.open", project ?? t("nav.inbox")), onClick: () => plugin.openTasks(placeOf(project)) });
 }
 
 /** Queue the same link before a batch move. Clear it afterwards; the toast keeps its own copy. */

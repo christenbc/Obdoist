@@ -179,13 +179,16 @@ describe("links back from an email", () => {
 		expect(taskRef("s", a)).toBe(taskRef("s", { ...a, path: "Obdoist/projects/Home.md", titleRaw: "Renamed" }));
 	});
 
-	it("puts the handle on digest rows and bells only when there is a salt", () => {
-		const dueToday = task({ id: "t1", title: "Today", due: "2026-11-21", time: "10:00", reminders: [{ n: 0, unit: "m" }] });
-		const withSalt = buildSchedule({ ...base, tasks: [dueToday], refSalt: "s" });
+	it("puts the handle on digest rows, bells and assignments only when there is a salt", () => {
+		const dueToday = task({ id: "t1", title: "Today", due: "2026-11-21", time: "10:00", reminders: [{ n: 0, unit: "m" }], assignee: "Ana" });
+		const vaultKey = "11111111-1111-4111-8111-111111111111";
+		const withSalt = buildSchedule({ ...base, tasks: [dueToday], refSalt: "s", vaultKey });
 		expect(withSalt.digest.today[0].ref).toBe(taskRef("s", dueToday));
 		expect(withSalt.bells[0].ref).toBe(taskRef("s", dueToday));
-		const without = buildSchedule({ ...base, tasks: [dueToday] });
+		expect(withSalt.assignments[0].ref).toBe(taskRef("s", dueToday));
+		const without = buildSchedule({ ...base, tasks: [dueToday], vaultKey });
 		expect(without.digest.today[0].ref).toBeUndefined();
+		expect(without.assignments[0].ref).toBeUndefined();
 		expect(withSalt.links).toBe(true);
 		expect(without.links).toBeUndefined();
 		expect(JSON.stringify(withSalt)).not.toContain("inbox.md");

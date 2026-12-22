@@ -1,4 +1,4 @@
-/** Set only by `npm run build:staging` (see `esbuild.config.mjs`). Undefined in every other build and in tests. */
+/** Set when the checked-out branch is `staging`, or by `npm run build:staging`. Undefined on every other branch and in tests. */
 declare const __CONNECT_ORIGIN__: string | undefined;
 
 /** The paid server. The plugin does not ask for an address. */

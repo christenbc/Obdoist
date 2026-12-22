@@ -4,9 +4,8 @@ import type ObdoistPlugin from "../main";
 import { isCssColor, isEmail, memberKey, memberReferences, parseAvatar, sanitizeMemberName, type Member } from "../members";
 import { renderColorPicker } from "./ColorPicker";
 import { memberAvatar } from "./Avatar";
+import { IMAGE, PendingImage, uploadImage, watchImagePaste } from "./imagepick";
 import { fitModalToViewport } from "./viewport";
-
-const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
 /** Pick an image of the vault for an avatar. */
 class ImagePicker extends FuzzySuggestModal<TFile> {
@@ -71,6 +70,9 @@ export class MemberDialog extends Modal {
 	/** the colour was changed in this dialog (an odd value already in the note stays unless it is) */
 	private colorTouched = false;
 	private unfit?: () => void;
+	private unwatchPaste?: () => void;
+	/** an image from the device; the avatar field shows its file name until it is saved */
+	private upload = new PendingImage();
 
 	constructor(private plugin: ObdoistPlugin, private existing?: Member) {
 		super(plugin.app);
@@ -115,15 +117,26 @@ export class MemberDialog extends Modal {
 		f3.createEl("label", { text: t("member.avatar") });
 		const avatarRow = f3.createDiv({ cls: "tdt-member-avatarrow" });
 		this.avatarEl = avatarRow.createEl("input", { type: "text", value: this.existing?.avatar ?? "", attr: { placeholder: t("member.avatar.ph"), spellcheck: "false" } });
-		const pick = avatarRow.createEl("button", { text: t("member.pick.btn"), type: "button" });
+		const useFile = (file: File) => {
+			this.upload.set(file);
+			this.avatarEl.value = this.upload.name ?? "";
+			this.refresh();
+		};
+		this.unwatchPaste = watchImagePaste(this.containerEl, useFile);
+		const actions = f3.createDiv({ cls: "tdt-member-avatarrow is-actions" });
+		const up = actions.createEl("button", { text: t("image.upload"), type: "button" });
+		up.addEventListener("click", () => uploadImage(up.ownerDocument, useFile));
+		const pick = actions.createEl("button", { text: t("member.pick.btn"), type: "button" });
 		pick.addEventListener("click", () =>
 			new ImagePicker(this.app, (file) => {
+				this.upload.set(null);
 				this.avatarEl.value = `[[${this.app.metadataCache.fileToLinktext(file, this.memberPath())}]]`;
 				this.refresh();
 			}).open(),
 		);
-		const clear = avatarRow.createEl("button", { text: t("member.avatar.clear"), type: "button" });
+		const clear = actions.createEl("button", { text: t("member.avatar.clear"), type: "button" });
 		clear.addEventListener("click", () => {
+			this.upload.set(null);
 			this.avatarEl.value = "";
 			this.refresh();
 		});
@@ -141,7 +154,10 @@ export class MemberDialog extends Modal {
 		this.saveBtn.addEventListener("click", () => void this.save());
 
 		this.nameEl.addEventListener("input", () => this.refresh());
-		this.avatarEl.addEventListener("input", () => this.refresh());
+		this.avatarEl.addEventListener("input", () => {
+			this.upload.set(null); // typing a link replaces the chosen file
+			this.refresh();
+		});
 		this.emailEl.addEventListener("input", () => this.refresh());
 		for (const input of [this.nameEl, this.emailEl, this.avatarEl]) {
 			input.addEventListener("keydown", (e) => {
@@ -156,6 +172,8 @@ export class MemberDialog extends Modal {
 	}
 
 	onClose(): void {
+		this.unwatchPaste?.();
+		this.upload.set(null);
 		this.unfit?.();
 		this.contentEl.empty();
 	}
@@ -189,11 +207,11 @@ export class MemberDialog extends Modal {
 	private refresh(): boolean {
 		const d = this.draft();
 		this.previewEl.empty();
-		memberAvatar(this.previewEl, this.app, d);
+		memberAvatar(this.previewEl, this.app, d, { src: this.upload.url });
 		const name = sanitizeMemberName(this.nameEl.value);
 		const avatar = this.avatarEl.value.trim();
 		const nameOk = !!name && !this.taken(name);
-		const avatarOk = !avatar || !!parseAvatar(avatar);
+		const avatarOk = !avatar || !!this.upload.name || !!parseAvatar(avatar);
 		const email = this.emailEl.value.trim();
 		const emailOk = !email || isEmail(email);
 		this.emailStatusEl.empty();
@@ -213,20 +231,21 @@ export class MemberDialog extends Modal {
 		const avatar = this.avatarEl.value.trim();
 		const email = this.emailEl.value.trim();
 		const editor = this.plugin.editor;
+		const upload = this.upload;
 		if (!this.existing) {
-			const m = await editor.run(() => editor.createMember(name, { color: this.color, avatar, email }));
+			const m = await editor.run(async () => editor.createMember(name, { color: this.color, avatar, email }, await upload.read()));
 			if (!m) return;
 		} else {
 			const cur = this.existing;
 			const renamed = name !== cur.name;
 			if (renamed && !(this.app.vault as unknown as { getConfig(k: string): unknown }).getConfig("alwaysUpdateLinks") && !window.confirm(t("member.linksOff"))) return;
-			const updated = await editor.run(() =>
+			const updated = await editor.run(async () =>
 				editor.updateMember(cur, {
 					name: renamed ? name : undefined,
 					color: this.colorTouched ? (this.color ?? null) : undefined,
 					avatar: avatar === (cur.avatar ?? "") ? undefined : avatar || null,
 					email: email === (cur.email ?? "") ? undefined : email || null,
-				}),
+				}, await upload.read()),
 			);
 			if (!updated) return;
 			await memberRenamed(this.plugin, cur.key, updated.key);
