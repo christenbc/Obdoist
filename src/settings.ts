@@ -83,9 +83,9 @@ export interface Settings {
 	savedColors: string[];
 	/** Subscribed calendars (ICS URLs), shown read only in the Calendar view. */
 	calendarFeeds: CalendarFeed[];
-	/** Obdoist Connect: keep a calendar named Obdoist in Google or Outlook with the tasks that have a date and a time, and take its moves back. */
+	/** Obdoist Connect: keep a calendar for this vault in Google or Outlook with the tasks that have a date, and take what changes there back. */
 	calendarSync: boolean;
-	/** id of the saved filter that picks the tasks. Empty means every task with a date and a time. */
+	/** id of the saved filter that picks the tasks. Empty means every task with a date. */
 	calendarFilter: string;
 	calendarTitle: "task" | "generic";
 	/** minutes, for a task with no ⏱️ */
@@ -97,6 +97,8 @@ export interface Settings {
 	calendarOffered: CalendarProviderId[];
 	/** the server may hold events from this vault */
 	calendarUploaded: boolean;
+	/** tasks whose event was deleted on a calendar, as the server last said */
+	calendarDeleted: string[];
 	calendarLastOk: string;
 	calendarLastError: string;
 	/** desktop: let an AI client call the loopback MCP server. Off until the user turns it on. */
@@ -289,6 +291,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	calendarLinks: [],
 	calendarOffered: [],
 	calendarUploaded: false,
+	calendarDeleted: [],
 	calendarLastOk: "",
 	calendarLastError: "",
 	aiAccess: false,

@@ -2360,3 +2360,45 @@ describe("custom filter notes", () => {
 		expect(ctx.ed.undo.size).toBe(0);
 	});
 });
+
+describe("changes that come from a calendar", () => {
+	it("rename, move and finish a task in one undo step, with the next occurrence of one that repeats", async () => {
+		const ctx = setup({ "a.md": "- [ ] water 🔁 every day ⏳ 2026-04-02 ⏰ 10:00\n- [ ] call\n- [x] sent ✅ 2026-04-01" });
+		const before = ctx.vault.files.get("a.md");
+		const [water, call, sent] = ctx.findMany("water", "call", "sent");
+		await ctx.ed.applyCalendarChanges([
+			{ task: water, patch: { title: "water plants", time: "11:00" }, done: true },
+			{ task: call, patch: { title: "call Ana" } },
+			{ task: sent, patch: {}, done: false },
+		]);
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines.filter((l) => l.includes("water plants") && l.includes("⏰ 11:00"))).toHaveLength(2);
+		expect(lines.filter((l) => l.startsWith("- [x] water plants"))).toHaveLength(1);
+		expect(lines).toContain("- [ ] call Ana");
+		expect(lines).toContain("- [ ] sent");
+		expect(ctx.ed.undo.size ?? 1).toBe(1);
+		expect(before).toContain("- [ ] call");
+	});
+
+	it("leave open a task that waits for another one", async () => {
+		const ctx = setup({ "a.md": "- [ ] first 🆔 aaa111\n- [ ] second ⛔ aaa111" });
+		await ctx.ed.applyCalendarChanges([{ task: ctx.find("second"), patch: {}, done: true }]);
+		expect(ctx.vault.files.get("a.md")).toContain("- [ ] second");
+	});
+});
+
+describe("ids for the calendar", () => {
+	it("two devices give the same new tasks the same ids, also with equal titles or a title used before", async () => {
+		const files = { "a.md": "- [ ] call ⏳ 2026-04-02\n- [ ] call ⏳ 2026-04-03\n- [x] water 🆔 old00001\n- [ ] water" };
+		const run = async () => {
+			const ctx = setup(files);
+			await ctx.ed.assignIds(ctx.index.all.filter((x: { id?: string }) => !x.id));
+			return ctx.vault.files.get("a.md")!;
+		};
+		const [mac, phone] = [await run(), await run()];
+		expect(mac).toBe(phone);
+		const ids = [...mac.matchAll(/🆔 (\w+)/g)].map((m) => m[1]);
+		expect(ids).toHaveLength(4);
+		expect(new Set(ids).size).toBe(4);
+	});
+});

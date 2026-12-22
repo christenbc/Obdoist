@@ -8,6 +8,7 @@ import {
 	incomingPatch,
 	needsId,
 	selectForCalendar,
+	seriesRef,
 	type CalendarChange,
 	type CalendarOptions,
 	type CalendarProviderId,
@@ -39,6 +40,8 @@ export interface CalendarState {
 	calendarOffered: CalendarProviderId[];
 	/** The server may hold events from this vault. Turning the sync off sends an empty list once to remove them. */
 	calendarUploaded: boolean;
+	/** Handles of the tasks whose event was deleted on a calendar, as the server last said. Obdoist keeps ringing those. */
+	calendarDeleted: string[];
 	calendarLastOk: string;
 	calendarLastError: string;
 }
@@ -48,6 +51,12 @@ export interface HttpResult {
 	json: unknown;
 	/** Seconds from the `Retry-After` header, when the server sent one. */
 	retryAfter?: number;
+}
+
+export interface CalendarEdit {
+	task: Task;
+	patch: LinePatch;
+	done?: boolean;
 }
 
 /** Everything the sync needs from the plugin. Tests supply a fake. */
@@ -67,8 +76,8 @@ export interface CalendarHost {
 	matcher(): (task: Task) => boolean;
 	/** Write a `🆔` on each task. Not an undoable action: nobody asked for it. */
 	assignIds(tasks: Task[]): Promise<void>;
-	/** Apply every patch as one undo step. Throws when a task has changed under us. */
-	applyPatches(list: Array<{ task: Task; patch: LinePatch }>): Promise<void>;
+	/** Apply every edit as one undo step; `done` finishes or reopens the task as a click would. Throws when a task has changed under us. */
+	applyPatches(list: CalendarEdit[]): Promise<void>;
 	/** Read these notes again, so the next step sees what was just written. */
 	reindex(paths: string[]): Promise<void>;
 	http(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<HttpResult>;
@@ -105,6 +114,9 @@ function parseChanges(value: unknown): CalendarChange[] {
 			start: typeof c.start === "string" ? c.start : null,
 			durationMin: typeof c.durationMin === "number" ? c.durationMin : null,
 			reminders: Array.isArray(c.reminders) ? c.reminders.filter((m): m is number => typeof m === "number") : null,
+			allDay: typeof c.allDay === "boolean" ? c.allDay : null,
+			title: typeof c.title === "string" ? c.title : null,
+			done: typeof c.done === "boolean" ? c.done : null,
 			baseHash: c.baseHash,
 		});
 	}
@@ -168,7 +180,9 @@ export class CalendarSync {
 	 */
 	covered(): Set<string> {
 		if (!this.active || this.s.calendarReminders !== "calendar" || !this.host.ready()) return new Set();
-		return coveredIdentities(this.host.tasks(), this.host.todayS(), this.host.matcher());
+		const salt = this.host.refSalt();
+		const deleted = new Set(this.s.calendarDeleted);
+		return coveredIdentities(this.host.tasks(), this.host.todayS(), this.host.matcher(), (task) => deleted.has(calendarRef(salt, task)));
 	}
 
 	/** A pass now, or right after the one running. */
@@ -237,17 +251,22 @@ export class CalendarSync {
 		this.s.calendarLinks = links;
 	}
 
+	private setDeleted(value: unknown): void {
+		if (Array.isArray(value)) this.s.calendarDeleted = value.filter((ref): ref is string => typeof ref === "string");
+	}
+
 	/** Take what changed on the calendars. Returns how many tasks were edited, or null when that could not be done. */
 	private async pull(): Promise<number | null> {
 		const host = this.host;
 		this.lastPull = host.now();
-		const res = await host.http("GET", `/v1/calendar/changes?vaultKey=${encodeURIComponent(host.vaultKey())}`);
+		const res = await host.http("GET", `/v1/calendar/changes?v=2&vaultKey=${encodeURIComponent(host.vaultKey())}`);
 		this.note(res);
 		if (res.status !== 200 || !res.json || typeof res.json !== "object") {
 			if (!(await this.refusedAsGuest(res))) this.fail(res);
 			return null;
 		}
-		const body = res.json as { changes?: unknown; links?: unknown };
+		const body = res.json as { changes?: unknown; links?: unknown; deleted?: unknown };
+		this.setDeleted(body.deleted);
 		const links = parseLinks(body.links);
 		if (links) this.setLinks(links);
 		const changes = parseChanges(body.changes);
@@ -255,20 +274,23 @@ export class CalendarSync {
 
 		const opts = this.options();
 		const salt = host.refSalt();
-		const byRef = new Map<string, Task>();
+		const byRef = new Map<string, { task: Task; series: boolean }>();
 		for (const task of host.tasks()) {
-			if (!task.done && !task.cancelled) byRef.set(calendarRef(salt, task), task);
+			if (task.cancelled) continue;
+			byRef.set(calendarRef(salt, task), { task, series: false });
+			if (task.recurrence && !task.done) byRef.set(seriesRef(salt, task), { task, series: true });
 		}
-		const edits: Array<{ task: Task; patch: LinePatch }> = [];
+		const edits: CalendarEdit[] = [];
 		const touched = new Set<Task>();
 		for (const change of changes) {
-			const task = byRef.get(change.ref);
-			// a task that is gone, finished or already edited by an earlier change: the next upload settles it
+			const hit = byRef.get(change.ref);
+			const task = hit?.task;
+			// a task that is gone or already edited by an earlier change: the next upload settles it
 			if (!task || touched.has(task)) continue;
-			const result = incomingPatch(task, change, opts);
+			const result = incomingPatch(task, change, opts, hit.series);
 			if ("patch" in result) {
 				touched.add(task);
-				edits.push({ task, patch: result.patch });
+				edits.push({ task, patch: result.patch, ...(result.done === undefined ? {} : { done: result.done }) });
 			}
 		}
 		if (edits.length) {
@@ -318,7 +340,7 @@ export class CalendarSync {
 			await host.reindex([...new Set(unnamed.map((x) => x.path))]);
 			chosen = selectForCalendar(host.tasks(), todayS, match);
 		}
-		const payload = { vaultKey: host.vaultKey(), timezone: host.timezone(), items: buildItems(chosen, host.refSalt(), this.options()) };
+		const payload = { v: 2, vaultKey: host.vaultKey(), timezone: host.timezone(), items: buildItems(chosen, host.refSalt(), this.options(), todayS) };
 		const json = JSON.stringify(payload);
 		if (!force && json === this.lastJson && host.now() - this.lastPush < REPUSH_MS) return;
 		const res = await host.http("PUT", "/v1/calendar/tasks", payload);
@@ -327,9 +349,12 @@ export class CalendarSync {
 			if (!(await this.refusedAsGuest(res))) this.fail(res);
 			return;
 		}
-		this.lastJson = json;
+		const answer = res.json as { links?: unknown; behind?: unknown; deleted?: unknown } | null;
+		// another device applied a change these notes do not have yet, so the list was left out: send it again next time
+		this.lastJson = answer?.behind === true ? "" : json;
 		this.lastPush = host.now();
-		const links = parseLinks((res.json as { links?: unknown } | null)?.links);
+		this.setDeleted(answer?.deleted);
+		const links = parseLinks(answer?.links);
 		if (links) this.setLinks(links);
 		this.s.calendarUploaded = true;
 		this.s.calendarLastError = "";
@@ -340,10 +365,11 @@ export class CalendarSync {
 	/** The sync was turned off: send an empty list once so the server removes the events. */
 	private async clear(): Promise<void> {
 		const host = this.host;
-		const res = await host.http("PUT", "/v1/calendar/tasks", { vaultKey: host.vaultKey(), timezone: host.timezone(), items: [] });
+		const res = await host.http("PUT", "/v1/calendar/tasks", { v: 2, vaultKey: host.vaultKey(), timezone: host.timezone(), items: [] });
 		this.note(res);
 		if (res.status >= 200 && res.status < 300) {
 			this.s.calendarUploaded = false;
+			this.s.calendarDeleted = [];
 			this.lastJson = "";
 			this.s.calendarLastError = "";
 			await host.save();

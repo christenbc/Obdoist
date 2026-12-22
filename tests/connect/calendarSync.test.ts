@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LinePatch } from "../../src/codec";
 import { CalendarSync, type CalendarHost, type CalendarLink, type CalendarState, type HttpResult } from "../../src/connect/calendarSync";
-import { calendarHash, calendarRef, type CalendarChange, type CalendarOptions } from "../../src/connect/calendarPlan";
+import { calendarHash, calendarRef, seriesRef, type CalendarChange, type CalendarOptions } from "../../src/connect/calendarPlan";
 import { cleanCalendarSync } from "../../src/connect/calendarState";
 import type { Task } from "../../src/model";
 import { taskReminderIdentity } from "../../src/reminders";
@@ -119,7 +119,16 @@ describe("tasks going out", () => {
 		await h.sync.run();
 		const [put] = puts(h.calls);
 		expect(put.path).toBe("/v1/calendar/tasks");
-		expect(put.body).toMatchObject({ vaultKey: VAULT, timezone: "Europe/Madrid", items: [{ ref: calendarRef(SALT, t), title: "Dentist", start: "2026-04-02T10:00", durationMin: 30, reminders: [30] }] });
+		expect(put.body).toMatchObject({
+			v: 2,
+			vaultKey: VAULT,
+			timezone: "Europe/Madrid",
+			items: [
+				{ start: "2026-04-02T00:00", allDay: true },
+				{ ref: calendarRef(SALT, t), title: "Dentist", start: "2026-04-02T10:00", durationMin: 30, reminders: [30] },
+				{ done: true },
+			],
+		});
 		expect(h.state.calendarUploaded).toBe(true);
 		expect(h.state.calendarLastOk).not.toBe("");
 	});
@@ -285,12 +294,12 @@ describe("tasks going out", () => {
 		expect(puts(h.calls)).toHaveLength(2);
 	});
 
-	it("a finished task leaves the next upload", async () => {
+	it("a finished task stays, marked", async () => {
 		const h = setup();
 		await h.sync.run();
 		h.world.tasks = [task({ done: true })];
 		await h.sync.run();
-		expect((puts(h.calls).at(-1)?.body as { items: unknown[] }).items).toEqual([]);
+		expect((puts(h.calls).at(-1)?.body as { items: unknown[] }).items).toMatchObject([{ ref: calendarRef(SALT, task()), done: true }]);
 	});
 });
 
@@ -303,6 +312,9 @@ describe("changes coming in", () => {
 		start: "2026-04-03T11:15",
 		durationMin: 45,
 		reminders: null,
+		allDay: null,
+		title: null,
+		done: null,
 		baseHash: calendarHash(t, opts(s)),
 		...over,
 	});
@@ -344,13 +356,50 @@ describe("changes coming in", () => {
 		expect(h.calls.find((c) => c.path === "/v1/calendar/ack")?.body).toEqual({ vaultKey: VAULT, ids: [ghost.id] });
 	});
 
-	it("a delete drops the time and keeps the task", async () => {
+	it("a deleted event leaves the task as it is, and Obdoist rings it again in calendar-only mode", async () => {
 		const t = task({ duration: 20, reminders: [{ n: 10, unit: "m" }] });
 		const probe = setup();
 		const gone = moved(t, probe.state, { kind: "delete", start: null, durationMin: null });
-		const h = setup({ tasks: [t], responses: { "GET /v1/calendar/changes": () => ({ status: 200, json: { changes: [gone], links: [GOOGLE] } }) } });
+		const reply = { deleted: [calendarRef(SALT, t)] };
+		const h = setup({
+			tasks: [t],
+			state: { calendarReminders: "calendar" },
+			responses: {
+				"GET /v1/calendar/changes": () => ({ status: 200, json: { changes: [gone], links: [GOOGLE], ...reply } }),
+				"PUT /v1/calendar/tasks": () => ({ status: 200, json: { links: [GOOGLE], behind: false, ...reply } }),
+			},
+		});
+		expect(h.sync.covered().size).toBe(1);
 		await h.sync.run();
-		expect(h.applied[0][0].patch).toEqual({ time: null, duration: null });
+		expect(h.applied).toEqual([]);
+		expect(h.state.calendarDeleted).toEqual(reply.deleted);
+		expect(h.sync.covered().size).toBe(0);
+		// it still goes up: the server is the one that remembers, for every device
+		expect((puts(h.calls)[0].body as { items: unknown[] }).items).toHaveLength(1);
+		reply.deleted = [];
+		h.world.tasks = [{ ...t, time: "11:00" }];
+		await h.sync.run();
+		expect(h.state.calendarDeleted).toEqual([]);
+	});
+
+	it("a list the server left out for being behind another device goes up again", async () => {
+		let behind = true;
+		const h = setup({ responses: { "PUT /v1/calendar/tasks": () => ({ status: 200, json: { links: [GOOGLE], behind } }) } });
+		await h.sync.run();
+		behind = false;
+		await h.sync.run();
+		await h.sync.run();
+		expect(puts(h.calls)).toHaveLength(2);
+	});
+
+	it("finishing an occurrence of the series finishes the task", async () => {
+		const t = task({ recurrence: "every day" });
+		const probe = setup();
+		const change = moved(t, probe.state, { ref: seriesRef(SALT, t), start: null, durationMin: null, done: true });
+		const h = setup({ tasks: [t], responses: { "GET /v1/calendar/changes": () => ({ status: 200, json: { changes: [change], links: [GOOGLE] } }) } });
+		await h.sync.run();
+		expect(h.applied).toEqual([[{ task: t, patch: {}, done: true }]]);
+		expect(h.calls[0].path).toContain("v=2");
 	});
 
 	it("applies one change per task even when two calendars both moved it", async () => {
@@ -423,6 +472,7 @@ describe("saved settings", () => {
 			calendarLinks: [{ provider: "google", status: "ok", calendarName: "", email: "", lastSyncAt: null }],
 			calendarOffered: [],
 			calendarUploaded: false,
+			calendarDeleted: [],
 			calendarLastOk: "",
 			calendarLastError: "",
 		});

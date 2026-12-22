@@ -4,7 +4,7 @@ import type { Settings } from "../settings";
 
 type State = Pick<
 	Settings,
-	"calendarSync" | "calendarFilter" | "calendarTitle" | "calendarDuration" | "calendarReminders" | "calendarLinks" | "calendarOffered" | "calendarUploaded" | "calendarLastOk" | "calendarLastError"
+	"calendarSync" | "calendarFilter" | "calendarTitle" | "calendarDuration" | "calendarReminders" | "calendarLinks" | "calendarOffered" | "calendarUploaded" | "calendarDeleted" | "calendarLastOk" | "calendarLastError"
 >;
 
 const provider = (x: unknown): x is CalendarProviderId => x === "google" || x === "microsoft";
@@ -29,6 +29,7 @@ export function cleanCalendarSync(saved: Partial<Record<keyof State, unknown>>):
 		calendarLinks: links,
 		calendarOffered: Array.isArray(saved.calendarOffered) ? saved.calendarOffered.filter(provider) : [],
 		calendarUploaded: saved.calendarUploaded === true,
+		calendarDeleted: Array.isArray(saved.calendarDeleted) ? saved.calendarDeleted.filter((ref): ref is string => typeof ref === "string") : [],
 		calendarLastOk: typeof saved.calendarLastOk === "string" ? saved.calendarLastOk : "",
 		calendarLastError: typeof saved.calendarLastError === "string" ? saved.calendarLastError : "",
 	};

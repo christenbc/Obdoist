@@ -11,7 +11,10 @@ import {
 	minutesToOffset,
 	needsId,
 	reminderMinutes,
+	renamedTitle,
 	selectForCalendar,
+	seriesOf,
+	seriesRef,
 	type CalTask,
 	type CalendarChange,
 	type CalendarOptions,
@@ -42,16 +45,22 @@ const change = (t: CalTask, over: Partial<CalendarChange> = {}): CalendarChange 
 	start: "2026-04-02T10:00",
 	durationMin: 30,
 	reminders: null,
+	allDay: null,
+	title: null,
+	done: null,
 	baseHash: calendarHash(t, opts),
 	...over,
 });
 
 describe("what belongs on the calendar", () => {
-	it("takes open tasks with a date and a time, inside the window, soonest first", () => {
+	it("takes tasks with a date inside the window, soonest first, then the finished ones, latest first", () => {
 		const list = [
 			task({ id: "late0001", scheduled: "2026-05-01", time: "09:00" }),
 			task({ id: "soon0001", scheduled: "2026-04-02", time: "08:00" }),
-			task({ id: "done0001", done: true }),
+			task({ id: "done0001", done: true, scheduled: "2026-03-30" }),
+			task({ id: "done0002", done: true, scheduled: "2026-03-31" }),
+			task({ id: "done0003", done: true, scheduled: "2026-03-01" }),
+			task({ id: undefined, done: true }),
 			task({ id: "gone0001", cancelled: true }),
 			task({ id: "notm0001", time: undefined }),
 			task({ id: "nodt0001", scheduled: undefined, due: undefined }),
@@ -61,7 +70,7 @@ describe("what belongs on the calendar", () => {
 			task({ id: "end00001", scheduled: "2026-06-30", time: "23:30" }),
 			task({ id: "due00001", scheduled: undefined, due: "2026-04-03" }),
 		];
-		expect(selectForCalendar(list, TODAY).map((x) => x.id)).toEqual(["week0001", "soon0001", "due00001", "late0001", "end00001"]);
+		expect(selectForCalendar(list, TODAY).map((x) => x.id)).toEqual(["week0001", "notm0001", "soon0001", "due00001", "late0001", "end00001", "done0002", "done0001"]);
 	});
 
 	it("applies the saved filter and stops at 300", () => {
@@ -79,14 +88,15 @@ describe("what belongs on the calendar", () => {
 	it("reports the identities a calendar covers", () => {
 		const a = task({ id: "aaaa0001" });
 		const b = task({ id: "bbbb0001", time: undefined });
-		expect([...coveredIdentities([a, b], TODAY, () => true)]).toEqual([taskReminderIdentity(a)]);
+		expect([...coveredIdentities([a, b], TODAY, () => true)], "an all-day event has no reminders").toEqual([taskReminderIdentity(a)]);
+		expect(coveredIdentities([a], TODAY, () => true, () => true).size, "nor has one deleted on the calendar").toBe(0);
 	});
 });
 
 describe("items", () => {
 	it("builds start, length, reminders in minutes and a ref of at least six characters", () => {
 		const t = task({ duration: 90, reminders: [{ n: 1, unit: "d" }, { n: 30, unit: "m" }, { n: 1, unit: "h" }] });
-		const [item] = buildItems([t], "salt", opts);
+		const [item] = buildItems([t], "salt", opts, TODAY);
 		expect(item).toMatchObject({ title: "Dentist", start: "2026-04-02T10:00", durationMin: 90, reminders: [1440, 60, 30] });
 		expect(item.ref).toMatch(/^[a-z0-9]{6,24}$/);
 		expect(item.ref).toBe(calendarRef("salt", t));
@@ -95,9 +105,9 @@ describe("items", () => {
 
 	it("uses the default length, a generic title on request, and no reminders in Obdoist-only mode", () => {
 		const t = task({ title: "Call [[Ana|her]]", titleRaw: "Call [[Ana|her]]", reminders: [{ n: 5, unit: "m" }] });
-		expect(buildItems([t], "salt", opts)[0]).toMatchObject({ title: "Call her", durationMin: 30, reminders: [5] });
-		expect(buildItems([t], "salt", { ...opts, titleMode: "generic" })[0].title).toBe("Obdoist task");
-		expect(buildItems([t], "salt", { ...opts, reminderMode: "obdoist" })[0].reminders).toEqual([]);
+		expect(buildItems([t], "salt", opts, TODAY)[0]).toMatchObject({ title: "Call her", durationMin: 30, reminders: [5] });
+		expect(buildItems([t], "salt", { ...opts, titleMode: "generic" }, TODAY)[0].title).toBe("Obdoist task");
+		expect(buildItems([t], "salt", { ...opts, reminderMode: "obdoist" }, TODAY)[0].reminders).toEqual([]);
 		expect(effectiveDuration(task({ duration: 0 }), opts)).toBe(30);
 		expect(effectiveDuration(task({ duration: 5000 }), opts)).toBe(30);
 	});
@@ -109,15 +119,19 @@ describe("items", () => {
 		expect(calendarRef("salt", a)).not.toBe(calendarRef("other", a));
 	});
 
-	it("hashes the start, length and reminders, not the title", () => {
+	it("hashes when it is and its name apart", () => {
 		const base = calendarHash(task(), opts);
-		expect(calendarHash(task({ title: "Other", titleRaw: "Other" }), opts)).toBe(base);
+		const renamed = calendarHash(task({ title: "Other", titleRaw: "Other" }), opts);
+		expect(renamed).not.toBe(base);
+		expect(renamed.split(".")[0]).toBe(base.split(".")[0]);
+		const generic = { ...opts, titleMode: "generic" as const };
+		expect(calendarHash(task({ title: "Other" }), generic), "a generic title says nothing of the name").toBe(calendarHash(task(), generic));
 		expect(calendarHash(task({ time: "10:05" }), opts)).not.toBe(base);
 		expect(calendarHash(task({ scheduled: "2026-04-03" }), opts)).not.toBe(base);
 		expect(calendarHash(task({ duration: 45 }), opts)).not.toBe(base);
 		expect(calendarHash(task({ reminders: [{ n: 5, unit: "m" }] }), opts)).not.toBe(base);
 		expect(calendarHash(task({ time: "9:00" }), opts)).toBe(calendarHash(task({ time: "09:00" }), opts));
-		expect(calendarHash(task({ done: true }), opts)).toBe("");
+		expect(calendarHash(task({ cancelled: true }), opts)).toBe("");
 	});
 });
 
@@ -170,7 +184,7 @@ describe("a change coming back", () => {
 		const c = change(t, { start: "2026-04-05T10:00" });
 		const edited = task({ time: "12:00" });
 		expect(incomingPatch(edited, c, opts)).toEqual({ skip: "conflict" });
-		expect(incomingPatch(task({ done: true }), c, opts)).toEqual({ skip: "conflict" });
+		expect(incomingPatch(task({ cancelled: true }), c, opts)).toEqual({ skip: "conflict" });
 	});
 
 	it("takes the calendar's reminders and keeps the ones it could not hold", () => {
@@ -186,17 +200,111 @@ describe("a change coming back", () => {
 		expect(incomingPatch(t, { ...change(t, { reminders: [15] }), baseHash: calendarHash(t, o) }, o)).toEqual({ skip: "noop" });
 	});
 
-	it("a delete keeps the date and the bell and drops the time and the length", () => {
+	it("a delete leaves the task as it is, off the calendars", () => {
 		const t = task({ duration: 60, reminders: [{ n: 10, unit: "m" }] });
-		expect(incomingPatch(t, change(t, { kind: "delete", start: null, durationMin: null }), opts)).toEqual({ patch: { time: null, duration: null } });
-		const plain = task();
-		expect(incomingPatch(plain, change(plain, { kind: "delete" }), opts)).toEqual({ patch: { time: null } });
+		expect(incomingPatch(t, change(t, { kind: "delete", start: null, durationMin: null }), opts)).toEqual({ skip: "noop" });
+		expect(incomingPatch(task({ time: "12:00" }), change(t, { kind: "delete" }), opts)).toEqual({ skip: "conflict" });
 	});
 
 	it("refuses a start it cannot read", () => {
 		const t = task();
 		expect(incomingPatch(t, change(t, { start: "tomorrow" }), opts)).toEqual({ skip: "noop" });
 		expect(incomingPatch(t, change(t, { start: null }), opts)).toEqual({ skip: "noop" });
+	});
+});
+
+describe("all day, finished, renamed", () => {
+	it("a task with no time takes the day, with no reminders, and moves by day or gets a time", () => {
+		const t = task({ time: undefined, reminders: [{ n: 1, unit: "d" }] });
+		expect(buildItems([t], "salt", opts, TODAY)[0]).toMatchObject({ start: "2026-04-02T00:00", durationMin: 1440, allDay: true, reminders: [] });
+		expect(incomingPatch(t, change(t, { start: "2026-04-05T00:00", durationMin: 4320, allDay: true }), opts)).toEqual({ patch: { scheduled: "2026-04-05" } });
+		expect(incomingPatch(t, change(t, { start: "2026-04-02T17:00", durationMin: 60, allDay: false, reminders: [] }), opts), "the bell stays").toEqual({ patch: { time: "17:00", duration: 60 } });
+		const timed = task({ duration: 60 });
+		expect(incomingPatch(timed, change(timed, { start: "2026-04-02T00:00", durationMin: 1440, allDay: true }), opts)).toEqual({ patch: { time: null, duration: null } });
+	});
+
+	it("a finished task goes up marked and silent, with its priority", () => {
+		const t = task({ done: true, priority: 1, reminders: [{ n: 5, unit: "m" }] });
+		expect(buildItems([t], "salt", opts, TODAY)[0]).toMatchObject({ done: true, priority: 1, reminders: [], ref: calendarRef("salt", task()) });
+		expect(buildItems([task({ priority: 4 })], "salt", opts, TODAY)[0]).not.toHaveProperty("priority");
+	});
+
+	it("finishes, reopens and renames from the calendar, each judged on its own", () => {
+		const t = task();
+		const still = { start: null, durationMin: null };
+		expect(incomingPatch(t, change(t, { ...still, done: true }), opts)).toEqual({ patch: {}, done: true });
+		expect(incomingPatch(task({ done: true }), change(t, { ...still, done: true }), opts)).toEqual({ skip: "noop" });
+		expect(incomingPatch(task({ done: true }), change(t, { ...still, done: false }), opts)).toEqual({ patch: {}, done: false });
+		expect(incomingPatch(t, change(t, { ...still, title: "Dentist, upper floor" }), opts)).toEqual({ patch: { title: "Dentist, upper floor" } });
+		// moved here, renamed there: both stay
+		expect(incomingPatch(task({ time: "12:00" }), change(t, { ...still, title: "Dr. Ruiz" }), opts)).toEqual({ patch: { title: "Dr. Ruiz" } });
+		// renamed on both sides: the vault's name stays
+		expect(incomingPatch(task({ title: "Mine", titleRaw: "Mine" }), change(t, { ...still, title: "Theirs" }), opts)).toEqual({ skip: "noop" });
+		expect(incomingPatch(t, { ...change(t, { ...still, title: "X" }), baseHash: calendarHash(t, { ...opts, titleMode: "generic" }) }, { ...opts, titleMode: "generic" })).toEqual({ skip: "noop" });
+		const long = task({ title: "a".repeat(200), titleRaw: "a".repeat(200) });
+		expect(incomingPatch(long, change(long, { ...still, title: `b${"a".repeat(138)}…` }), opts), "a name cut for the calendar does not cut the task").toEqual({ skip: "noop" });
+	});
+
+	it("a change queued before the update, with the older hash, still applies", () => {
+		const t = task();
+		const old = calendarHash(t, opts).split(".")[0];
+		expect(incomingPatch(t, change(t, { start: "2026-04-03T10:00", baseHash: old }), opts)).toEqual({ patch: { scheduled: "2026-04-03" } });
+	});
+
+	it("keeps links, marks and labels through a rename, and reads no task fields from it", () => {
+		const of = (titleRaw: string, name: string) => renamedTitle({ titleRaw }, name);
+		expect(of("Call [[People/Ana|Ana]] #home", "Call Ana tomorrow")).toBe("Call [[People/Ana|Ana]] tomorrow #home");
+		expect(of("==🟢**Publish**== the [site](https://a.b/c)", "Publish now the site")).toBe("==🟢**Publish**== now the [site](https://a.b/c)");
+		expect(of("Call [[Ana]]", "Write to Luis")).toBe("Write to Luis");
+		expect(of("Pay #home", "Pay rent #home 📅 2026-01-01\n🔁 every day")).toBe("Pay rent #home 2026-01-01 every day");
+		expect(of("Pay", " 📅 ")).toBe("");
+	});
+});
+
+describe("tasks that repeat", () => {
+	const weekly = (over: Partial<CalTask> = {}) => task({ recurrence: "every week on Thursday", habitId: "hb-abc123", id: undefined, ...over });
+
+	it("are an event for the current occurrence and a series for the next ones, opening the same task", () => {
+		const t = weekly();
+		const [now, next] = buildItems([t], "salt", opts, TODAY);
+		expect(now).toMatchObject({ ref: calendarRef("salt", t), start: "2026-04-02T10:00" });
+		expect(now).not.toHaveProperty("rule");
+		expect(next).toMatchObject({ ref: seriesRef("salt", t), link: now.ref, start: "2026-04-09T10:00", rule: { unit: "week", interval: 1, weekdays: [4] } });
+		expect(next.rule).not.toHaveProperty("whenDone");
+	});
+
+	it("have no series when the next date depends on finishing, or the repeat has ended", () => {
+		expect(seriesOf(weekly({ recurrence: "every week when done" }), TODAY)).toBeNull();
+		expect(seriesOf(weekly({ recurrence: "every week until 2026-04-05" }), TODAY)).toBeNull();
+		expect(seriesOf(weekly({ done: true }), TODAY)).toBeNull();
+		expect(seriesOf(weekly({ recurrence: "every year" }), TODAY)).toBeNull();
+	});
+
+	it("long overdue still show what is to come", () => {
+		const t = weekly({ scheduled: "2026-01-01" });
+		expect(selectForCalendar([t], TODAY)).toEqual([t]);
+		expect(buildItems([t], "salt", opts, TODAY).map((i) => [i.start, !!i.rule])).toEqual([["2026-03-26T10:00", true]]);
+	});
+
+	it("a finished occurrence is not taken for the open one that has the same habit", () => {
+		const done = weekly({ done: true });
+		const next = weekly({ scheduled: "2026-04-09" });
+		const refs = buildItems([next, done], "salt", opts, TODAY).map((i) => i.ref);
+		expect(new Set(refs).size).toBe(3);
+	});
+
+	it("a mark finishes only the date it was put on, and a finished occurrence is not reopened", () => {
+		const t = weekly();
+		const c = change(t, { start: null, durationMin: null, done: true });
+		expect(incomingPatch(t, c, opts, true)).toEqual({ patch: {}, done: true });
+		expect(incomingPatch(weekly({ scheduled: "2026-04-09" }), c, opts, true)).toEqual({ skip: "conflict" });
+		const done = weekly({ done: true });
+		expect(incomingPatch(done, change(done, { start: null, done: false }), opts)).toEqual({ skip: "noop" });
+	});
+
+	it("moving the series changes the hour of the task and not its day", () => {
+		const t = weekly();
+		expect(incomingPatch(t, change(t, { start: "2026-04-10T12:00", durationMin: 30 }), opts, true)).toEqual({ patch: { time: "12:00" } });
 	});
 });
 

@@ -11,6 +11,8 @@ import { headerOf, parseRetryAfter } from "./uploadPolicy";
 
 const QUIET_MS = 30_000;
 const POLL_MS = 120_000;
+/** While the notes may be old (see `Freshness`), look again this often. */
+const WAIT_MS = 10_000;
 
 /** The covered set is read by the reminder watch and the upload of bells. */
 export function calendarCovers(plugin: ObdoistPlugin): ReadonlySet<string> {
@@ -53,7 +55,7 @@ function hostFor(plugin: ObdoistPlugin): CalendarHost {
 				const res = await requestUrl({
 					url: `${CONNECT_ORIGIN}${path}`,
 					method,
-					headers: { authorization: `Bearer ${settings.accountToken}`, ...(body ? { "content-type": "application/json" } : {}) },
+					headers: { authorization: `Bearer ${settings.accountToken}`, "x-obdoist-device": plugin.deviceId(), ...(body ? { "content-type": "application/json" } : {}) },
 					...(body ? { body: JSON.stringify(body) } : {}),
 					throw: false,
 				});
@@ -81,16 +83,21 @@ function hostFor(plugin: ObdoistPlugin): CalendarHost {
 export function startCalendarSync(plugin: ObdoistPlugin): CalendarSync {
 	const sync = new CalendarSync(hostFor(plugin));
 	let timer: number | undefined;
+	const go = () => {
+		if (plugin.freshness.fresh()) return void sync.run();
+		if (timer) window.clearTimeout(timer);
+		timer = window.setTimeout(go, WAIT_MS);
+	};
 	const kick = () => {
 		if (!plugin.settings.accountToken || (!plugin.settings.calendarSync && !plugin.settings.calendarUploaded)) return;
 		if (timer) window.clearTimeout(timer);
-		timer = window.setTimeout(() => void sync.run(), QUIET_MS);
+		timer = window.setTimeout(go, QUIET_MS);
 	};
 	plugin.register(() => {
 		if (timer) window.clearTimeout(timer);
 	});
 	plugin.registerEvent(plugin.index.on("changed", kick));
-	plugin.registerInterval(window.setInterval(() => void sync.run(), POLL_MS));
-	void plugin.index.ensureBuilt().then(() => sync.run());
+	plugin.registerInterval(window.setInterval(go, POLL_MS));
+	void plugin.index.ensureBuilt().then(go);
 	return sync;
 }

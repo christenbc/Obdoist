@@ -1,3 +1,4 @@
+import { hash53 } from "./hash";
 import type { Task } from "./model";
 
 /** Rebuild id → task, blockers and blocks for the whole task set (cheap, O(n)). */
@@ -43,6 +44,17 @@ export function wouldCycle(a: Task, b: Task): boolean {
 		for (const n of cur.blockers) stack.push(n);
 	}
 	return false;
+}
+
+/**
+ * An id that every device works out alike. Two of them can see the same new task within seconds, before Sync has passed on what
+ * the other wrote, and two random ids for one line would be a conflict.
+ */
+export function stableId(seed: string, taken: { has(id: string): boolean }): string {
+	for (let n = 0; ; n++) {
+		const id = hash53(`${seed}\u0000${n}`).padStart(8, "0").slice(-8);
+		if (!taken.has(id)) return id;
+	}
 }
 
 export function genId(taken: { has(id: string): boolean }): string {

@@ -1,3 +1,4 @@
+import { calendarRef } from "./calendarPlan";
 import { taskRef } from "./schedule";
 import type { NavTarget, Task } from "../model";
 
@@ -16,9 +17,9 @@ export function parseOpenLink(params: Record<string, string>): OpenLink {
 	return { vault: text(params.vault, 200), ref: text(params.ref, 24), project: text(params.project, 200) };
 }
 
-/** The open task the handle names, or null. A finished task is not what a morning note points to. */
+/** The task the handle names, or null. An open one first: a morning note points to those. A calendar event also stays for a finished one. */
 export function findByRef(tasks: readonly Task[], salt: string, ref: string): Task | null {
-	return tasks.find((task) => !task.done && !task.cancelled && taskRef(salt, task) === ref) ?? null;
+	return tasks.find((task) => !task.done && !task.cancelled && taskRef(salt, task) === ref) ?? tasks.find((task) => !task.cancelled && calendarRef(salt, task) === ref) ?? null;
 }
 
 /**
