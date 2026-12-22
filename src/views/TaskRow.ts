@@ -764,6 +764,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 		appendHighlighted(chip.createSpan(), l, ctx.query);
 	}
 	if (!meta.childElementCount) meta.remove();
+	if (body.childElementCount === 1) row.addClass("is-plain"); // only a title
 
 	if (task.assignee) renderAvatar(row, ctx, task.assignee).addClass("tdt-row-avatar");
 

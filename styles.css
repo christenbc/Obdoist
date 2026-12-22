@@ -339,6 +339,12 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-row.is-nest-target { background: var(--tdt-accent-soft); outline: 2px dashed var(--tdt-accent); outline-offset: -2px; border-radius: 6px; }
 .tdt-body { flex: 1; min-width: 0; }
 .tdt-title { font-size: var(--font-ui-medium); line-height: 1.35; word-break: break-word; }
+/* only a title: the circle, the first line and the menu button share one centre line (a long title still wraps below it) */
+.tdt-row.is-plain { --tdt-first: max(24px, calc(var(--font-ui-medium) * 1.35)); }
+.tdt-row.is-plain > .tdt-body { padding-block: calc((var(--tdt-first) - var(--font-ui-medium) * 1.35) / 2); }
+.tdt-row.is-plain > button.tdt-check { margin-top: calc((var(--tdt-first) - var(--tdt-check-size)) / 2); }
+.tdt-row.is-plain > .tdt-row-avatar { margin-top: calc((var(--tdt-first) - 22px) / 2); }
+.tdt-row.is-plain > .tdt-more { height: var(--tdt-first); }
 .tdt-hl { background-color: var(--highlight-background, var(--text-highlight-bg)); color: inherit; }
 .tdt-hl[data-highlight="red"] { --highlight-background: var(--highlight-background-red, color-mix(in srgb, var(--color-red) 30%, transparent)); }
 .tdt-hl[data-highlight="orange"] { --highlight-background: var(--highlight-background-orange, color-mix(in srgb, var(--color-orange) 30%, transparent)); }
@@ -799,6 +805,7 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 /* touch devices: comfortable targets, no hover-only affordances */
 @media (pointer: coarse) {
 	.tdt-row { padding-top: 11px; padding-bottom: 11px; }
+	.tdt-row.is-plain { --tdt-first: 36px; }
 	.tdt-nav-item { min-height: 44px; }
 	.tdt-filters-row { min-height: 48px; }
 	.tdt-more { opacity: 1; width: 36px; height: 36px; }
