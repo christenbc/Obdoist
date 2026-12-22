@@ -356,19 +356,40 @@ describe("changes coming in", () => {
 		expect(h.calls.find((c) => c.path === "/v1/calendar/ack")?.body).toEqual({ vaultKey: VAULT, ids: [ghost.id] });
 	});
 
-	it("a deleted event leaves the task as it is and is not sent again until the task moves", async () => {
+	it("a deleted event leaves the task as it is, and Obdoist rings it again in calendar-only mode", async () => {
 		const t = task({ duration: 20, reminders: [{ n: 10, unit: "m" }] });
 		const probe = setup();
 		const gone = moved(t, probe.state, { kind: "delete", start: null, durationMin: null });
-		const h = setup({ tasks: [t], responses: { "GET /v1/calendar/changes": () => ({ status: 200, json: { changes: [gone], links: [GOOGLE] } }) } });
+		const reply = { deleted: [calendarRef(SALT, t)] };
+		const h = setup({
+			tasks: [t],
+			state: { calendarReminders: "calendar" },
+			responses: {
+				"GET /v1/calendar/changes": () => ({ status: 200, json: { changes: [gone], links: [GOOGLE], ...reply } }),
+				"PUT /v1/calendar/tasks": () => ({ status: 200, json: { links: [GOOGLE], behind: false, ...reply } }),
+			},
+		});
+		expect(h.sync.covered().size).toBe(1);
 		await h.sync.run();
 		expect(h.applied).toEqual([]);
-		expect(h.state.calendarSkipped).toEqual({ [calendarRef(SALT, t)]: "2026-04-02T10:00" });
-		expect((puts(h.calls)[0].body as { items: unknown[] }).items).toEqual([]);
+		expect(h.state.calendarDeleted).toEqual(reply.deleted);
+		expect(h.sync.covered().size).toBe(0);
+		// it still goes up: the server is the one that remembers, for every device
+		expect((puts(h.calls)[0].body as { items: unknown[] }).items).toHaveLength(1);
+		reply.deleted = [];
 		h.world.tasks = [{ ...t, time: "11:00" }];
 		await h.sync.run();
-		expect((puts(h.calls).at(-1)?.body as { items: unknown[] }).items).toHaveLength(1);
-		expect(h.state.calendarSkipped).toEqual({});
+		expect(h.state.calendarDeleted).toEqual([]);
+	});
+
+	it("a list the server left out for being behind another device goes up again", async () => {
+		let behind = true;
+		const h = setup({ responses: { "PUT /v1/calendar/tasks": () => ({ status: 200, json: { links: [GOOGLE], behind } }) } });
+		await h.sync.run();
+		behind = false;
+		await h.sync.run();
+		await h.sync.run();
+		expect(puts(h.calls)).toHaveLength(2);
 	});
 
 	it("finishing an occurrence of the series finishes the task", async () => {
@@ -451,7 +472,7 @@ describe("saved settings", () => {
 			calendarLinks: [{ provider: "google", status: "ok", calendarName: "", email: "", lastSyncAt: null }],
 			calendarOffered: [],
 			calendarUploaded: false,
-			calendarSkipped: {},
+			calendarDeleted: [],
 			calendarLastOk: "",
 			calendarLastError: "",
 		});

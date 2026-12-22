@@ -11,6 +11,7 @@
  */
 import { addDays } from "../dates";
 import { extractLabels, type LinePatch } from "../codec";
+import { hash53 } from "../hash";
 import type { Priority, ReminderOffset, ReminderUnit } from "../model";
 import { parseRecurrence, step, withinEnd, type Rule } from "../recurrence";
 import { normalizeClock, normalizeReminders, remindersEqual, taskReminderIdentity } from "../reminders";
@@ -112,20 +113,6 @@ export function minutesToOffset(minutes: number): ReminderOffset {
 	return { n: minutes, unit: "m" };
 }
 
-/** Short stable text hash. Not for secrecy: it only has to tell two states apart. */
-function hash53(text: string): string {
-	let h1 = 0xdeadbeef;
-	let h2 = 0x41c6ce57;
-	for (let i = 0; i < text.length; i++) {
-		const ch = text.charCodeAt(i);
-		h1 = Math.imul(h1 ^ ch, 2654435761);
-		h2 = Math.imul(h2 ^ ch, 1597334677);
-	}
-	h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-	h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-
 export function effectiveDuration(task: Pick<CalTask, "duration">, opts: Pick<CalendarOptions, "defaultDuration">): number {
 	const n = task.duration ?? opts.defaultDuration;
 	return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : Math.min(1440, Math.max(1, Math.round(opts.defaultDuration) || 30));
@@ -212,11 +199,6 @@ export function seriesOf(task: CalTask, todayS: string): { rule: RepeatRule; sta
 	return start >= from && start <= to && withinEnd(start, rule.until) ? { rule, start } : null;
 }
 
-/** Events the user deleted on a calendar, by handle: what the task said then. It stays off the calendars until it says something else. */
-export type Skipped = Readonly<Record<string, string>>;
-/** What has to change for a deleted event to come back: its day and time, or the repeat of a series. */
-export const skipKey = (task: CalTask, series: boolean): string => (series ? (task.recurrence ?? "") : `${taskDate(task) ?? ""}T${normalizeClock(task.time) ?? ""}`);
-
 /**
  * The tasks that belong on the calendar: open ones in date order, then finished ones, latest first, so a long week of
  * finished tasks never takes the place of one still to do.
@@ -248,12 +230,12 @@ function eventTitle(task: CalTask, opts: CalendarOptions): string {
 	return clipped || "—";
 }
 
-export function buildItems(tasks: readonly CalTask[], salt: string, opts: CalendarOptions, todayS: string, skipped: Skipped = {}): CalendarItem[] {
+export function buildItems(tasks: readonly CalTask[], salt: string, opts: CalendarOptions, todayS: string): CalendarItem[] {
 	const items: CalendarItem[] = [];
 	const seen = new Set<string>();
 	const { from } = windowOf(todayS);
 	const add = (task: CalTask, date: string, ref: string, series?: { rule: RepeatRule; link: string }) => {
-		if (seen.has(ref) || items.length >= CAL_MAX_ITEMS || skipped[ref] === skipKey(task, !!series)) return;
+		if (seen.has(ref) || items.length >= CAL_MAX_ITEMS) return;
 		seen.add(ref);
 		const time = normalizeClock(task.time);
 		items.push({
@@ -315,7 +297,7 @@ export function renamedTitle(task: Pick<CalTask, "titleRaw">, name: string): str
 	return [text, ...extractLabels(task.titleRaw).filter((l) => !has.includes(l)).map((l) => `#${l}`)].join(" ");
 }
 
-export type Incoming = { patch: LinePatch; done?: boolean } | { skip: "conflict" | "noop" | "unlink" };
+export type Incoming = { patch: LinePatch; done?: boolean } | { skip: "conflict" | "noop" };
 
 /**
  * The edit a change from the calendar asks for. `series` when it is of the occurrences to come: their hour, length and name are
@@ -329,8 +311,8 @@ export function incomingPatch(task: CalTask, change: CalendarChange, opts: Calen
 	const [baseWhen, baseName] = change.baseHash.split(".");
 	if (!slot) return { skip: "conflict" };
 	const same = when === baseWhen;
-	// the task keeps its date and time; only its event is gone
-	if (change.kind === "delete") return { skip: same ? "unlink" : "conflict" };
+	// the task keeps its date and time; only its event is gone, and the server remembers that
+	if (change.kind === "delete") return { skip: same ? "noop" : "conflict" };
 
 	const patch: LinePatch = {};
 	if (same && change.start) timePatch(task, slot, change, opts, series, patch);
@@ -375,11 +357,11 @@ function timePatch(task: CalTask, slot: Slot, change: CalendarChange, opts: Cale
  * Tasks the calendar already covers, so the local watch and the email may leave their bell alone (calendar-only mode).
  * An all-day event carries no reminders, and neither does one that was deleted there: those stay with Obdoist.
  */
-export function coveredIdentities<T extends CalTask>(tasks: readonly T[], todayS: string, match: (task: T) => boolean, isSkipped: (task: T) => boolean = () => false): Set<string> {
+export function coveredIdentities<T extends CalTask>(tasks: readonly T[], todayS: string, match: (task: T) => boolean, isDeleted: (task: T) => boolean = () => false): Set<string> {
 	const { from } = windowOf(todayS);
 	return new Set(
 		selectForCalendar(tasks, todayS, match)
-			.filter((task) => !task.done && normalizeClock(task.time) && (taskDate(task) ?? "") >= from && !isSkipped(task))
+			.filter((task) => !task.done && normalizeClock(task.time) && (taskDate(task) ?? "") >= from && !isDeleted(task))
 			.map((task) => taskReminderIdentity(task)),
 	);
 }

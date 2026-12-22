@@ -15,7 +15,6 @@ import {
 	selectForCalendar,
 	seriesOf,
 	seriesRef,
-	skipKey,
 	type CalTask,
 	type CalendarChange,
 	type CalendarOptions,
@@ -203,7 +202,7 @@ describe("a change coming back", () => {
 
 	it("a delete leaves the task as it is, off the calendars", () => {
 		const t = task({ duration: 60, reminders: [{ n: 10, unit: "m" }] });
-		expect(incomingPatch(t, change(t, { kind: "delete", start: null, durationMin: null }), opts)).toEqual({ skip: "unlink" });
+		expect(incomingPatch(t, change(t, { kind: "delete", start: null, durationMin: null }), opts)).toEqual({ skip: "noop" });
 		expect(incomingPatch(task({ time: "12:00" }), change(t, { kind: "delete" }), opts)).toEqual({ skip: "conflict" });
 	});
 
@@ -306,14 +305,6 @@ describe("tasks that repeat", () => {
 	it("moving the series changes the hour of the task and not its day", () => {
 		const t = weekly();
 		expect(incomingPatch(t, change(t, { start: "2026-04-10T12:00", durationMin: 30 }), opts, true)).toEqual({ patch: { time: "12:00" } });
-	});
-
-	it("a deleted event stays away until its date changes, a deleted series until the repeat does", () => {
-		const t = weekly();
-		const skipped = { [calendarRef("salt", t)]: skipKey(t, false), [seriesRef("salt", t)]: skipKey(t, true) };
-		expect(buildItems([t], "salt", opts, TODAY, skipped)).toEqual([]);
-		const moved = weekly({ scheduled: "2026-04-09" });
-		expect(buildItems([moved], "salt", opts, TODAY, skipped).map((i) => !!i.rule)).toEqual([false]);
 	});
 });
 

@@ -22,6 +22,7 @@ import { createApi, mcpToken, vaultKey } from "./mcp/bridge";
 import { clientConfig, preferredPort, serverName } from "./mcp/config";
 import { startMcpServer } from "./mcp/server";
 import { findByRef, landing, parseOpenLink } from "./connect/link";
+import { Freshness, syncStateOf } from "./connect/freshness";
 import { startScheduleSync } from "./connect/scheduleSync";
 import { startCalendarSync } from "./connect/calendarWire";
 import { cleanCalendarSync } from "./connect/calendarState";
@@ -35,6 +36,7 @@ import { hideUndoToast, showUndoToast } from "./views/UndoToast";
 
 /** Per device and per vault, like the token it belongs to. */
 const ACCOUNT_EMAIL_KEY = "obdoist-account-email";
+const DEVICE_KEY = "obdoist-device";
 /** Until when this vault accepts `obsidian://obdoist-connect`. Survives a reload; the token does not. */
 const CONNECT_UNTIL_KEY = "obdoist-connect-until";
 
@@ -44,6 +46,8 @@ export default class ObdoistPlugin extends Plugin {
 	editor!: TaskEditor;
 	/** Calendar sync with Google and Outlook (Obdoist Connect). Idle until it is switched on and a calendar is connected. */
 	calendarSync: CalendarSync | null = null;
+	/** Whether what the other devices did has arrived. The uploads wait for it. */
+	readonly freshness = new Freshness(() => Date.now(), () => syncStateOf(this.app));
 	/** Subscribed calendars, read only. Downloads only feeds the user added. */
 	ics!: IcsService;
 	/** Port the loopback MCP server is actually bound to, when AI access is on. */
@@ -64,63 +68,8 @@ export default class ObdoistPlugin extends Plugin {
 		// Keep startup minimal: no vault scanning here. The index builds
 		// lazily the first time a view is opened.
 		const saved = (await this.loadData()) as Partial<Settings> | null;
-		this.settings = { ...DEFAULT_SETTINGS, ...(saved ?? {}), views: { ...(saved?.views ?? {}) } };
-		// an inbox path saved without ".md" would send new tasks to a file that is not a note
-		this.settings.inboxFile = inboxFileOf(this.settings.inboxFile);
-		const legacy = this.settings as unknown as Record<string, unknown>;
-		delete legacy.archiveFile; // removed setting
-		const droppedInboxScope = saved != null && "inboxScope" in saved;
-		delete legacy.inboxScope;
-		const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-		this.settings.projectOrder = strings(saved?.projectOrder);
-		this.settings.filterOrder = strings(saved?.filterOrder);
-		this.settings.goalOrder = strings(saved?.goalOrder);
-		const unique = (list: string[], keep: (s: string) => boolean = () => true) => list.filter((s, i) => keep(s) && list.indexOf(s) === i);
-		this.settings.pinnedFilters = unique(strings(saved?.pinnedFilters), isBuiltinFilterId);
-		this.settings.pinnedLabels = unique(strings(saved?.pinnedLabels), (s) => s.length > 0);
-		this.settings.labelColors = cleanLabelColors(saved?.labelColors);
-		this.settings.savedColors = cleanSavedColors(saved?.savedColors);
-		this.settings.sidebarFilters = unique(strings(saved?.sidebarFilters), (s) => s.length > 0);
-		// Filters used to live here. They stay in `data.json`, untouched, until each one is a note.
-		const oldFilters = (saved as Record<string, unknown> | null)?.filters;
-		delete legacy.filters;
-		this.legacyFilters = Array.isArray(oldFilters) ? oldFilters : null;
-		this.settings.calendarFeeds = cleanFeeds(saved?.calendarFeeds);
-		Object.assign(this.settings, cleanCalendarSync(this.settings));
-		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
-		this.settings.shadeRest = this.settings.shadeRest !== false;
-		this.settings.restStart = hourSetting(this.settings.restStart, DEFAULT_SETTINGS.restStart);
-		this.settings.restEnd = hourSetting(this.settings.restEnd, DEFAULT_SETTINGS.restEnd);
-		this.settings.allDayLimit = countSetting(this.settings.allDayLimit, DEFAULT_SETTINGS.allDayLimit);
-		this.settings.dashHidden = hiddenBlocks(this.settings.dashHidden);
-		this.settings.dayHours = dayHoursSetting(this.settings.dayHours);
-		this.settings.allDayOpen = this.settings.allDayOpen === true;
-		this.settings.aiAccess = this.settings.aiAccess === true;
-		this.settings.aiPort = portSetting(this.settings.aiPort);
-		this.settings.remindersOn = this.settings.remindersOn !== false;
-		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
-		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
-		this.settings.fundingSeen = this.settings.fundingSeen === true;
-		const hadVaultKey = typeof this.settings.vaultKey === "string" && this.settings.vaultKey !== "";
-		if (!hadVaultKey) this.settings.vaultKey = crypto.randomUUID();
-		// A token an older version left in `data.json` may be someone else's, so it is dropped, not moved: this device signs in again.
-		const tokenInData = saved != null && "accountToken" in saved;
-		this.settings.accountToken = readConnectToken(this.app.secretStorage, this.settings.vaultKey);
-		this.savedMe = typeof this.settings.me === "string" ? this.settings.me : "";
-		const hadRefSalt = typeof this.settings.refSalt === "string" && this.settings.refSalt !== "";
-		if (!hadRefSalt) this.settings.refSalt = crypto.randomUUID();
-		this.settings.memberEmailProp = typeof this.settings.memberEmailProp === "string" && this.settings.memberEmailProp.trim() ? this.settings.memberEmailProp.trim() : DEFAULT_SETTINGS.memberEmailProp;
-		this.settings.digestHour = clockSetting(this.settings.digestHour, DEFAULT_SETTINGS.digestHour);
-		this.settings.connectLastError = typeof this.settings.connectLastError === "string" ? this.settings.connectLastError : "";
-		this.settings.connectLastOk = typeof this.settings.connectLastOk === "string" ? this.settings.connectLastOk : "";
-		this.settings.reminded = pruneReminded(
-			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
-			new Date(),
-		);
-		const language = languageSetting(this.settings.language);
-		const languageFixed = language !== this.settings.language;
-		this.settings.language = language;
-		if (droppedInboxScope || languageFixed || tokenInData || !hadVaultKey || !hadRefSalt) void this.saveSettings();
+		const unsaved = this.readSaved(saved);
+		if (unsaved) void this.saveSettings();
 		setLanguage(this.settings.language);
 		this.applyCheckboxShape();
 
@@ -184,6 +133,12 @@ export default class ObdoistPlugin extends Plugin {
 		// notes are listed by now: the filters an older data.json held can become notes
 		this.app.workspace.onLayoutReady(() => void this.migrateLegacyFilters());
 		startReminderWatch(this);
+		this.registerInterval(window.setInterval(() => this.freshness.tick(), 60_000));
+		let hiddenAt = 0;
+		this.registerDomEvent(document, "visibilitychange", () => {
+			if (document.hidden) hiddenAt = Date.now();
+			else if (hiddenAt && Date.now() - hiddenAt > 60_000) this.freshness.wake();
+		});
 		const uploadNow = startScheduleSync(this);
 		this.calendarSync = startCalendarSync(this);
 		// The server ends sign-in with obsidian://obdoist-connect?token=…&vault=…
@@ -367,6 +322,98 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.connectLastError = "";
 		this.setAccountEmail("");
 		await this.saveSettings();
+	}
+
+	/** Make `this.settings` out of what `data.json` holds. True when it has to be written back: something was missing or no longer belongs there. */
+	private readSaved(saved: Partial<Settings> | null): boolean {
+		this.settings = { ...DEFAULT_SETTINGS, ...(saved ?? {}), views: { ...(saved?.views ?? {}) } };
+		// an inbox path saved without ".md" would send new tasks to a file that is not a note
+		this.settings.inboxFile = inboxFileOf(this.settings.inboxFile);
+		const legacy = this.settings as unknown as Record<string, unknown>;
+		delete legacy.archiveFile; // removed setting
+		const droppedInboxScope = saved != null && "inboxScope" in saved;
+		delete legacy.inboxScope;
+		const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+		this.settings.projectOrder = strings(saved?.projectOrder);
+		this.settings.filterOrder = strings(saved?.filterOrder);
+		this.settings.goalOrder = strings(saved?.goalOrder);
+		const unique = (list: string[], keep: (s: string) => boolean = () => true) => list.filter((s, i) => keep(s) && list.indexOf(s) === i);
+		this.settings.pinnedFilters = unique(strings(saved?.pinnedFilters), isBuiltinFilterId);
+		this.settings.pinnedLabels = unique(strings(saved?.pinnedLabels), (s) => s.length > 0);
+		this.settings.labelColors = cleanLabelColors(saved?.labelColors);
+		this.settings.savedColors = cleanSavedColors(saved?.savedColors);
+		this.settings.sidebarFilters = unique(strings(saved?.sidebarFilters), (s) => s.length > 0);
+		// Filters used to live here. They stay in `data.json`, untouched, until each one is a note.
+		const oldFilters = (saved as Record<string, unknown> | null)?.filters;
+		delete legacy.filters;
+		this.legacyFilters = Array.isArray(oldFilters) ? oldFilters : null;
+		this.settings.calendarFeeds = cleanFeeds(saved?.calendarFeeds);
+		Object.assign(this.settings, cleanCalendarSync(this.settings));
+		this.settings.checkboxShape = checkboxShapeOf(this.settings.checkboxShape);
+		this.settings.shadeRest = this.settings.shadeRest !== false;
+		this.settings.restStart = hourSetting(this.settings.restStart, DEFAULT_SETTINGS.restStart);
+		this.settings.restEnd = hourSetting(this.settings.restEnd, DEFAULT_SETTINGS.restEnd);
+		this.settings.allDayLimit = countSetting(this.settings.allDayLimit, DEFAULT_SETTINGS.allDayLimit);
+		this.settings.dashHidden = hiddenBlocks(this.settings.dashHidden);
+		this.settings.dayHours = dayHoursSetting(this.settings.dayHours);
+		this.settings.allDayOpen = this.settings.allDayOpen === true;
+		this.settings.aiAccess = this.settings.aiAccess === true;
+		this.settings.aiPort = portSetting(this.settings.aiPort);
+		this.settings.remindersOn = this.settings.remindersOn !== false;
+		this.settings.reminderTime = clockSetting(this.settings.reminderTime, DEFAULT_SETTINGS.reminderTime);
+		this.settings.defaultReminders = reminderSetting(this.settings.defaultReminders);
+		this.settings.fundingSeen = this.settings.fundingSeen === true;
+		const hadVaultKey = typeof this.settings.vaultKey === "string" && this.settings.vaultKey !== "";
+		if (!hadVaultKey) this.settings.vaultKey = crypto.randomUUID();
+		// A token an older version left in `data.json` may be someone else's, so it is dropped, not moved: this device signs in again.
+		const tokenInData = saved != null && "accountToken" in saved;
+		this.settings.accountToken = readConnectToken(this.app.secretStorage, this.settings.vaultKey);
+		this.savedMe = typeof this.settings.me === "string" ? this.settings.me : "";
+		const hadRefSalt = typeof this.settings.refSalt === "string" && this.settings.refSalt !== "";
+		if (!hadRefSalt) this.settings.refSalt = crypto.randomUUID();
+		this.settings.memberEmailProp = typeof this.settings.memberEmailProp === "string" && this.settings.memberEmailProp.trim() ? this.settings.memberEmailProp.trim() : DEFAULT_SETTINGS.memberEmailProp;
+		this.settings.digestHour = clockSetting(this.settings.digestHour, DEFAULT_SETTINGS.digestHour);
+		this.settings.connectLastError = typeof this.settings.connectLastError === "string" ? this.settings.connectLastError : "";
+		this.settings.connectLastOk = typeof this.settings.connectLastOk === "string" ? this.settings.connectLastOk : "";
+		this.settings.reminded = pruneReminded(
+			Array.isArray(this.settings.reminded) ? this.settings.reminded.filter((x): x is string => typeof x === "string") : [],
+			new Date(),
+		);
+		const language = languageSetting(this.settings.language);
+		const languageFixed = language !== this.settings.language;
+		this.settings.language = language;
+		return droppedInboxScope || languageFixed || tokenInData || !hadVaultKey || !hadRefSalt;
+	}
+
+	/**
+	 * Sync brought the settings another device saved. Without taking them, the next save here would put the old ones back.
+	 * The sign-in and how each view is laid out stay as they are on this device.
+	 */
+	async onExternalSettingsChange(): Promise<void> {
+		const saved = (await this.loadData()) as Partial<Settings> | null;
+		// a file caught half written, or not ours
+		if (!saved || typeof saved !== "object" || typeof saved.vaultKey !== "string" || !saved.vaultKey) return;
+		const live = this.settings;
+		const { accountToken, views, reminded } = live;
+		this.readSaved(saved);
+		const reminders = pruneReminded([...new Set([...reminded, ...this.settings.reminded])], new Date());
+		// the same object: the syncs hold on to it
+		this.settings = Object.assign(live, this.settings, { accountToken, views, reminded: reminders });
+		// two devices that started apart each made up a key, and one of the two is left
+		storeConnectToken(this.app.secretStorage, live.vaultKey, accountToken);
+		setLanguage(live.language);
+		this.applyCheckboxShape();
+		this.applyMe();
+		this.refreshViews();
+	}
+
+	/** A name for this device, made up here and kept out of the synced settings, so the server can tell apart two that have the vault open. */
+	deviceId(): string {
+		const kept: unknown = this.app.loadLocalStorage(DEVICE_KEY);
+		if (typeof kept === "string" && kept) return kept;
+		const made = crypto.randomUUID();
+		this.app.saveLocalStorage(DEVICE_KEY, made);
+		return made;
 	}
 
 	async saveSettings(): Promise<void> {

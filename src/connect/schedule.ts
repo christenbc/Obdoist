@@ -4,6 +4,7 @@
  * Paths, note bodies, comments, and a member's address unless the member note has one in its `email` property, stay here.
  * The local reminder watch does not use this.
  */
+import { hash53 } from "../hash";
 import { habitUnits } from "../habits";
 import type { HabitLog } from "../habitlog";
 import { isEmail, memberKey } from "../members";
@@ -137,19 +138,6 @@ export function wireIdentity(salt: string, identity: string): string {
 export function wireReminderKey(salt: string, key: string): string {
 	const cut = key.lastIndexOf("|");
 	return cut < 0 ? key : `${wireIdentity(salt, key.slice(0, cut))}${key.slice(cut)}`;
-}
-
-function hash53(text: string): string {
-	let h1 = 0xdeadbeef;
-	let h2 = 0x41c6ce57;
-	for (let i = 0; i < text.length; i++) {
-		const ch = text.charCodeAt(i);
-		h1 = Math.imul(h1 ^ ch, 2654435761);
-		h2 = Math.imul(h2 ^ ch, 1597334677);
-	}
-	h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-	h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
 /** Only a priority above the default travels. 4 is the grey check and needs no field. */

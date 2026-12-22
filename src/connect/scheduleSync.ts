@@ -6,6 +6,8 @@ import { buildSchedule } from "./schedule";
 import { errorCode, errorOf, headerOf, parseRetryAfter, UploadGate } from "./uploadPolicy";
 
 const QUIET_MS = 30_000;
+/** While the notes may be old (see `Freshness`), look again this often. */
+const WAIT_MS = 10_000;
 /** An upload that is the same as the last good one waits this long before it is sent again. The server drops what it was never refreshed on after a week. */
 export const REPUSH_MS = 6 * 60 * 60_000;
 
@@ -34,6 +36,8 @@ export function startScheduleSync(plugin: ObdoistPlugin): () => void {
 		const token = plugin.settings.accountToken;
 		if (!token || !plugin.index.built) return;
 		if (!gate.allowed(token, force)) return;
+		// an old list would bring back reminders of what is already done
+		if (!force && !plugin.freshness.fresh()) return schedule(WAIT_MS);
 		const built = buildSchedule({
 			tasks: plugin.index.activeTasks,
 			habits: plugin.index.habits.values(),

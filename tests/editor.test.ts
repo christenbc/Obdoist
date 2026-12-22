@@ -2386,3 +2386,19 @@ describe("changes that come from a calendar", () => {
 		expect(ctx.vault.files.get("a.md")).toContain("- [ ] second");
 	});
 });
+
+describe("ids for the calendar", () => {
+	it("two devices give the same new tasks the same ids, also with equal titles or a title used before", async () => {
+		const files = { "a.md": "- [ ] call ⏳ 2026-04-02\n- [ ] call ⏳ 2026-04-03\n- [x] water 🆔 old00001\n- [ ] water" };
+		const run = async () => {
+			const ctx = setup(files);
+			await ctx.ed.assignIds(ctx.index.all.filter((x: { id?: string }) => !x.id));
+			return ctx.vault.files.get("a.md")!;
+		};
+		const [mac, phone] = [await run(), await run()];
+		expect(mac).toBe(phone);
+		const ids = [...mac.matchAll(/🆔 (\w+)/g)].map((m) => m[1]);
+		expect(ids).toHaveLength(4);
+		expect(new Set(ids).size).toBe(4);
+	});
+});

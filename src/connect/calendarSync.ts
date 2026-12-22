@@ -9,7 +9,6 @@ import {
 	needsId,
 	selectForCalendar,
 	seriesRef,
-	skipKey,
 	type CalendarChange,
 	type CalendarOptions,
 	type CalendarProviderId,
@@ -41,8 +40,8 @@ export interface CalendarState {
 	calendarOffered: CalendarProviderId[];
 	/** The server may hold events from this vault. Turning the sync off sends an empty list once to remove them. */
 	calendarUploaded: boolean;
-	/** Events deleted on a calendar, so they are not put back. See `Skipped` in calendarPlan. */
-	calendarSkipped: Record<string, string>;
+	/** Handles of the tasks whose event was deleted on a calendar, as the server last said. Obdoist keeps ringing those. */
+	calendarDeleted: string[];
 	calendarLastOk: string;
 	calendarLastError: string;
 }
@@ -182,7 +181,8 @@ export class CalendarSync {
 	covered(): Set<string> {
 		if (!this.active || this.s.calendarReminders !== "calendar" || !this.host.ready()) return new Set();
 		const salt = this.host.refSalt();
-		return coveredIdentities(this.host.tasks(), this.host.todayS(), this.host.matcher(), (task) => this.s.calendarSkipped[calendarRef(salt, task)] === skipKey(task, false));
+		const deleted = new Set(this.s.calendarDeleted);
+		return coveredIdentities(this.host.tasks(), this.host.todayS(), this.host.matcher(), (task) => deleted.has(calendarRef(salt, task)));
 	}
 
 	/** A pass now, or right after the one running. */
@@ -251,6 +251,10 @@ export class CalendarSync {
 		this.s.calendarLinks = links;
 	}
 
+	private setDeleted(value: unknown): void {
+		if (Array.isArray(value)) this.s.calendarDeleted = value.filter((ref): ref is string => typeof ref === "string");
+	}
+
 	/** Take what changed on the calendars. Returns how many tasks were edited, or null when that could not be done. */
 	private async pull(): Promise<number | null> {
 		const host = this.host;
@@ -261,7 +265,8 @@ export class CalendarSync {
 			if (!(await this.refusedAsGuest(res))) this.fail(res);
 			return null;
 		}
-		const body = res.json as { changes?: unknown; links?: unknown };
+		const body = res.json as { changes?: unknown; links?: unknown; deleted?: unknown };
+		this.setDeleted(body.deleted);
 		const links = parseLinks(body.links);
 		if (links) this.setLinks(links);
 		const changes = parseChanges(body.changes);
@@ -276,7 +281,6 @@ export class CalendarSync {
 			if (task.recurrence && !task.done) byRef.set(seriesRef(salt, task), { task, series: true });
 		}
 		const edits: CalendarEdit[] = [];
-		const skipped: Record<string, string> = {};
 		const touched = new Set<Task>();
 		for (const change of changes) {
 			const hit = byRef.get(change.ref);
@@ -287,7 +291,7 @@ export class CalendarSync {
 			if ("patch" in result) {
 				touched.add(task);
 				edits.push({ task, patch: result.patch, ...(result.done === undefined ? {} : { done: result.done }) });
-			} else if (result.skip === "unlink") skipped[change.ref] = skipKey(task, hit.series);
+			}
 		}
 		if (edits.length) {
 			try {
@@ -301,11 +305,6 @@ export class CalendarSync {
 			}
 			await host.reindex([...new Set(edits.map((e) => e.task.path))]);
 			host.notify(t("cal.sync.applied", edits.length));
-		}
-		if (Object.keys(skipped).length) {
-			// saved before the server hears of it: an event the user deleted must not come back
-			this.s.calendarSkipped = { ...this.s.calendarSkipped, ...skipped };
-			await host.save();
 		}
 		const ids = changes.map((c) => c.id);
 		for (let i = 0; i < ids.length; i += 100) {
@@ -341,8 +340,7 @@ export class CalendarSync {
 			await host.reindex([...new Set(unnamed.map((x) => x.path))]);
 			chosen = selectForCalendar(host.tasks(), todayS, match);
 		}
-		this.forgetSkipped(chosen);
-		const payload = { v: 2, vaultKey: host.vaultKey(), timezone: host.timezone(), items: buildItems(chosen, host.refSalt(), this.options(), todayS, this.s.calendarSkipped) };
+		const payload = { v: 2, vaultKey: host.vaultKey(), timezone: host.timezone(), items: buildItems(chosen, host.refSalt(), this.options(), todayS) };
 		const json = JSON.stringify(payload);
 		if (!force && json === this.lastJson && host.now() - this.lastPush < REPUSH_MS) return;
 		const res = await host.http("PUT", "/v1/calendar/tasks", payload);
@@ -351,28 +349,17 @@ export class CalendarSync {
 			if (!(await this.refusedAsGuest(res))) this.fail(res);
 			return;
 		}
-		this.lastJson = json;
+		const answer = res.json as { links?: unknown; behind?: unknown; deleted?: unknown } | null;
+		// another device applied a change these notes do not have yet, so the list was left out: send it again next time
+		this.lastJson = answer?.behind === true ? "" : json;
 		this.lastPush = host.now();
-		const links = parseLinks((res.json as { links?: unknown } | null)?.links);
+		this.setDeleted(answer?.deleted);
+		const links = parseLinks(answer?.links);
 		if (links) this.setLinks(links);
 		this.s.calendarUploaded = true;
 		this.s.calendarLastError = "";
 		this.s.calendarLastOk = new Date(host.now()).toISOString();
 		await host.save();
-	}
-
-	/** A deleted event is remembered only while its task says what it said then. */
-	private forgetSkipped(chosen: Task[]): void {
-		if (!Object.keys(this.s.calendarSkipped).length) return;
-		const salt = this.host.refSalt();
-		const kept: Record<string, string> = {};
-		for (const task of chosen) {
-			for (const series of [false, true]) {
-				const ref = series ? seriesRef(salt, task) : calendarRef(salt, task);
-				if (this.s.calendarSkipped[ref] === skipKey(task, series)) kept[ref] = this.s.calendarSkipped[ref];
-			}
-		}
-		this.s.calendarSkipped = kept;
 	}
 
 	/** The sync was turned off: send an empty list once so the server removes the events. */
@@ -382,7 +369,7 @@ export class CalendarSync {
 		this.note(res);
 		if (res.status >= 200 && res.status < 300) {
 			this.s.calendarUploaded = false;
-			this.s.calendarSkipped = {};
+			this.s.calendarDeleted = [];
 			this.lastJson = "";
 			this.s.calendarLastError = "";
 			await host.save();
