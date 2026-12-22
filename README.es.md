@@ -47,7 +47,7 @@ Agrupa, ordena y filtra cualquier vista, y arrastra las tareas para cambiarlas d
 
 Cada tarea recurrente es un hábito, con su racha, su tasa de cumplimiento y su mapa de calor de 12 meses. También puede ser flexible: tres veces por semana, los días que te vengan bien.
 
-![La página Hábitos, con los últimos 56 días de cada hábito](docs/screenshots/habits.webp)
+![La página Hábitos, con los días recientes de cada hábito](docs/screenshots/habits.webp)
 
 ### Avanzar hacia tus objetivos
 

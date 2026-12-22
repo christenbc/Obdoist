@@ -22,7 +22,7 @@ export function bestDayStreak(habits: Iterable<HabitLog>, todayS: string, weekSt
 	let best = 0;
 	for (const log of habits) {
 		const stats = habitStats(log, todayS, weekStart);
-		if (stats.unit === "day") best = Math.max(best, stats.best);
+		if (stats.unit === "day" || stats.unit === "time") best = Math.max(best, stats.best);
 	}
 	return best;
 }

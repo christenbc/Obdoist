@@ -1903,6 +1903,41 @@ describe("habit logs", () => {
 		await expect(ctx.ed.setHabitDay("hb-zzzzzz", T, "done")).rejects.toThrow();
 	});
 
+	it("clearHabitToday opens the finished task again and removes the occurrence it created", async () => {
+		await ctx.ed.toggle(ctx.find("Meditar"));
+		const id = only().id;
+		expect(await ctx.ed.clearHabitToday(id)).toBe(true);
+		const mine = ctx.vault.files.get("a.md")!.split("\n").filter((l) => l.includes("Meditar"));
+		expect(mine).toHaveLength(1);
+		expect(mine[0]).toMatch(new RegExp(`^- \\[ \\] Meditar 🔁 every day ⏳ ${addDays(T, -1)} \\^hb-`));
+		expect(only().entries.size).toBe(0);
+		// one undo step brings the completion back
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.get("a.md")).toContain("- [x] Meditar");
+		expect([...only().entries]).toEqual([[T, "done"]]);
+	});
+
+	it("clearHabitToday leaves the task alone when the next occurrence was edited or grew", async () => {
+		await ctx.ed.toggle(ctx.find("Meditar"));
+		const id = only().id;
+		const next = ctx.index.all.find((x) => x.title === "Meditar" && !x.done)!;
+		await ctx.ed.update(next, { scheduled: addDays(T, 3) });
+		const before = ctx.vault.files.get("a.md");
+		expect(await ctx.ed.clearHabitToday(id)).toBe(false);
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+		expect(only().entries.size).toBe(0);
+	});
+
+	it("clearHabitToday only touches the log when today was marked there", async () => {
+		await ctx.ed.ensureHabit(ctx.find("Meditar"));
+		const id = only().id;
+		await ctx.ed.setHabitDay(id, T, "done");
+		const before = ctx.vault.files.get("a.md");
+		expect(await ctx.ed.clearHabitToday(id)).toBe(true);
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+		expect(only().entries.size).toBe(0);
+	});
+
 	it("a bulk completion of several habits is one undo step", async () => {
 		const before = snapshot();
 		await ctx.ed.bulk(ctx.index.all.filter((x) => (x.title === "Meditar" || x.title === "Regar") && !x.done), (x) => ctx.ed.toggle(x));
@@ -1936,6 +1971,18 @@ describe("flexible habits (🎯 N per week)", () => {
 		expect(text).toMatch(/^- \[ \] Correr 🎯 3 🔁 every week ⏳ \d{4}-\d{2}-\d{2} \^hb-[a-z0-9]{6}$/);
 		expect([...logOf()!.entries]).toEqual([[T, "done"]]);
 		expect(logOf()!.schedule[0]).toMatchObject({ rule: "every week", target: 3 });
+	});
+
+	it("clearHabitToday undoes the check that reached the target, without a second open line", async () => {
+		await ctx.ed.ensureHabit(ctx.find("Correr"));
+		const id = logOf()!.id;
+		for (const d of others(2)) await ctx.ed.setHabitDay(id, d, "done");
+		const before = ctx.vault.files.get("a.md");
+		await ctx.ed.toggle(ctx.find("Correr"));
+		expect(ctx.vault.files.get("a.md")!.split("\n").filter((l) => l.includes("Correr"))).toHaveLength(2);
+		expect(await ctx.ed.clearHabitToday(id)).toBe(true);
+		expect(ctx.vault.files.get("a.md")).toBe(before);
+		expect(logOf()!.entries.size).toBe(2);
 	});
 
 	it("checking again the same day takes it back", async () => {

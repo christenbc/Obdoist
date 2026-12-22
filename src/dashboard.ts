@@ -1,5 +1,5 @@
 /**
- * Dashboard figures, read from the task index. Nothing here writes the vault.
+ * Dashboard figures, read from the task index. Nothing here writes the vault: the page does, through the editor.
  *
  * Counting:
  * - Cancelled tasks are left out of progress, pace and load.
@@ -13,6 +13,18 @@ import type { Goal } from "./goals";
 import { memberColor, memberKey, type Member } from "./members";
 import type { Task } from "./model";
 import { taskDate, taskDeadline } from "./taskdates";
+
+/** Blocks of the page the user can hide, in the order the menu lists them. */
+export const DASH_BLOCKS = ["focus", "open", "week", "goals", "people", "projects", "rhythm", "hygiene", "graph"] as const;
+export type DashBlock = (typeof DASH_BLOCKS)[number];
+
+export const hiddenBlocks = (value: unknown): DashBlock[] => (Array.isArray(value) ? DASH_BLOCKS.filter((b) => value.includes(b)) : []);
+
+/** Hours a day the user has for tasks, to the half hour. 0 means they have not said. */
+export function dayHoursSetting(value: unknown): number {
+	const n = typeof value === "string" ? Number(value.trim().replace(",", ".")) : typeof value === "number" ? value : NaN;
+	return Number.isFinite(n) && n > 0 && n <= 24 ? Math.max(0.5, Math.round(n * 2) / 2) : 0;
+}
 
 /** Days without a completion or a comment before a project with open work turns red. */
 export const STALE_DAYS = 14;
@@ -34,6 +46,27 @@ export interface DashInput {
 	goals?: Goal[];
 	/** project -> parent project, for the graph; absent means a flat list */
 	parentOf?: (name: string) => string | undefined;
+	/** events of the subscribed calendars, one per day they touch */
+	events?: DayEvent[];
+	/** minutes a day the user has for tasks; absent or 0 means no limit */
+	capacity?: number;
+}
+
+/** What the week needs of a calendar event. Minutes from midnight. */
+export interface DayEvent {
+	date: string;
+	allDay: boolean;
+	start: number;
+	end: number;
+}
+
+/** Why a task is among the ones to do now. The order here is the order on the page. */
+export const FOCUS_REASONS = ["late", "due", "blocking", "overdue", "p1", "today"] as const;
+export type FocusReason = (typeof FOCUS_REASONS)[number];
+
+export interface FocusItem {
+	task: Task;
+	reason: FocusReason;
 }
 
 export interface NowStats {
@@ -123,6 +156,14 @@ export interface DayLoad {
 	minutes: number;
 	tasks: number;
 	clashes: number;
+	/** the open tasks of the day, by time */
+	list: Task[];
+	/** tasks whose time is not in `minutes`, because nobody wrote how long they take */
+	unsized: number;
+	/** minutes taken by calendar events. Events at the same time count once; all-day ones do not count. */
+	events: number;
+	/** minutes past the daily limit, 0 when it fits or there is no limit */
+	over: number;
 }
 
 export interface Clash {
@@ -166,6 +207,17 @@ export interface Dashboard {
 	deadlinesThisWeek: number;
 	hygiene: Hygiene;
 	review: Review;
+	/** what to do now, most pressing first */
+	focus: FocusItem[];
+	lists: DashLists;
+}
+
+/** Tasks behind a figure that has no view of its own. */
+export interface DashLists {
+	later: Task[];
+	outside: Task[];
+	mixed: Task[];
+	recurring: Task[];
 }
 
 const isOpen = (t: Task) => !t.done && !t.cancelled;
@@ -401,7 +453,7 @@ export function buildDashboard(input: DashInput): Dashboard {
 	const projects = buildProjects(tasks, input.projects, today, horizon, team);
 	const people = buildPeople(tasks, input.members, input.me, team, today, horizon, ago6, ago29);
 	const rhythm = buildRhythm(tasks, today, ago6, ago29, input.weekStart);
-	const { week, clashes } = buildWeek(open, today);
+	const { week, clashes } = buildWeek(open, today, input.events ?? [], input.capacity ?? 0);
 	const hygiene = buildHygiene(tasks, open, today, input.isInbox);
 	const review = buildReview(tasks, today, ago6, now.overdue);
 
@@ -422,7 +474,60 @@ export function buildDashboard(input: DashInput): Dashboard {
 		deadlinesThisWeek: open.filter((t) => { const d = taskDeadline(t); return !!d && inRange(d, today, horizon); }).length,
 		hygiene,
 		review,
+		focus: focusTasks(open, today, input.me),
+		lists: {
+			later: byDate(open.filter((t) => { const d = taskDate(t); return !!d && d > horizon; })),
+			outside: open.filter((t) => isOutside(t, input.isInbox)),
+			mixed: tasks.filter(isMixed),
+			recurring: byDate(open.filter((t) => isRecurringOverdue(t, today))),
+		},
 	};
+}
+
+const byDate = (tasks: Task[]): Task[] => [...tasks].sort((a, b) => taskDate(a)!.localeCompare(taskDate(b)!) || byTime(a, b));
+/** Tasks without a time go last. */
+const byTime = (a: Task, b: Task): number => (timeMinutes(a.time) ?? 1440) - (timeMinutes(b.time) ?? 1440);
+const isOutside = (t: Task, isInbox: (t: Task) => boolean): boolean => !t.project && !isInbox(t);
+const isRecurringOverdue = (t: Task, today: string): boolean => !!t.recurrence && !!taskDate(t) && taskDate(t)! < today;
+
+/** Assigned to another person. Without a "me" there is no telling, so nothing is. */
+export const isSomeoneElses = (t: Task, me: string): boolean => !!me && !!who(t) && who(t) !== me;
+
+/**
+ * Open tasks that call for attention today, most pressing first, each with the strongest reason it has.
+ * Left out: blocked ones, ones that start later, and ones someone else has (when we know who "me" is).
+ */
+export function focusTasks(open: Task[], today: string, me: string): FocusItem[] {
+	const horizon = addDays(today, 6);
+	const reasonOf = (t: Task): FocusReason | null => {
+		const deadline = taskDeadline(t);
+		if (deadline && deadline < today) return "late";
+		if (deadline === today) return "due";
+		const date = taskDate(t);
+		// planned for a later day: that plan stands
+		if (date && date > today) return null;
+		if (blocksSoon(t, horizon)) return "blocking";
+		if (!date) return null;
+		if (date < today) return "overdue";
+		return t.priority === 1 ? "p1" : "today";
+	};
+	const items: FocusItem[] = [];
+	for (const task of open) {
+		if (task.isBlocked || (task.start && task.start > today)) continue;
+		if (isSomeoneElses(task, me)) continue;
+		const reason = reasonOf(task);
+		if (reason) items.push({ task, reason });
+	}
+	const day = (t: Task) => taskDate(t) ?? "9999-99-99";
+	return items.sort((a, b) => {
+		const rank = FOCUS_REASONS.indexOf(a.reason) - FOCUS_REASONS.indexOf(b.reason);
+		if (rank) return rank;
+		const x = a.task;
+		const y = b.task;
+		if (a.reason === "late") return taskDeadline(x)!.localeCompare(taskDeadline(y)!) || x.priority - y.priority;
+		if (a.reason === "p1" || a.reason === "today") return byTime(x, y) || x.priority - y.priority;
+		return x.priority - y.priority || day(x).localeCompare(day(y)) || byTime(x, y);
+	});
 }
 
 function buildNow(tasks: Task[], open: Task[], today: string, horizon: string, isInbox: (t: Task) => boolean): NowStats {
@@ -641,12 +746,31 @@ function buildRhythm(tasks: Task[], today: string, ago6: string, ago29: string, 
 	};
 }
 
-function buildWeek(open: Task[], today: string): { week: DayLoad[]; clashes: Clash[] } {
+/** Minutes covered by the timed events: two at the same time take the time once. */
+function eventMinutes(events: DayEvent[]): number {
+	const spans = events.filter((e) => !e.allDay && e.end > e.start).sort((a, b) => a.start - b.start);
+	let total = 0;
+	let until = 0;
+	for (const e of spans) {
+		total += Math.max(0, e.end - Math.max(e.start, until));
+		until = Math.max(until, e.end);
+	}
+	return total;
+}
+
+/** No duration on it, nor on the parent or the open sub-tasks that would already account for its time. */
+function isUnsized(t: Task): boolean {
+	if (t.duration || openDescendantHasDuration(t)) return false;
+	for (let p = t.parent; p; p = p.parent) if (isOpen(p) && p.duration) return false;
+	return true;
+}
+
+function buildWeek(open: Task[], today: string, events: DayEvent[], capacity: number): { week: DayLoad[]; clashes: Clash[] } {
 	const week: DayLoad[] = [];
 	const clashes: Clash[] = [];
 	for (let i = 0; i < 7; i++) {
 		const date = addDays(today, i);
-		const list = open.filter((t) => taskDate(t) === date);
+		const list = open.filter((t) => taskDate(t) === date).sort(byTime);
 		const timed = list.filter((t) => timeMinutes(t.time) !== null);
 		let n = 0;
 		for (let a = 0; a < timed.length; a++) {
@@ -656,11 +780,17 @@ function buildWeek(open: Task[], today: string): { week: DayLoad[]; clashes: Cla
 				clashes.push({ date, a: timed[a].title, b: timed[b].title, pathA: timed[a].path, pathB: timed[b].path });
 			}
 		}
+		const minutes = list.reduce((sum, t) => sum + openMinutes(t), 0);
+		const busy = eventMinutes(events.filter((e) => e.date === date));
 		week.push({
 			date,
-			minutes: list.reduce((sum, t) => sum + openMinutes(t), 0),
+			minutes,
 			tasks: list.length,
 			clashes: n,
+			list,
+			unsized: list.filter(isUnsized).length,
+			events: busy,
+			over: capacity > 0 ? Math.max(0, minutes + busy - capacity) : 0,
 		});
 	}
 	return { week, clashes };
@@ -678,12 +808,12 @@ function buildHygiene(tasks: Task[], open: Task[], today: string, isInbox: (t: T
 		p1,
 		open: open.length,
 		p1Inflated: open.length >= 4 && p1 / open.length >= 0.5,
-		outside: open.filter((t) => !t.project && !isInbox(t)).length,
+		outside: open.filter((t) => isOutside(t, isInbox)).length,
 		overdueLabels: [...labels.entries()]
 			.map(([label, count]) => ({ label, count }))
 			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
 		mixedParents: tasks.filter(isMixed).length,
-		recurringOverdue: open.filter((t) => !!t.recurrence && !!taskDate(t) && taskDate(t)! < today).length,
+		recurringOverdue: open.filter((t) => isRecurringOverdue(t, today)).length,
 	};
 }
 

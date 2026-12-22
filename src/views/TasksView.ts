@@ -1,5 +1,5 @@
 import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon, type EventRef } from "obsidian";
-import { blocksSoon } from "../dashboard";
+import { blocksSoon, type DashBlock } from "../dashboard";
 import { addDays, today } from "../dates";
 import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, overdueTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
@@ -14,7 +14,8 @@ import { TaskEditor } from "../editor";
 import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
 import { conceptHelpButton } from "./ConceptHelp";
-import { renderDashboard } from "./DashboardView";
+import { renderDashboard, type DashState } from "./DashboardView";
+import { openDashLayoutMenu } from "./DashLayoutMenu";
 import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type Goal, type GoalsLayout } from "../goals";
@@ -30,6 +31,8 @@ import { renderGantt } from "./GanttView";
 import { renderHabits, type HabitTaskLink } from "./HabitsView";
 import { openHabitsLayoutMenu } from "./HabitsLayoutMenu";
 import { plainTitle } from "../parentmatch";
+import { effectiveTarget, type HabitState } from "../habitlog";
+import { parseRecurrence } from "../recurrence";
 import { renderGoalsGantt } from "./GoalsGanttView";
 import { appendFundingNote } from "./FundingNote";
 import { openGoalsLayoutMenu } from "./GoalsLayoutMenu";
@@ -37,12 +40,13 @@ import { linkExistingButton } from "./LinkGoalTasks";
 import { openLayoutMenu } from "./LayoutMenu";
 import { renderList } from "./ListView";
 import { TaskDetailModal } from "./TaskDetail";
-import { applyToDragged, currentDrag, endTaskDrag, submenu, type UICtx } from "./TaskRow";
+import { applyToDragged, blockerNames, currentDrag, endTaskDrag, submenu, toggleTask, type UICtx } from "./TaskRow";
 import { armPlaceLink, clearPlaceLink, tasksToRelocate } from "./relocate";
 import { endSelection, openBulkMenu, renderBulkBar, type BulkHost } from "./BulkBar";
 import { rescheduleButton } from "./Reschedule";
 import { Selection } from "./selection";
 import { enableDrawerSwipe } from "./drawerswipe";
+import { enableSidebarResize } from "./sidebarwidth";
 import type { ProjectNode } from "../projects";
 import { moveInOrder, neighbour, sortByOrder } from "../order";
 import { applyColor, normalizeColor } from "../colors";
@@ -80,6 +84,7 @@ interface PaneMemory {
 	queries: Map<string, string>;
 	/** What the search page was looking for. */
 	search: string;
+	dash: DashState;
 }
 const paneMemory = new WeakMap<WorkspaceLeaf, PaneMemory>();
 /** The last view that closed. A phone may bring Obdoist back in another tab, which then starts from these scrolls. */
@@ -88,13 +93,16 @@ let lastClosed: PaneMemory | undefined;
 function memoryOf(leaf: WorkspaceLeaf): PaneMemory {
 	let m = paneMemory.get(leaf);
 	if (!m) {
-		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "" };
+		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "", dash: { allProjects: false, graph: {} } };
 		paneMemory.set(leaf, m);
 	}
 	return m;
 }
 
 const historyLeaf = (leaf: WorkspaceLeaf): HistoryLeaf => leaf as unknown as HistoryLeaf;
+
+/** An open task that still repeats: it writes its habit log. */
+const isLiveHabit = (task: Task): boolean => !task.done && !task.cancelled && !!task.recurrence && !!parseRecurrence(task.recurrence);
 
 const COMPACT_W = 640;
 const NARROW_W = 900;
@@ -116,6 +124,8 @@ export class TasksView extends ItemView {
 	private nav: NavTarget;
 	private rootEl!: HTMLElement;
 	private sidebarEl!: HTMLElement;
+	/** apply the width the user gave the sidebar, as far as the pane allows */
+	private fitSidebar?: () => void;
 	private mainEl!: HTMLElement;
 	private topEl!: HTMLElement;
 	private fundingEl!: HTMLElement;
@@ -127,7 +137,6 @@ export class TasksView extends ItemView {
 	private filtersOpen = true;
 	private ro?: ResizeObserver;
 	private saveTimer?: number;
-	private scrollTimer?: number;
 	private memory: PaneMemory;
 	/** Obsidian has not said yet which screen this new view shows. */
 	private fresh = true;
@@ -198,10 +207,8 @@ export class TasksView extends ItemView {
 		this.sidebarEl = this.rootEl.createDiv({ cls: "tdt-sidebar" });
 		this.registerDomEvent(this.sidebarEl, "scroll", () => {
 			if (this.sidebarEl.clientHeight) this.memory.sidebar = this.sidebarEl.scrollTop;
-			this.sidebarEl.addClass("is-scrolling");
-			window.clearTimeout(this.scrollTimer);
-			this.scrollTimer = window.setTimeout(() => this.sidebarEl.removeClass("is-scrolling"), 700);
 		});
+		this.fitSidebar = enableSidebarResize(this.app, this, this.rootEl, this.sidebarEl);
 		const backdrop = this.rootEl.createDiv({ cls: "tdt-drawer-backdrop" });
 		this.mainEl = this.rootEl.createDiv({ cls: "tdt-main" });
 		this.topEl = this.mainEl.createDiv({ cls: "tdt-topbar" });
@@ -247,7 +254,6 @@ export class TasksView extends ItemView {
 		lastClosed = this.memory;
 		this.ro?.disconnect();
 		window.clearTimeout(this.saveTimer);
-		window.clearTimeout(this.scrollTimer);
 	}
 
 	/** The screen on display. */
@@ -277,6 +283,7 @@ export class TasksView extends ItemView {
 		const compact = w < COMPACT_W;
 		this.rootEl.toggleClass("is-compact", compact);
 		this.rootEl.toggleClass("is-narrow", w < NARROW_W);
+		this.fitSidebar?.();
 		if (compact !== this.compact) {
 			this.compact = compact;
 			if (!compact) this.setDrawer(false);
@@ -338,6 +345,13 @@ export class TasksView extends ItemView {
 		window.clearTimeout(this.saveTimer);
 		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
 		this.render();
+	}
+
+	private setDashHidden(hidden: DashBlock[]): void {
+		this.plugin.settings.dashHidden = hidden;
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+		this.renderContent();
 	}
 
 	private setViewState(next: ViewState): void {
@@ -936,6 +950,18 @@ export class TasksView extends ItemView {
 			setIcon(edit, "pencil");
 			this.registerDomEvent(edit, "click", () => new FilterDialog(this.plugin, f).open());
 		}
+		if (n.type === "dashboard") {
+			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("dash.blocks") } });
+			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
+			this.registerDomEvent(btn, "click", () =>
+				openDashLayoutMenu({
+					anchor: btn,
+					hidden: this.plugin.settings.dashHidden,
+					compact: this.compact,
+					onChange: (hidden) => this.setDashHidden(hidden),
+				}),
+			);
+		}
 		if (n.type === "goals" && this.plugin.settings.goalsFolder) {
 			const add = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("goals.new"), type: "button" } });
 			setIcon(add, "plus");
@@ -953,7 +979,7 @@ export class TasksView extends ItemView {
 			}
 		}
 		if (n.type === "habit") {
-			const task = this.habitTaskLink(n.id);
+			const task = this.habitTaskLink(this.habitTasks().get(n.id));
 			if (task) {
 				const open = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("habits.openTask"), type: "button" } });
 				setIcon(open, "check-square");
@@ -1021,16 +1047,17 @@ export class TasksView extends ItemView {
 		if ((n.type === "habits" || n.type === "habit") && this.plugin.index.habits.size) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("layout") } });
 			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
-			this.registerDomEvent(btn, "click", () =>
+			this.registerDomEvent(btn, "click", () => {
+				const tasks = this.habitTasks();
 				openHabitsLayoutMenu({
 					anchor: btn,
 					layout: this.habitsLayout(),
 					projects: [...new Set([...this.plugin.index.habits.values()].map((h) => h.project).filter((p): p is string => !!p))].sort((a, b) => a.localeCompare(b)),
-					goals: [...new Set([...this.plugin.index.habits.values()].map((h) => this.goalNameOf(h.id, h.goal)).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b)),
+					goals: [...new Set([...this.plugin.index.habits.values()].map((h) => this.goalNameOf(tasks.get(h.id), h.goal)).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b)),
 					compact: this.compact,
 					onChange: (next) => this.setHabitsLayout(next),
-				}),
-			);
+				});
+			});
 		}
 		if (n.type === "goals" && this.plugin.settings.goalsFolder && this.plugin.index.goals.length) {
 			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("layout") } });
@@ -1758,30 +1785,41 @@ export class TasksView extends ItemView {
 		}
 	}
 
-	/** Figures over the index. Nothing in this view writes a task. */
+	/** What to do now and the figures over the index. */
 	private renderDashboard(el: HTMLElement): void {
 		const s = this.plugin.settings;
+		const idx = this.plugin.index;
+		const tasks = idx.activeTasks;
+		const now = today();
 		renderDashboard(
 			el,
 			{
-				tasks: this.plugin.index.activeTasks,
-				today: today(),
+				tasks,
+				today: now,
 				weekStart: s.weekStart,
 				me: s.me,
-				members: this.plugin.index.members,
-				projects: this.plugin.index.projectNames(),
+				members: idx.members,
+				projects: idx.projectNames(),
 				isInbox: (x) => !x.project,
-				goals: this.plugin.index.goals,
-				parentOf: this.plugin.index.parentOf,
+				goals: idx.goals,
+				parentOf: idx.parentOf,
+				events: this.plugin.ics.eventsBetween(now, addDays(now, 6)),
+				capacity: s.dayHours * 60,
 			},
-			(nav) => this.go(nav),
-			{ plugin: this.plugin, owner: this, app: this.app },
+			this.makeCtx({ ...DEFAULT_VIEW }, new Set(tasks)),
+			{ go: (nav) => this.go(nav), hidden: s.dashHidden, state: this.memory.dash },
 		);
+		// drawn with the calendars as last downloaded, then once more if a download brought something new
+		const drawn = el.firstElementChild;
+		void this.plugin.ics.refresh().then((changed) => {
+			if (changed && drawn?.isConnected) this.renderContent();
+		});
 	}
 
 	private renderHabits(el: HTMLElement): void {
 		const idx = this.plugin.index;
 		const ed = this.plugin.editor;
+		const tasks = this.habitTasks();
 		renderHabits(el, {
 			logs: [...idx.habits.values()],
 			today: today(),
@@ -1789,11 +1827,11 @@ export class TasksView extends ItemView {
 			open: this.nav.type === "habit" ? this.nav.id : null,
 			// the detail is a page of its own, so the back and forward arrows move between it and the list
 			setOpen: (id) => this.go(id ? { type: "habit", id } : { type: "habits" }),
-			setDay: (id, date, state) => void ed.run(() => ed.setHabitDay(id, date, state)),
-			goalOf: (log) => this.goalNameOf(log.id, log.goal),
+			setDay: (id, date, state) => void this.setHabitDay(id, date, state),
+			goalOf: (log) => this.goalNameOf(tasks.get(log.id), log.goal),
 			openProject: (name) => this.go({ type: "project", name }),
 			openGoal: (name) => this.go({ type: "goal", name }),
-			task: this.nav.type === "habit" ? this.habitTaskLink(this.nav.id) : undefined,
+			taskOf: (id) => this.habitTaskLink(tasks.get(id)),
 			deleteHabit: (id) => {
 				if (!window.confirm(t("habit.orphan.confirm"))) return;
 				void ed.run(() => ed.deleteHabit(id)).then(() => this.go({ type: "habits" }));
@@ -1802,25 +1840,56 @@ export class TasksView extends ItemView {
 		});
 	}
 
-	/** The open occurrence of the recurring task that writes this log. A finished copy is the fallback. */
-	private habitTaskLink(habitId: string): HabitTaskLink | undefined {
-		const tasks = this.plugin.index.all.filter((t) => t.habitId === habitId);
-		const task = tasks.find((t) => !t.done && !t.cancelled) ?? [...tasks].sort((a, b) => (b.doneDate ?? "").localeCompare(a.doneDate ?? ""))[0];
+	/** The task that writes each habit log: the open occurrence, or the one finished last. */
+	private habitTasks(): Map<string, Task> {
+		const out = new Map<string, Task>();
+		const open = (x: Task) => !x.done && !x.cancelled;
+		for (const task of this.plugin.index.all) {
+			if (!task.habitId) continue;
+			const cur = out.get(task.habitId);
+			if (!cur || (open(task) && !open(cur)) || (!open(cur) && !open(task) && (task.doneDate ?? "") > (cur.doneDate ?? ""))) out.set(task.habitId, task);
+		}
+		return out;
+	}
+
+	/** Mark a day of a habit. Today goes through its task when that is due, so the task and the log agree. */
+	private async setHabitDay(id: string, date: string, state: HabitState | null): Promise<void> {
+		const ed = this.plugin.editor;
+		const now = today();
+		const task = this.habitTasks().get(id);
+		if (date === now && task && isLiveHabit(task)) {
+			const planned = taskDate(task);
+			const entry = this.plugin.index.habits.get(id)?.entries.get(now);
+			if (state === "done" && (!planned || planned <= now)) return toggleTask(this.makeCtx({ ...DEFAULT_VIEW }, new Set([task])), task);
+			if (state === "skip" && planned === now && entry !== "done" && !effectiveTarget(task.recurrence, task.target)) {
+				await ed.run(() => ed.skipHabit(task));
+				return;
+			}
+			if (state === null && entry === "done") {
+				const whole = await ed.run(() => ed.clearHabitToday(id));
+				if (whole === false) new Notice(t("habits.logOnly"));
+				return;
+			}
+		}
+		await ed.run(() => ed.setHabitDay(id, date, state));
+	}
+
+	private habitTaskLink(task: Task | undefined): HabitTaskLink | undefined {
 		if (!task) return;
 		return {
 			title: plainTitle(task.title) || task.title || t("habits.openTask"),
 			recurrence: task.recurrence,
 			target: task.target,
-			done: task.done || task.cancelled,
+			live: isLiveHabit(task),
+			date: taskDate(task),
+			blockedBy: task.isBlocked ? blockerNames(task) : undefined,
 			open: () => new TaskDetailModal(this.app, this.plugin, task).open(),
 		};
 	}
 
-	/** The note name of the goal a habit is aligned to. The open task wins; the log is the fallback. */
-	private goalNameOf(habitId: string, logged?: string): string | undefined {
-		const tasks = this.plugin.index.all.filter((t) => t.habitId === habitId);
-		const live = tasks.find((t) => !t.done && !t.cancelled) ?? tasks[0];
-		const raw = live?.goal ?? logged;
+	/** The note name of the goal a habit is aligned to. The task wins; the log is the fallback. */
+	private goalNameOf(task: Task | undefined, logged?: string): string | undefined {
+		const raw = task?.goal ?? logged;
 		if (!raw) return undefined;
 		return this.plugin.index.goalByName(raw)?.note ?? raw;
 	}

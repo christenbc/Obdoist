@@ -47,7 +47,7 @@ Gruppiere, sortiere und filtere jede Ansicht, und ziehe Aufgaben, um sie zu vers
 
 Jede wiederkehrende Aufgabe ist eine Gewohnheit, mit Serie, Erfüllungsquote und 12-Monats-Heatmap. Sie kann auch flexibel sein: dreimal pro Woche, an den Tagen, die dir passen.
 
-![Die Seite Gewohnheiten, mit den letzten 56 Tagen jeder Gewohnheit](docs/screenshots/habits.webp)
+![Die Seite Gewohnheiten, mit den letzten Tagen jeder Gewohnheit](docs/screenshots/habits.webp)
 
 ### Auf Ziele hinarbeiten
 

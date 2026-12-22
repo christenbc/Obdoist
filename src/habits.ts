@@ -1,16 +1,22 @@
-import { addDays, diffDays, parseYmd, startOfWeek, weekday } from "./dates";
+import { addDays, addMonths, diffDays, parseYmd, startOfWeek, weekday } from "./dates";
 import { periodOf, scheduleAt, type HabitLog, type ScheduleSeg } from "./habitlog";
-import { nthWeekday, parseRecurrence, withinEnd, type Rule } from "./recurrence";
+import { nthWeekday, parseRecurrence, step, withinEnd, type Rule } from "./recurrence";
 
 /**
  * Analysis of habit logs. Everything here is derived: nothing is stored besides the log lines.
  *
  * A habit is judged in *units*: each expected day of a fixed schedule (`every day`, `every Monday`…), and
- * each week or month of a flexible one (`🎯 3` per week). A unit is `met`, `missed`, `skipped` (excused),
- * `pending` (today, or the period still running) or `off`. Rates and streaks count units, so a streak of a
- * flexible habit is a streak of weeks, and a skipped unit neither breaks a streak nor counts toward it.
+ * each week or month of a flexible one (`🎯 3` per week). A unit is `met`, `missed`, `skip` (excused) or
+ * `pending` (it can still be done). Rates and streaks count units, so a streak of a flexible habit is a
+ * streak of weeks, and a skipped unit neither breaks a streak nor counts toward it.
+ *
+ * A fixed unit stays open from its day until the next one is asked for, so a Monday habit done on Tuesday
+ * is met. Done again before the next one, it meets that one early (at most one ahead), which is what the
+ * task does when it is completed ahead of its date. For `every day` a unit lasts one day.
+ *
+ * Day states: `moved` is an expected day that was met on another one.
  */
-export type DayState = "done" | "skip" | "missed" | "scheduled" | "off" | "extra" | "before";
+export type DayState = "done" | "moved" | "skip" | "missed" | "scheduled" | "off" | "extra" | "before";
 
 export interface HabitDay {
 	date: string;
@@ -64,36 +70,185 @@ export function isExpected(rule: Rule, anchor: string, date: string): boolean {
 	}
 }
 
-interface Plan {
-	/** seg → rule, parsed once */
-	rules: Map<ScheduleSeg, Rule | null>;
-}
-
-function planOf(log: HabitLog): Plan {
-	const rules = new Map<ScheduleSeg, Rule | null>();
-	for (const s of log.schedule) rules.set(s, parseRecurrence(s.rule));
-	return { rules };
-}
-
 /** Does the schedule of that day ask for this habit to be done on exactly that day? (fixed schedules only) */
-function expectedOn(log: HabitLog, plan: Plan, date: string): boolean {
+function expectedOn(log: HabitLog, date: string): boolean {
 	const first = log.schedule[0];
 	if (!first || date < first.from) return false;
 	const seg = scheduleAt(log, date);
 	if (!seg || seg.target) return false;
-	const rule = plan.rules.get(seg);
-	if (!rule || rule.whenDone) return false;
-	return isExpected(rule, seg.from, date);
+	const rule = parseRecurrence(seg.rule);
+	return !!rule && !rule.whenDone && isExpected(rule, seg.from, date);
 }
 
-const isFlexible = (log: HabitLog, plan: Plan, date: string): ScheduleSeg | undefined => {
+/** First day from `date` on that a fixed rule asks for, looking a few years ahead. */
+function nextExpected(rule: Rule, anchor: string, date: string): string | null {
+	for (let i = 0, d = date; i < 1500; i++, d = addDays(d, 1)) if (isExpected(rule, anchor, d)) return d;
+	return null;
+}
+
+interface Analysis {
+	units: Unit[];
+	/** expected days of a fixed schedule that have no line of their own → how they are drawn */
+	marks: Map<string, DayState>;
+	/** logged days that met or excused a unit */
+	used: Set<string>;
+}
+
+const flexUnitOf = (seg: ScheduleSeg | undefined, rule: Rule | null): "week" | "month" | null => (seg?.target ? (rule?.unit === "month" ? "month" : "week") : null);
+
+/** The same log is asked about several times while a page is drawn. A changed note gives a new log object. */
+const cache = new WeakMap<HabitLog, { key: string; value: Analysis }>();
+
+function analyse(log: HabitLog, todayS: string, weekStart: number): Analysis {
+	const key = `${todayS}|${weekStart}`;
+	const hit = cache.get(log);
+	if (hit?.key === key) return hit.value;
+	const value = work(log, todayS, weekStart);
+	cache.set(log, { key, value });
+	return value;
+}
+
+function work(log: HabitLog, todayS: string, weekStart: number): Analysis {
+	const units: Unit[] = [];
+	const used = new Set<string>();
+	const marks = new Map<string, DayState>();
+	const segs = log.schedule;
+	if (!segs.length) return { units, marks, used };
+	const rules = segs.map((s) => parseRecurrence(s.rule));
+	const first = segs[0].from;
+
+	/** the last expected day, while it can still be met */
+	let open: Unit | null = null;
+	/** a completion ahead of its day: it meets the next unit */
+	let ahead: string | null = null;
+	/** `when done`: the day it is due next */
+	let due: string | null = null;
+
+	const add = (start: string): Unit => {
+		const u: Unit = { start, end: start, kind: "day", done: 0, result: "pending" };
+		units.push(u);
+		return u;
+	};
+	const settle = (u: Unit, day: string, state: "done" | "skip") => {
+		u.result = state === "done" ? "met" : "skip";
+		u.done = state === "done" ? 1 : 0;
+		used.add(day);
+	};
+	const miss = () => {
+		if (open) open.result = "missed";
+		open = null;
+	};
+
+	// done shortly before the first day it was asked for: that first time is the one it met
+	const rule0 = rules[0];
+	if (rule0 && !segs[0].target) {
+		const e1 = rule0.whenDone ? first : nextExpected(rule0, first, first);
+		const e2 = e1 && (rule0.whenDone ? step(rule0, e1) : nextExpected({ ...rule0, until: undefined }, first, addDays(e1, 1)));
+		if (e1 && e2) {
+			const gap = diffDays(e2, e1);
+			const since = addDays(e1, gap === 1 ? -2 : -gap); // a full gap before is the time before that one
+			for (const [day, state] of log.entries) if (state === "done" && day < first && day > since && day <= todayS && (!ahead || day > ahead)) ahead = day;
+			// a daily habit also done on its first day simply started a day earlier
+			if (ahead && (rule0.whenDone || (gap === 1 && log.entries.has(e1)))) {
+				settle(add(ahead), ahead, "done");
+				if (rule0.whenDone) due = step(rule0, ahead);
+				ahead = null;
+			}
+		}
+	}
+
+	let k = 0;
+	for (let d = first; d <= todayS; ) {
+		const was = k;
+		while (k + 1 < segs.length && segs[k + 1].from <= d) k++;
+		const seg = segs[k];
+		const rule = rules[k];
+		if (k !== was) {
+			// the old schedule had asked again by now: its last time is over
+			const old = rules[was];
+			if (open && old && !old.whenDone && isExpected(old, segs[was].from, d)) miss();
+			due = null;
+		}
+		const flex = flexUnitOf(seg, rule);
+		if (flex && withinEnd(d, rule?.until)) {
+			if (open) (open as Unit).result = "skip"; // the schedule changed before its time ran out
+			open = null;
+			ahead = null;
+			const per = periodOf(flex, d, weekStart);
+			let cut: string | undefined;
+			for (let j = k + 1; j < segs.length && segs[j].from <= per.end; j++) if (flexUnitOf(segs[j], rules[j]) !== flex) cut ??= segs[j].from;
+			let done = 0;
+			let skipped = 0;
+			for (const [day, state] of log.entries) if (day >= per.start && day <= per.end) (state === "done" ? done++ : skipped++);
+			const need = seg.target! - skipped;
+			const ended = (cut ? addDays(cut, -1) : per.end) < todayS;
+			const partial = per.start < d || !!cut;
+			units.push({
+				start: per.start,
+				end: per.end,
+				kind: flex,
+				done,
+				target: seg.target,
+				result: done > 0 && done >= need ? "met" : !ended ? "pending" : partial || need <= 0 ? "skip" : "missed",
+			});
+			d = cut ?? per.next;
+			continue;
+		}
+		const entry = d <= todayS ? log.entries.get(d) : undefined;
+		if (rule?.whenDone && !flex) {
+			due ??= d;
+			if (d === due) {
+				miss();
+				if (withinEnd(d, rule.until)) open = add(d);
+				due = step(rule, d);
+			}
+			if (entry && withinEnd(d, rule.until)) {
+				if (open) settle(open, d, entry);
+				else if (entry === "done") settle(add(d), d, entry);
+				open = null;
+				due = step(rule, d);
+			}
+		} else if (rule && !flex) {
+			const going = withinEnd(d, rule.until);
+			if (isExpected({ ...rule, until: undefined }, seg.from, d)) {
+				miss();
+				if (going) {
+					const u = add(d);
+					if (ahead) settle(u, ahead, "done");
+					else open = u;
+					ahead = null;
+				}
+			}
+			if (entry && open) {
+				settle(open, d, entry);
+				open = null;
+			} else if (entry === "done" && going && !ahead) ahead = d;
+		}
+		d = addDays(d, 1);
+	}
+
+	// done ahead of a day that has not come yet
+	const seg = scheduleAt(log, todayS)!;
+	const rule = rules[segs.indexOf(seg)];
+	if (ahead && rule && !rule.whenDone && !seg.target) {
+		const next = nextExpected(rule, seg.from, [addDays(todayS, 1), seg.from].sort()[1]);
+		if (next) settle(add(next), ahead, "done");
+	}
+
+	for (const u of units) {
+		if (u.kind !== "day" || log.entries.has(u.start)) continue;
+		marks.set(u.start, u.result === "met" ? "moved" : u.result === "skip" ? "skip" : u.result === "missed" ? "missed" : "scheduled");
+	}
+	return { units, marks, used };
+}
+
+/** Is `date` inside a flexible schedule? */
+function isFlexible(log: HabitLog, date: string): boolean {
 	const first = log.schedule[0];
-	if (!first || date < first.from) return undefined;
+	if (!first || date < first.from) return false;
 	const seg = scheduleAt(log, date);
-	if (!seg?.target) return undefined;
-	const rule = plan.rules.get(seg);
-	return rule && !withinEnd(date, rule.until) ? undefined : seg;
-};
+	return !!seg?.target && withinEnd(date, parseRecurrence(seg.rule)?.until);
+}
 
 /**
  * First day the heatmap should draw. The schedule starts the habit; a completion logged before that
@@ -109,7 +264,7 @@ function drawnFrom(log: HabitLog): string | undefined {
 
 /** The state of every day from `from` to `to` (inclusive), for drawing a heatmap. */
 export function habitDays(log: HabitLog, from: string, to: string, todayS: string): HabitDay[] {
-	const plan = planOf(log);
+	const { marks, used } = analyse(log, todayS, 1);
 	const drawn = drawnFrom(log);
 	const out: HabitDay[] = [];
 	for (let d = from; d <= to; d = addDays(d, 1)) {
@@ -118,12 +273,10 @@ export function habitDays(log: HabitLog, from: string, to: string, todayS: strin
 			continue;
 		}
 		const entry = log.entries.get(d);
-		const expected = expectedOn(log, plan, d);
 		let state: DayState;
 		if (entry === "skip") state = "skip";
-		else if (entry === "done") state = expected || isFlexible(log, plan, d) ? "done" : "extra";
-		else if (expected) state = d < todayS ? "missed" : "scheduled";
-		else state = "off";
+		else if (entry === "done") state = used.has(d) || isFlexible(log, d) ? "done" : "extra";
+		else state = marks.get(d) ?? (d > todayS && expectedOn(log, d) ? "scheduled" : "off");
 		out.push({ date: d, state });
 	}
 	return out;
@@ -131,43 +284,14 @@ export function habitDays(log: HabitLog, from: string, to: string, todayS: strin
 
 /**
  * Every unit from the habit's first day up to today, oldest first. Fixed schedules give one unit per
- * expected day; flexible ones one per week or month.
+ * expected day; flexible ones one per week or month. A time already done ahead of its day is there too.
  */
 export function habitUnits(log: HabitLog, todayS: string, weekStart: number): Unit[] {
-	const first = log.schedule[0]?.from;
-	if (!first || first > todayS) return [];
-	const plan = planOf(log);
-	const units: Unit[] = [];
-	for (let d = first; d <= todayS; ) {
-		const flex = isFlexible(log, plan, d);
-		if (flex) {
-			const rule = plan.rules.get(flex);
-			const unit = rule?.unit === "month" ? "month" : "week";
-			const per = periodOf(unit, d, weekStart);
-			let done = 0;
-			let skipped = 0;
-			for (const [day, s] of log.entries) if (day >= per.start && day <= per.end) (s === "done" ? done++ : skipped++);
-			const ended = per.end < todayS;
-			const met = done >= flex.target!;
-			units.push({
-				start: per.start,
-				end: per.end,
-				kind: unit,
-				done,
-				target: flex.target,
-				result: met ? "met" : ended ? (skipped && !done ? "skip" : "missed") : "pending",
-			});
-			d = per.next;
-			continue;
-		}
-		if (expectedOn(log, plan, d)) {
-			const e = log.entries.get(d);
-			units.push({ start: d, end: d, kind: "day", done: e === "done" ? 1 : 0, result: e === "done" ? "met" : e === "skip" ? "skip" : d < todayS ? "missed" : "pending" });
-		}
-		d = addDays(d, 1);
-	}
-	return units;
+	return analyse(log, todayS, weekStart).units;
 }
+
+/** What a streak counts: days, times (a fixed schedule that is not daily), or the weeks/months of a flexible habit. */
+export type StreakUnit = "day" | "time" | "week" | "month";
 
 export interface HabitStats {
 	/** units in a row met (skips and the unit still running do not break it) */
@@ -175,21 +299,26 @@ export interface HabitStats {
 	best: number;
 	/** 0..1, or null when there is nothing to judge yet */
 	rate30: number | null;
+	/** the 30 days before those */
+	rate30Before: number | null;
 	rate90: number | null;
 	rateYear: number | null;
 	rateAll: number | null;
 	totalDone: number;
-	/** what the streak counts: days, or weeks/months for a flexible habit */
-	unit: "day" | "week" | "month";
-	/** Sunday = 0 … Saturday = 6 */
+	/** what the streak counts */
+	unit: StreakUnit;
+	/**
+	 * Sunday = 0 … Saturday = 6. On a fixed schedule: of the times that day was asked for, how many were met.
+	 * Otherwise `expected` is 0 and `done` is how often it was done that day.
+	 */
 	weekdays: { weekday: number; done: number; expected: number }[];
 }
 
-function rateOf(units: Unit[], from: string): number | null {
+function rateOf(units: Unit[], from: string, to = "9999-12-31"): number | null {
 	let met = 0;
 	let judged = 0;
 	for (const u of units) {
-		if (u.end < from) continue;
+		if (u.end < from || u.end > to) continue;
 		if (u.result === "met") {
 			met++;
 			judged++;
@@ -198,67 +327,135 @@ function rateOf(units: Unit[], from: string): number | null {
 	return judged ? met / judged : null;
 }
 
+/** The words for a streak of a schedule: a habit asked for on most days counts days, `every Monday` counts times. */
+function streakUnit(seg: ScheduleSeg | undefined): StreakUnit {
+	const rule = seg ? parseRecurrence(seg.rule) : null;
+	const flex = flexUnitOf(seg, rule);
+	if (flex) return flex;
+	if (!rule || rule.interval !== 1) return rule ? "time" : "day";
+	return rule.unit === "day" || (rule.unit === "week" && (rule.weekdays?.length ?? 0) >= 5) ? "day" : "time";
+}
+
 export function habitStats(log: HabitLog, todayS: string, weekStart: number): HabitStats {
 	const units = habitUnits(log, todayS, weekStart);
 	let current = 0;
 	let best = 0;
+	let kind: Unit["kind"] | undefined;
 	for (const u of units) {
+		// a streak of days does not go on as a streak of weeks
+		if (kind && u.kind !== kind) current = best = 0;
+		kind = u.kind;
 		if (u.result === "met") {
 			current++;
 			best = Math.max(best, current);
 		} else if (u.result === "missed") current = 0;
 	}
-	const last = units[units.length - 1];
-	const flexUnit = last && last.kind !== "day" ? last.kind : "day";
+	const now = scheduleAt(log, todayS);
+	const words = streakUnit(now);
 
-	// by weekday: how often it was done on each, and how often it was asked for
 	const days = [0, 1, 2, 3, 4, 5, 6].map((w) => ({ weekday: w, done: 0, expected: 0 }));
-	for (const [d, s] of log.entries) if (s === "done") days[weekday(d)].done++;
-	const plan = planOf(log);
-	const firstDay = log.schedule[0]?.from;
-	if (firstDay) {
-		for (let d = firstDay; d <= todayS; d = addDays(d, 1)) {
-			if (!expectedOn(log, plan, d) || log.entries.get(d) === "skip") continue;
-			if (d === todayS && log.entries.get(d) !== "done") continue; // the day is not over
-			days[weekday(d)].expected++;
+	if (now && !now.target && !parseRecurrence(now.rule)?.whenDone) {
+		for (const u of units) {
+			if (u.kind !== "day" || (u.result !== "met" && u.result !== "missed")) continue;
+			const day = days[weekday(u.start)];
+			day.expected++;
+			if (u.result === "met") day.done++;
 		}
-	}
+	} else for (const [d, s] of log.entries) if (s === "done") days[weekday(d)].done++;
+
 	let totalDone = 0;
 	for (const s of log.entries.values()) if (s === "done") totalDone++;
 	return {
 		current,
 		best,
 		rate30: rateOf(units, addDays(todayS, -29)),
+		rate30Before: rateOf(units, addDays(todayS, -59), addDays(todayS, -30)),
 		rate90: rateOf(units, addDays(todayS, -89)),
 		rateYear: rateOf(units, addDays(todayS, -364)),
 		rateAll: rateOf(units, "0000-01-01"),
 		totalDone,
-		unit: flexUnit,
+		unit: kind && kind !== "day" ? kind : kind === "day" && (words === "week" || words === "month") ? "day" : words,
 		weekdays: days,
 	};
 }
 
-/** Completion rate per week for the last `weeks` weeks (oldest first); null where nothing was asked for. */
-export function weeklyRates(log: HabitLog, todayS: string, weekStart: number, weeks = 52): { start: string; rate: number | null }[] {
+export interface RatePoint {
+	/** first day of the week or month */
+	start: string;
+	/** null where nothing was asked for */
+	rate: number | null;
+	met: number;
+	judged: number;
+}
+
+/** Completion over the last year, oldest first: by week, or by month for a habit judged by the month. */
+export function rateSeries(log: HabitLog, todayS: string, weekStart: number): { by: "week" | "month"; points: RatePoint[] } {
+	const now = scheduleAt(log, todayS);
+	if (flexUnitOf(now, now ? parseRecurrence(now.rule) : null) !== "month") return { by: "week", points: weeklyRates(log, todayS, weekStart, 52) };
 	const units = habitUnits(log, todayS, weekStart);
+	const thisMonth = `${todayS.slice(0, 8)}01`;
+	const points: RatePoint[] = [];
+	for (let k = 11; k >= 0; k--) {
+		const start = addMonths(thisMonth, -k);
+		points.push(ratePoint(units, start, addDays(addMonths(start, 1), -1)));
+	}
+	return { by: "month", points };
+}
+
+/** The units that end between two days, both included. */
+function ratePoint(units: Unit[], start: string, end: string): RatePoint {
+	let met = 0;
+	let judged = 0;
+	for (const u of units) {
+		if (u.end < start || u.end > end) continue;
+		if (u.result === "met") {
+			met++;
+			judged++;
+		} else if (u.result === "missed") judged++;
+	}
+	return { start, rate: judged ? met / judged : null, met, judged };
+}
+
+/** Completion rate per week for the last `weeks` weeks (oldest first); null where nothing was asked for. */
+export function weeklyRates(log: HabitLog, todayS: string, weekStart: number, weeks = 52): RatePoint[] {
+	// a month is not judged in any one week
+	const units = habitUnits(log, todayS, weekStart).filter((u) => u.kind !== "month");
 	const thisWeek = startOfWeek(todayS, weekStart);
-	const out: { start: string; rate: number | null }[] = [];
+	const out: RatePoint[] = [];
 	for (let k = weeks - 1; k >= 0; k--) {
 		const start = addDays(thisWeek, -7 * k);
-		const end = addDays(start, 6);
-		let met = 0;
-		let judged = 0;
-		for (const u of units) {
-			if (u.kind === "month" || u.start > end || u.end < start) continue;
-			// a daily unit falls in exactly one week; a weekly one is judged in its own week
-			if (u.result === "met") {
-				met++;
-				judged++;
-			} else if (u.result === "missed") judged++;
-		}
-		out.push({ start, rate: judged ? met / judged : null });
+		out.push(ratePoint(units, start, addDays(start, 6)));
 	}
 	return out;
+}
+
+/** Where a habit goes on the Habits page. */
+export type HabitSection = "today" | "rest" | "ended";
+
+/** What the page needs to know about the recurring task that writes a log. */
+export interface HabitTaskState {
+	/** it is open and still repeats */
+	live: boolean;
+	/** the day it is planned for */
+	date?: string;
+}
+
+/** Today: planned for today or before, or already done today. Ended: no open recurring task writes it any more. */
+export function habitSection(log: HabitLog, task: HabitTaskState | undefined, todayS: string): HabitSection {
+	if (!task?.live) return "ended";
+	if (log.entries.get(todayS) === "done") return "today";
+	return !task.date || task.date <= todayS ? "today" : "rest";
+}
+
+/** Times a flexible habit was done in the week or month that is running, and how many it asks for. */
+export function flexProgress(log: HabitLog, todayS: string, weekStart: number): { done: number; target: number; unit: "week" | "month" } | null {
+	const seg = scheduleAt(log, todayS);
+	const unit = flexUnitOf(seg, seg ? parseRecurrence(seg.rule) : null);
+	if (!unit) return null;
+	const per = periodOf(unit, todayS, weekStart);
+	let done = 0;
+	for (const [d, s] of log.entries) if (s === "done" && d >= per.start && d <= per.end) done++;
+	return { done, target: seg!.target!, unit };
 }
 
 export interface HabitSummary {
@@ -268,8 +465,6 @@ export interface HabitSummary {
 	/** a flexible habit: its target and what it is counted per */
 	target?: number;
 	stats: HabitStats;
-	/** the last 7 days, oldest first */
-	last7: HabitDay[];
 }
 
 /** How the Habits page draws each habit's days: the week grid, or one horizontal line of cells. */
@@ -389,7 +584,6 @@ export function summarize(logs: HabitLog[], todayS: string, weekStart: number): 
 			project: log.project,
 			target: scheduleAt(log, todayS)?.target,
 			stats: habitStats(log, todayS, weekStart),
-			last7: habitDays(log, addDays(todayS, -6), todayS, todayS),
 		}))
 		.sort((a, b) => a.title.localeCompare(b.title));
 }

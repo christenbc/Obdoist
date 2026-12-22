@@ -184,7 +184,8 @@ export function nthWeekday(anyDay: string, n: number, wd: number): string {
 	return addDays(last, -((weekday(last) - wd + 7) % 7));
 }
 
-function step(rule: Rule, from: string): string {
+/** The date the rule gives after `from`. */
+export function step(rule: Rule, from: string): string {
 	switch (rule.unit) {
 		case "day":
 			return addDays(from, rule.interval);

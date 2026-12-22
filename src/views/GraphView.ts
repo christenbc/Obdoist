@@ -27,6 +27,14 @@ interface Palette {
 	tone: Record<GraphTone, string>;
 }
 
+/** Where the last drawing of the graph was left, so a redraw of the page does not shuffle it. */
+export interface GraphMemo {
+	nodes?: GraphNode[];
+	view?: View;
+	width?: number;
+	touched?: boolean;
+}
+
 function loadShow(env: AvatarEnv): GraphShow {
 	try {
 		const raw = env.app.loadLocalStorage(STORE) as unknown;
@@ -78,7 +86,7 @@ function readPalette(el: HTMLElement): Palette {
  * Force graph over projects, goals, people and open tasks, drawn on a canvas.
  * Read-only: a click only navigates. The layout is deterministic and rests when it has settled.
  */
-export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: NavTarget) => void, env: AvatarEnv): void {
+export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: NavTarget) => void, env: AvatarEnv, memo: GraphMemo = {}): void {
 	const { owner, app } = env;
 	const root = parent.createDiv({ cls: "tdt-graph" });
 	const bar = root.createDiv({ cls: "tdt-graph-bar" });
@@ -158,14 +166,24 @@ export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: 
 	});
 
 	// ---- model ----
-	function rebuild(): void {
+	function rebuild(keep = false): void {
 		graph = buildGraph({ ...source, show });
 		neighbors = graph.nodes.map(() => new Set<number>());
 		for (const e of graph.edges) {
 			neighbors[e.a].add(e.b);
 			neighbors[e.b].add(e.a);
 		}
-		sim = settle(graph, reduced ? 400 : 220);
+		const kept = keep ? new Map((memo.nodes ?? []).map((n) => [n.id, n])) : new Map<string, GraphNode>();
+		if (kept.size && graph.nodes.every((n) => kept.has(n.id))) {
+			// nothing new to place: everything stays where it was
+			for (const n of graph.nodes) {
+				const old = kept.get(n.id)!;
+				n.x = old.x;
+				n.y = old.y;
+			}
+			sim = new Simulation(graph);
+			sim.alpha = 0;
+		} else sim = settle(graph, reduced ? 400 : 220);
 		touched = false;
 		hover = -1;
 		for (const [key, el] of chipEls) {
@@ -176,6 +194,12 @@ export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: 
 		empty.toggle(none);
 		canvas.toggle(!none);
 		fit();
+		// a view the user chose stays, unless the pane changed size
+		if (keep && memo.touched && memo.view && memo.width === width) {
+			view = memo.view;
+			touched = true;
+		}
+		memo.nodes = graph.nodes;
 		schedule();
 	}
 
@@ -365,6 +389,7 @@ export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: 
 		if (dirty) {
 			dirty = false;
 			draw();
+			if (!full) Object.assign(memo, { view, width, touched });
 		}
 		if (!reduced && !sim.settled) schedule();
 	}
@@ -552,5 +577,5 @@ export function renderGraph(parent: HTMLElement, source: GraphSource, go: (nav: 
 	);
 
 	resize();
-	rebuild();
+	rebuild(true);
 }
