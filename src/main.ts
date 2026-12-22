@@ -1,4 +1,5 @@
 import { Notice, Platform, Plugin, addIcon, requestUrl, WorkspaceLeaf } from "obsidian";
+import { dayHoursSetting, hiddenBlocks } from "./dashboard";
 import { OBDOIST_ICON } from "./brandIcon";
 import { TaskEditor } from "./editor";
 import { openHabit } from "./views/openHabit";
@@ -91,6 +92,8 @@ export default class ObdoistPlugin extends Plugin {
 		this.settings.restStart = hourSetting(this.settings.restStart, DEFAULT_SETTINGS.restStart);
 		this.settings.restEnd = hourSetting(this.settings.restEnd, DEFAULT_SETTINGS.restEnd);
 		this.settings.allDayLimit = countSetting(this.settings.allDayLimit, DEFAULT_SETTINGS.allDayLimit);
+		this.settings.dashHidden = hiddenBlocks(this.settings.dashHidden);
+		this.settings.dayHours = dayHoursSetting(this.settings.dayHours);
 		this.settings.allDayOpen = this.settings.allDayOpen === true;
 		this.settings.aiAccess = this.settings.aiAccess === true;
 		this.settings.aiPort = portSetting(this.settings.aiPort);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { buildDashboard, STALE_DAYS } from "../src/dashboard";
+import { buildDashboard, dayHoursSetting, hiddenBlocks, isSomeoneElses, STALE_DAYS } from "../src/dashboard";
 import { addDays } from "../src/dates";
 import { linkDependencies } from "../src/deps";
 import type { Member } from "../src/members";
@@ -335,5 +335,103 @@ describe("hygiene and the week in review", () => {
 		});
 		expect(d.empty).toBe(true);
 		expect(d.rhythm.days).toHaveLength(30);
+	});
+});
+
+describe("the tasks to do now", () => {
+	const lines = [
+		"- [ ] plain ⏳ 2026-11-12",
+		"- [ ] early ⏰ 09:00 ⏳ 2026-11-12",
+		"- [ ] top 🔺 ⏳ 2026-11-12",
+		"- [ ] old ⏳ 2026-11-01",
+		"- [ ] old and top 🔺 ⏳ 2026-11-10",
+		"- [ ] key 🆔 k1",
+		"- [ ] waits ⛔ k1 ⏳ 2026-11-12 📅 2026-11-15",
+		"- [ ] due ⏳ 2026-11-14 📅 2026-11-12",
+		"- [ ] missed ⏳ 2026-11-05 📅 2026-11-08",
+		"- [ ] not yet 🛫 2026-11-20 ⏳ 2026-11-12",
+		"- [ ] tomorrow ⏳ 2026-11-13",
+		"- [ ] someday",
+		"- [x] finished ⏳ 2026-11-12 ✅ 2026-11-12",
+		"- [ ] hers 👤 [[Ana López]] ⏳ 2026-11-12",
+	];
+	const focus = (extra = {}) => dash([["Obdoist/projects/Web.md", lines.join("\n")]], extra).focus.map((f) => [f.reason, f.task.title]);
+
+	it("orders by reason, once each, and leaves out what cannot or need not start", () => {
+		expect(focus({ me: "carlos ruiz", members: [ana, carlos] })).toEqual([
+			["late", "missed"],
+			["due", "due"],
+			["blocking", "key"],
+			["overdue", "old and top"],
+			["overdue", "old"],
+			["p1", "top"],
+			["today", "early"],
+			["today", "plain"],
+		]);
+	});
+
+	it("keeps tasks with an owner when nobody has said who I am", () => {
+		expect(focus().map((f) => f[1])).toContain("hers");
+	});
+
+	it("tells other people's tasks from mine and from nobody's", () => {
+		const [hers, mine, free] = files([["a.md", "- [ ] a 👤 [[Ana López]]\n- [ ] b 👤 [[Carlos Ruiz]]\n- [ ] c"]]);
+		expect([hers, mine, free].map((t) => isSomeoneElses(t, "carlos ruiz"))).toEqual([true, false, false]);
+		expect(isSomeoneElses(hers, "")).toBe(false);
+	});
+
+	it("does not bring forward a blocker already planned for another day", () => {
+		const d = dash([["Obdoist/projects/Web.md", ["- [ ] key 🆔 k1 ⏳ 2026-11-13", "- [ ] waits ⛔ k1 ⏳ 2026-11-14 📅 2026-11-15"].join("\n")]]);
+		expect(d.focus).toEqual([]);
+	});
+});
+
+describe("whether the week fits", () => {
+	const tasks: [string, string][] = [[
+		"Obdoist/projects/Web.md",
+		["- [ ] a ⏱️ 3h ⏳ 2026-11-12", "- [ ] b ⏳ 2026-11-12", "- [ ] big ⏱️ 2h ⏳ 2026-11-13", "\t- [ ] part ⏳ 2026-11-13"].join("\n"),
+	]];
+	const event = (date: string, start: number, end: number, allDay = false) => ({ date, start, end, allDay });
+	const events = [event(TODAY, 600, 660), event(TODAY, 630, 720), event(TODAY, 640, 650), event(TODAY, 0, 1440, true)];
+
+	it("adds the calendar, counting events at the same time once and all-day ones never", () => {
+		const day = dash(tasks, { events }).week[0];
+		expect([day.minutes, day.events, day.over]).toEqual([180, 120, 0]);
+	});
+
+	it("says by how much a day goes past the limit", () => {
+		expect(dash(tasks, { events, capacity: 240 }).week.map((d) => d.over)).toEqual([60, 0, 0, 0, 0, 0, 0]);
+		expect(dash(tasks, { events, capacity: 300 }).week[0].over).toBe(0);
+	});
+
+	it("counts the tasks with no duration, except those inside a parent that has one", () => {
+		expect(dash(tasks).week.map((d) => d.unsized)).toEqual([1, 0, 0, 0, 0, 0, 0]);
+	});
+});
+
+describe("the tasks behind a figure", () => {
+	it("lists as many as the figure says", () => {
+		const d = dash([
+			["notes/loose.md", "- [ ] loose"],
+			["Obdoist/projects/Web.md", ["- [ ] far ⏳ 2026-12-20", "- [ ] near ⏳ 2026-11-19", "- [ ] edge ⏳ 2026-11-18", "- [ ] again 🔁 every day ⏳ 2026-11-01", "- [ ] parent", "\t- [x] one ✅ 2026-11-11", "\t- [ ] two"].join("\n")],
+		]);
+		expect(d.lists.later.map((t) => t.title)).toEqual(["near", "far"]);
+		expect(d.hygiene.open).toBe(d.now.overdue + d.now.next7 + d.now.noDate + d.lists.later.length);
+		expect(d.lists.outside).toHaveLength(d.hygiene.outside);
+		expect(d.lists.mixed).toHaveLength(d.hygiene.mixedParents);
+		expect(d.lists.recurring).toHaveLength(d.hygiene.recurringOverdue);
+		for (const day of d.week) expect(day.list).toHaveLength(day.tasks);
+	});
+});
+
+describe("saved choices", () => {
+	it("reads hours to the half hour, and anything else as no limit", () => {
+		expect(["6", "7.4", "6,5", 8, 0.1, 24].map(dayHoursSetting)).toEqual([6, 7.5, 6.5, 8, 0.5, 24]);
+		expect(["", "x", 0, -1, 25, null, undefined].map(dayHoursSetting)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it("keeps only blocks that exist", () => {
+		expect(hiddenBlocks(["graph", "nope", "focus", "graph"])).toEqual(["focus", "graph"]);
+		expect(hiddenBlocks("graph")).toEqual([]);
 	});
 });

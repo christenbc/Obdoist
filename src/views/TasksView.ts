@@ -1,5 +1,5 @@
 import { ItemView, Menu, Notice, Platform, TFile, WorkspaceLeaf, setIcon, type EventRef } from "obsidian";
-import { blocksSoon } from "../dashboard";
+import { blocksSoon, type DashBlock } from "../dashboard";
 import { addDays, today } from "../dates";
 import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, overdueTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
@@ -14,7 +14,8 @@ import { TaskEditor } from "../editor";
 import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
 import { renderBoard } from "./BoardView";
 import { conceptHelpButton } from "./ConceptHelp";
-import { renderDashboard } from "./DashboardView";
+import { renderDashboard, type DashState } from "./DashboardView";
+import { openDashLayoutMenu } from "./DashLayoutMenu";
 import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type Goal, type GoalsLayout } from "../goals";
@@ -81,6 +82,7 @@ interface PaneMemory {
 	queries: Map<string, string>;
 	/** What the search page was looking for. */
 	search: string;
+	dash: DashState;
 }
 const paneMemory = new WeakMap<WorkspaceLeaf, PaneMemory>();
 /** The last view that closed. A phone may bring Obdoist back in another tab, which then starts from these scrolls. */
@@ -89,7 +91,7 @@ let lastClosed: PaneMemory | undefined;
 function memoryOf(leaf: WorkspaceLeaf): PaneMemory {
 	let m = paneMemory.get(leaf);
 	if (!m) {
-		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "" };
+		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "", dash: { allProjects: false, graph: {} } };
 		paneMemory.set(leaf, m);
 	}
 	return m;
@@ -338,6 +340,13 @@ export class TasksView extends ItemView {
 		window.clearTimeout(this.saveTimer);
 		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
 		this.render();
+	}
+
+	private setDashHidden(hidden: DashBlock[]): void {
+		this.plugin.settings.dashHidden = hidden;
+		window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
+		this.renderContent();
 	}
 
 	private setViewState(next: ViewState): void {
@@ -935,6 +944,18 @@ export class TasksView extends ItemView {
 			const edit = row.createEl("button", { cls: "clickable-icon tdt-filter-edit", attr: { "aria-label": t("filter.edit"), type: "button" } });
 			setIcon(edit, "pencil");
 			this.registerDomEvent(edit, "click", () => new FilterDialog(this.plugin, f).open());
+		}
+		if (n.type === "dashboard") {
+			const btn = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("dash.blocks") } });
+			setIcon(btn.createSpan({ cls: "tdt-ico" }), "sliders-horizontal");
+			this.registerDomEvent(btn, "click", () =>
+				openDashLayoutMenu({
+					anchor: btn,
+					hidden: this.plugin.settings.dashHidden,
+					compact: this.compact,
+					onChange: (hidden) => this.setDashHidden(hidden),
+				}),
+			);
 		}
 		if (n.type === "goals" && this.plugin.settings.goalsFolder) {
 			const add = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("goals.new"), type: "button" } });
@@ -1758,25 +1779,35 @@ export class TasksView extends ItemView {
 		}
 	}
 
-	/** Figures over the index. Nothing in this view writes a task. */
+	/** What to do now and the figures over the index. */
 	private renderDashboard(el: HTMLElement): void {
 		const s = this.plugin.settings;
+		const idx = this.plugin.index;
+		const tasks = idx.activeTasks;
+		const now = today();
 		renderDashboard(
 			el,
 			{
-				tasks: this.plugin.index.activeTasks,
-				today: today(),
+				tasks,
+				today: now,
 				weekStart: s.weekStart,
 				me: s.me,
-				members: this.plugin.index.members,
-				projects: this.plugin.index.projectNames(),
+				members: idx.members,
+				projects: idx.projectNames(),
 				isInbox: (x) => !x.project,
-				goals: this.plugin.index.goals,
-				parentOf: this.plugin.index.parentOf,
+				goals: idx.goals,
+				parentOf: idx.parentOf,
+				events: this.plugin.ics.eventsBetween(now, addDays(now, 6)),
+				capacity: s.dayHours * 60,
 			},
-			(nav) => this.go(nav),
-			{ plugin: this.plugin, owner: this, app: this.app },
+			this.makeCtx({ ...DEFAULT_VIEW }, new Set(tasks)),
+			{ go: (nav) => this.go(nav), hidden: s.dashHidden, state: this.memory.dash },
 		);
+		// drawn with the calendars as last downloaded, then once more if a download brought something new
+		const drawn = el.firstElementChild;
+		void this.plugin.ics.refresh().then((changed) => {
+			if (changed && drawn?.isConnected) this.renderContent();
+		});
 	}
 
 	private renderHabits(el: HTMLElement): void {

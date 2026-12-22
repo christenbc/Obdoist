@@ -165,7 +165,7 @@ function iconSpan(parent: HTMLElement, names: string[]): HTMLElement {
 }
 
 /** "Ended 4 days ago" / "Ends today" / "Ends in 2 months". */
-function endPhrase(goal: Goal, todayS: string, endsIn: number): string {
+export function endPhrase(goal: Goal, todayS: string, endsIn: number): string {
 	if (endsIn < 0) return t("goals.ended", durationText(goal.end ?? todayS, todayS));
 	if (endsIn === 0) return t("goals.endsToday");
 	return t("goals.endsIn", durationText(todayS, goal.end ?? todayS));

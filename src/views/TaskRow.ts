@@ -594,6 +594,8 @@ export interface RowOpts {
 	draggable?: boolean;
 	/** the task is shown only because its parent is unfolded; it does not match the view */
 	dimmed?: boolean;
+	/** why the task is listed here (the Overview), before its other details */
+	why?: { text: string; tone: string };
 }
 
 /** Highlight `query` in `shown`. If the hit lives only in `matchedAs`, highlight the whole label. */
@@ -649,6 +651,7 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	}
 
 	const meta = body.createDiv({ cls: "tdt-meta" });
+	if (opts.why) meta.createSpan({ cls: `tdt-chip tdt-why is-${opts.why.tone}`, text: opts.why.text });
 	// a sub-task shown on its own (search, Today, filters…) says whose it is
 	if (task.parent && !opts.depth) {
 		const parent = task.parent;

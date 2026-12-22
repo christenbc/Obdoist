@@ -1,4 +1,5 @@
 import { App, Notice, Platform, PluginSettingTab, Setting, SettingGroup } from "obsidian";
+import { dayHoursSetting, type DashBlock } from "./dashboard";
 import type ObdoistPlugin from "./main";
 import { asHandler } from "./dom";
 import type { ReminderOffset, ViewState } from "./model";
@@ -61,6 +62,10 @@ export interface Settings {
 	goalsLayout: GoalsLayout;
 	/** grid or a single line of day cells on the Habits page */
 	habitsLayout: HabitsLayout;
+	/** blocks of the Overview the user has hidden */
+	dashHidden: DashBlock[];
+	/** hours a day for tasks, the limit the Overview draws on each day. 0 = not set */
+	dayHours: number;
 	/** manual order of the goals (their keys); the rest follow alphabetically */
 	goalOrder: string[];
 	/** ids of the custom filters this user keeps in the sidebar. Personal: the filters themselves are notes. */
@@ -262,6 +267,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	views: {},
 	goalsLayout: { ...DEFAULT_GOALS_LAYOUT },
 	habitsLayout: { ...DEFAULT_HABITS_LAYOUT },
+	dashHidden: [],
+	dayHours: 0,
 	goalOrder: [],
 	sidebarFilters: [],
 	projectOrder: [],
@@ -516,6 +523,24 @@ export class ObdoistSettingTab extends PluginSettingTab {
 			});
 			tog.toggleEl.setAttr("aria-label", t("set.restToggle"));
 		});
+		new Setting(el)
+			.setName(t("set.dayHours"))
+			.setDesc(t("set.dayHours.desc"))
+			.addText((x) => {
+				const show = () => x.setValue(s.dayHours ? String(s.dayHours) : "");
+				show();
+				x.setPlaceholder("—");
+				x.inputEl.type = "number";
+				x.inputEl.min = "0";
+				x.inputEl.max = "24";
+				x.inputEl.step = "0.5";
+				x.inputEl.addEventListener("change", asHandler(async () => {
+					s.dayHours = dayHoursSetting(x.inputEl.value);
+					show();
+					await save();
+					this.plugin.refreshViews();
+				}));
+			});
 		new SettingGroup(el)
 			.addClass("tdt-setting-group")
 			.addSetting((setting) =>
