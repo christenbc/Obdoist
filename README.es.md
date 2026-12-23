@@ -93,7 +93,7 @@ La **[guía de Obdoist](https://github.com/christenbc/Obdoist/blob/main/docs/gui
 Obdoist se conecta a internet en dos casos, ambos opcionales y apagados hasta que los configures:
 
 - **Calendarios suscritos.** Los enlaces ICS que añades se descargan directamente de su dirección.
-- **Obdoist Pro (próximamente).** Una cuenta opcional, 36 € al año a través de Paddle, para recibir recordatorios por email con Obsidian cerrado y sincronizar en los dos sentidos con Google Calendar u Outlook. Cuando entras en la cuenta, `https://connect.obdoist.com` recibe los títulos, las horas y los proyectos de los recordatorios de las próximas 48 horas, los nombres y el `email` de tus notas de miembro y, si activas la sincronización de calendario, el título, el inicio, la duración, los recordatorios, la prioridad y la repetición de las tareas sincronizadas, y si están hechas. Las rutas de archivo, el texto de las notas y los comentarios se quedan en tu vault.
+- **Obdoist Pro (próximamente).** Una cuenta opcional, de pago a través de Paddle, para recibir recordatorios por email con Obsidian cerrado y sincronizar en los dos sentidos con Google Calendar u Outlook. Cuando entras en la cuenta, `https://connect.obdoist.com` recibe los títulos, las horas y los proyectos de los recordatorios de las próximas 48 horas, los nombres y el `email` de tus notas de miembro y, si activas la sincronización de calendario, el título, el inicio, la duración, los recordatorios, la prioridad y la repetición de las tareas sincronizadas, y si están hechas. Las rutas de archivo, el texto de las notas y los comentarios se quedan en tu vault.
 
 Los detalles están en la [guía](https://github.com/christenbc/Obdoist/blob/main/docs/guide.es.md#red-y-privacidad).
 
