@@ -93,7 +93,7 @@ Le **[guide d'Obdoist](https://github.com/christenbc/Obdoist/blob/main/docs/guid
 Obdoist contacte Internet dans deux cas, tous deux facultatifs et coupés jusqu'à ce que vous les régliez :
 
 - **Calendriers abonnés.** Les liens ICS que vous ajoutez sont téléchargés directement depuis leur adresse.
-- **Obdoist Pro (bientôt disponible).** Un compte facultatif, 36 € par an via Paddle, pour recevoir des rappels par e-mail quand Obsidian est fermé et synchroniser dans les deux sens avec Google Calendar ou Outlook. Une fois connecté, `https://connect.obdoist.com` reçoit les titres, les heures et les projets des rappels des prochaines 48 heures, les noms et l'`email` de vos notes de membre et, si vous activez la synchronisation de calendrier, le titre, le début, la durée, les rappels, la priorité et la répétition des tâches synchronisées, et si elles sont terminées. Les chemins de fichiers, le texte des notes et les commentaires restent dans votre coffre.
+- **Obdoist Pro (bientôt disponible).** Un compte facultatif, payant via Paddle, pour recevoir des rappels par e-mail quand Obsidian est fermé et synchroniser dans les deux sens avec Google Calendar ou Outlook. Une fois connecté, `https://connect.obdoist.com` reçoit les titres, les heures et les projets des rappels des prochaines 48 heures, les noms et l'`email` de vos notes de membre et, si vous activez la synchronisation de calendrier, le titre, le début, la durée, les rappels, la priorité et la répétition des tâches synchronisées, et si elles sont terminées. Les chemins de fichiers, le texte des notes et les commentaires restent dans votre coffre.
 
 Les détails sont dans le [guide](https://github.com/christenbc/Obdoist/blob/main/docs/guide.fr.md#réseau-et-confidentialité).
 

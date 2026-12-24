@@ -93,7 +93,7 @@ O **[guia do Obdoist](https://github.com/christenbc/Obdoist/blob/main/docs/guide
 O Obdoist entra na internet em dois casos, ambos opcionais e desligados até você configurá-los:
 
 - **Calendários assinados.** Os links ICS que você adiciona são baixados diretamente do endereço deles.
-- **Obdoist Pro (em breve).** Uma conta opcional, 36 € por ano pela Paddle, para receber lembretes por e-mail com o Obsidian fechado e sincronizar nos dois sentidos com o Google Calendar ou o Outlook. Quando você entra na conta, `https://connect.obdoist.com` recebe os títulos, as horas e os projetos dos lembretes das próximas 48 horas, os nomes e o `email` das suas notas de membro e, se você ligar a sincronização de calendário, o título, o início, a duração, os lembretes, a prioridade e a repetição das tarefas sincronizadas, e se estão feitas. Caminhos de arquivo, texto das notas e comentários ficam no seu cofre.
+- **Obdoist Pro (em breve).** Uma conta opcional, paga pela Paddle, para receber lembretes por e-mail com o Obsidian fechado e sincronizar nos dois sentidos com o Google Calendar ou o Outlook. Quando você entra na conta, `https://connect.obdoist.com` recebe os títulos, as horas e os projetos dos lembretes das próximas 48 horas, os nomes e o `email` das suas notas de membro e, se você ligar a sincronização de calendário, o título, o início, a duração, os lembretes, a prioridade e a repetição das tarefas sincronizadas, e se estão feitas. Caminhos de arquivo, texto das notas e comentários ficam no seu cofre.
 
 Os detalhes estão no [guia](https://github.com/christenbc/Obdoist/blob/main/docs/guide.pt-BR.md#rede-e-privacidade).
 
