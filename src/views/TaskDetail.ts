@@ -95,6 +95,7 @@ export class TaskDetailModal extends Modal {
 	private commentDeletes = new Set<string>(); // exact comment line
 	private newSubtasks: string[] = [];
 	private subtaskToggles = new Set<string>(); // exact sub-task line
+	private subtasksKeptOpen = new Set<string>(); // ones left open although everything under them got ticked
 	private doneToggled = false;
 	/** Last sub-task was completed in this draft, but the parent check was turned back off. */
 	private keepParentOpen = false;
@@ -178,6 +179,7 @@ export class TaskDetailModal extends Modal {
 		this.commentDeletes.clear();
 		this.newSubtasks = [];
 		this.subtaskToggles.clear();
+		this.subtasksKeptOpen.clear();
 		this.doneToggled = false;
 		this.keepParentOpen = false;
 		this.blockers = [...task.blockers];
@@ -415,6 +417,7 @@ export class TaskDetailModal extends Modal {
 			commentDeletes: [...this.commentDeletes],
 			newSubtasks: [...this.newSubtasks],
 			subtaskToggles: [...this.subtaskToggles],
+			keepOpenSubtasks: [...this.subtasksKeptOpen],
 			toggleDone: this.doneToggled || undefined,
 			keepParentOpen: this.keepParentOpen || undefined,
 			blockers: this.depDirty() ? { tasks: this.blockers, missing: this.missing } : undefined,
@@ -442,14 +445,26 @@ export class TaskDetailModal extends Modal {
 	private subtaskIsDone(s: Task): boolean {
 		if (!this.task.done && this.doneToggled) return true;
 		if (this.task.done && this.doneToggled && !this.task.cancelled && !s.cancelled) return false;
-		return this.subtaskToggles.has(s.raw) ? !s.done : s.done;
+		// ticking a sub-task ticks everything under it and unticking it reopens them; the outermost tick wins
+		let above: Task | undefined;
+		for (let p = s.parent; p && p !== this.task; p = p.parent) if (this.subtaskToggles.has(p.raw)) above = p;
+		if (above) return s.cancelled ? s.done : !above.done;
+		if (this.subtaskToggles.has(s.raw)) return !s.done;
+		return s.done || (!this.subtasksKeptOpen.has(s.raw) && this.completedByChildren(s));
+	}
+
+	/** The draft just ticked the last open sub-task under `s`, so `s` is done too. */
+	private completedByChildren(s: Task): boolean {
+		const active = s.subtasks.filter((c) => !c.cancelled);
+		if (s.isBlocked || !active.some((c) => !c.done && this.subtaskIsDone(c))) return false;
+		return active.every((c) => this.subtaskIsDone(c));
 	}
 
 	/** This draft just completed the last open sub-task, so the parent is done too. */
 	private childrenJustCompleted(): boolean {
 		if (this.keepParentOpen || this.doneToggled || this.task.done || this.task.isBlocked || this.newSubtasks.length) return false;
 		const active = this.task.subtasks.filter((s) => !s.cancelled);
-		if (!active.length || !active.some((s) => !s.done && this.subtaskToggles.has(s.raw))) return false;
+		if (!active.length || !active.some((s) => !s.done && this.subtaskIsDone(s))) return false;
 		return active.every((s) => this.subtaskIsDone(s));
 	}
 
@@ -604,10 +619,13 @@ export class TaskDetailModal extends Modal {
 			t("task.subtasks"),
 			subTotal ? `${doneCount}/${subTotal}` : "",
 			(subSec) => {
-				for (const s of task.subtasks) {
+				const renderSub = (into: HTMLElement, s: Task, depth: number) => {
 					const isDone = subDone(s);
 					const showCancelled = s.cancelled && isDone;
-					const r = subSec.createDiv({ cls: `tdt-sub${isDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${this.subtaskToggles.has(s.raw) ? " is-pending" : ""}` });
+					// every level, threaded to its parent as in the list
+					const wrap = into.createDiv({ cls: depth ? "tdt-item is-sub" : "tdt-item is-sub is-root" });
+					if (depth) wrap.style.setProperty("--tdt-depth", String(depth));
+					const r = wrap.createDiv({ cls: `tdt-sub${isDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${isDone !== s.done ? " is-pending" : ""}` });
 					const lockedSub = !isDone && s.isBlocked;
 					const childProgress = showsAsInProgress({ ...s, done: isDone, inProgress: s.inProgress && !this.subtaskToggles.has(s.raw) }, (c) => this.subtaskIsDone(c));
 					const c = r.createEl("button", {
@@ -618,11 +636,15 @@ export class TaskDetailModal extends Modal {
 					setIcon(c.createSpan({ cls: "tdt-check-mark" }), showCancelled ? "minus" : "check");
 					c.addEventListener("click", () => {
 						if (completing || reopening) return;
+						// a tick further up decides for everything under it
+						for (let p = s.parent; p && p !== task; p = p.parent) if (this.subtaskToggles.has(p.raw)) return;
 						if (lockedSub) {
 							new Notice(t("task.completeBlocked"));
 							return;
 						}
 						if (this.subtaskToggles.has(s.raw)) this.subtaskToggles.delete(s.raw);
+						else if (this.subtasksKeptOpen.has(s.raw)) this.subtasksKeptOpen.delete(s.raw);
+						else if (!s.done && isDone) this.subtasksKeptOpen.add(s.raw); // ticked by its children: hold it open
 						else this.subtaskToggles.add(s.raw);
 						this.refresh();
 					});
@@ -634,7 +656,12 @@ export class TaskDetailModal extends Modal {
 						if (e.target === c || c.contains(e.target as Node)) return;
 						this.switchTo(s);
 					});
-				}
+					if (!s.subtasks.length) return;
+					wrap.addClass("is-open");
+					const kids = wrap.createDiv({ cls: "tdt-children" });
+					for (const k of s.subtasks) renderSub(kids, k, depth + 1);
+				};
+				for (const s of task.subtasks) renderSub(subSec, s, 0);
 				this.newSubtasks.forEach((title2, idx) => {
 					const r = subSec.createDiv({ cls: `tdt-sub is-pending is-new${completing ? " is-done" : ""}` });
 					r.createSpan({ cls: "tdt-check is-new-mark" });

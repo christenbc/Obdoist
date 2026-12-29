@@ -358,31 +358,33 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
    one separator, below all of them. 6px is the row's padding, 28px one level of indent, --tdt-mid the circle's centre */
 .tdt-item {
 	position: relative;
-	--tdt-pad: 8px; --tdt-circle: 20px;
+	--tdt-inset: 6px; --tdt-pad: 8px; --tdt-circle: 20px;
 	--tdt-mid: calc(var(--tdt-pad) + 1px + var(--tdt-circle) / 2);
 	--tdt-thread: var(--background-modifier-border-hover);
 }
 .tdt-item.is-plain { --tdt-mid: calc(var(--tdt-pad) + max(24px, calc(var(--font-ui-medium) * 1.35)) / 2); }
-.tdt-item > .tdt-row { border-bottom: 0; }
+.tdt-item > .tdt-row, .tdt-item > .tdt-sub { border-bottom: 0; }
 .tdt-item.is-root { border-bottom: 1px solid var(--background-modifier-border); }
 /* the elbow into each sub-task, the line going on to the next one, and the stem under the parent's circle */
 .tdt-children > .tdt-item::before,
 .tdt-children > .tdt-item:not(:last-child)::after,
-.tdt-item.is-open > .tdt-row::after {
+.tdt-item.is-open > .tdt-row::after,
+.tdt-item.is-open > .tdt-sub::after {
 	content: ""; position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box;
 	border-left: 2px solid var(--tdt-thread);
 }
 .tdt-children > .tdt-item::before,
 .tdt-children > .tdt-item:not(:last-child)::after {
-	top: 0; left: calc(6px + (var(--tdt-depth, 0) - 1) * 28px + var(--tdt-circle) / 2 - 1px);
+	top: 0; left: calc(var(--tdt-inset) + (var(--tdt-depth, 0) - 1) * 28px + var(--tdt-circle) / 2 - 1px);
 }
 .tdt-children > .tdt-item::before {
 	width: calc(26px - var(--tdt-circle) / 2); height: calc(var(--tdt-mid) + 1px);
 	border-bottom: 2px solid var(--tdt-thread); border-bottom-left-radius: 9px;
 }
 .tdt-children > .tdt-item:not(:last-child)::after { bottom: 0; }
-.tdt-item.is-open > .tdt-row::after {
-	left: calc(6px + var(--tdt-depth, 0) * 28px + var(--tdt-circle) / 2 - 1px);
+.tdt-item.is-open > .tdt-row::after,
+.tdt-item.is-open > .tdt-sub::after {
+	left: calc(var(--tdt-inset) + var(--tdt-depth, 0) * 28px + var(--tdt-circle) / 2 - 1px);
 	top: calc(var(--tdt-mid) + var(--tdt-circle) / 2 + 3px); bottom: 0;
 }
 .tdt-hl[data-highlight="red"] { --highlight-background: var(--highlight-background-red, color-mix(in srgb, var(--color-red) 30%, transparent)); }
@@ -792,6 +794,16 @@ textarea.tdt-autosize { height: var(--tdt-h, auto); }
 .tdt-sub, .tdt-dep { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); cursor: pointer; }
 .tdt-sub.is-done .tdt-sub-title, .tdt-dep.is-done .tdt-dep-title { text-decoration: line-through; color: var(--text-faint); }
 .tdt-sub-title, .tdt-dep-title { flex: 1; min-width: 0; }
+/* the dialog's sub-tasks are threaded like the list's: the circle sits on the first line, where the elbow meets it */
+.tdt-item.is-sub {
+	--tdt-inset: 0px; --tdt-pad: 6px;
+	--tdt-first: calc(var(--tdt-circle) + 4px);
+	--tdt-mid: calc(var(--tdt-pad) + var(--tdt-first) / 2);
+}
+.tdt-item.is-sub > .tdt-sub { position: relative; align-items: flex-start; padding-inline-start: calc(var(--tdt-depth, 0) * 28px); }
+.tdt-item.is-sub > .tdt-sub > button.tdt-check { --tdt-check-size: var(--tdt-circle); margin-top: calc((var(--tdt-first) - var(--tdt-circle)) / 2); }
+.tdt-item.is-sub > .tdt-sub > .tdt-sub-title { line-height: 1.35; padding-block: calc((var(--tdt-first) - 1.35em) / 2); }
+.tdt-item.is-sub > .tdt-sub > .tdt-chip { min-height: var(--tdt-first); }
 .tdt-dep.is-missing { color: var(--tdt-orange); cursor: default; }
 .tdt-inline-input { width: 100%; margin-top: 6px; }
 .tdt-settled-toggles { display: flex; flex-direction: column; align-items: flex-start; margin-top: 8px; }

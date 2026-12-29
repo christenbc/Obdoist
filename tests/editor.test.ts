@@ -857,6 +857,26 @@ describe("members and comment authors", () => {
 	});
 });
 
+describe("saveDetails with sub-tasks of sub-tasks", () => {
+	const SRC = ["- [ ] top", "\t- [ ] middle", "\t\t- [ ] leaf one", "\t\t- [ ] leaf two", "\t- [ ] other"].join("\n");
+	const ticks = ["\t\t- [ ] leaf one", "\t\t- [ ] leaf two"];
+
+	it("completes the sub-task in between once the ticks under it leave nothing open", async () => {
+		const ctx = setup({ "a.md": SRC });
+		await ctx.ed.saveDetails(ctx.find("top"), { subtaskToggles: ticks });
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		for (const n of [1, 2, 3]) expect(lines[n]).toMatch(/\[x\]/);
+		expect(lines[0]).toBe("- [ ] top"); // "other" is still open
+		expect(lines[4]).toBe("\t- [ ] other");
+	});
+
+	it("leaves it open when the dialog says so", async () => {
+		const ctx = setup({ "a.md": SRC });
+		await ctx.ed.saveDetails(ctx.find("top"), { subtaskToggles: ticks, keepOpenSubtasks: ["\t- [ ] middle"] });
+		expect(ctx.vault.files.get("a.md")!.split("\n")[1]).toBe("\t- [ ] middle");
+	});
+});
+
 describe("saveDetails applies everything in one write", () => {
 	const SRC = [
 		"- [ ] parent #a ⏳ 2026-11-12",

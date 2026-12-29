@@ -203,6 +203,8 @@ export interface DetailEdits {
 	subtaskToggles?: string[];
 	/** complete or reopen the task itself */
 	toggleDone?: boolean;
+	/** sub-tasks (exact lines) to leave open although everything under them was just ticked */
+	keepOpenSubtasks?: string[];
 	/** the last sub-task was completed, but the parent should stay open */
 	keepParentOpen?: boolean;
 	/** final blockers (existing and new) plus unresolved ids to keep */
@@ -1275,8 +1277,11 @@ export class TaskEditor {
 			// sub-task toggles and comment edits/deletes touch existing lines: run bottom to top so indices stay valid.
 			// bubble is off here: a new sub-task later in this save must count before the parent can complete.
 			const ops: { j: number; run: () => void }[] = [];
+			// sub-tasks in between, which a tick under them may complete (the task itself is seen to further down)
+			const between = new Map<number, string>();
 			for (const raw of opts.subtaskToggles ?? []) {
 				const j = find(raw);
+				for (let k = this.parentTaskIndex(lines, j); k > i; k = this.parentTaskIndex(lines, k)) between.set(k, lines[k]);
 				ops.push({ j, run: () => this.toggleLine(lines, j, { bubble: false }) });
 			}
 			for (const e of opts.commentEdits ?? []) {
@@ -1298,6 +1303,16 @@ export class TaskEditor {
 			}
 			for (const op of ops.sort((a, b) => b.j - a.j)) op.run();
 			refresh();
+
+			// deepest first, so that one level completing can complete the next
+			for (const [, raw] of [...between].sort((a, b) => b[0] - a[0])) {
+				const j = lines.indexOf(raw, i + 1);
+				if (j < 0 || j > end || opts.keepOpenSubtasks?.includes(raw)) continue;
+				const cur = parseLine(raw);
+				if (!cur || isDoneStatus(cur.status) || this.unfinishedBlocker(cur) || !this.openChildrenDone(lines, j)) continue;
+				this.toggleLine(lines, j, { habit: this.habitsOn(), bubble: false }, bubbled);
+				refresh();
+			}
 
 			if (opts.description !== undefined) {
 				this.applyDescription(lines, i, end, opts.description);
