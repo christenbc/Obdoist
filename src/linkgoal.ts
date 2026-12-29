@@ -1,6 +1,6 @@
 import { alignsTo, type Goal } from "./goals";
 import type { Task } from "./model";
-import { plainTitle } from "./parentmatch";
+import { compareTitles, plainTitle } from "./parentmatch";
 import { norm } from "./query";
 
 /** How many matches the picker shows before asking for a narrower search. */
@@ -18,7 +18,7 @@ export function linkCandidates(tasks: Task[], goal: Goal, query: string): { show
 	const pool = tasks.filter((t) => !t.cancelled && !alignsTo(t, goal));
 	const q = norm(query.trim());
 	const matched = q ? pool.filter((t) => linkHaystack(t).includes(q)) : pool;
-	matched.sort((a, b) => linkRank(a) - linkRank(b) || taskLinkTitle(a).localeCompare(taskLinkTitle(b)));
+	matched.sort((a, b) => linkRank(a) - linkRank(b) || compareTitles(taskLinkTitle(a), taskLinkTitle(b)));
 	return { shown: matched.slice(0, LINK_PAGE), total: matched.length };
 }
 

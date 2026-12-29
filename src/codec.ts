@@ -25,6 +25,23 @@ const TASK_LINE_RE = /^(\s*)([-*+])\s+\[(.)\](?:\s+(.*))?$/;
 const BULLET_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 const TS_RE = /^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?):\s?(.*)$/;
 
+/** A wikilink or inline code: an emoji in there is part of a name, not a field. */
+const LITERAL_RE = /\[\[[^\]]*\]\]|`[^`]*`/g;
+/** 🧭 and 🎯 are also everyday emoji: they are fields only with their value (`🧭 [[Note]]`, `🎯 3`). */
+const PLAIN_EMOJI_RE = /🧭(?!\uFE0F?\s*\[\[)|🎯(?!\uFE0F?\s*\d{1,2}(?=\s*(?:$|#|\p{Extended_Pictographic})))/gu;
+const MARKER_LIST = MARKERS.split("|");
+/** One private-use stand-in per marker, so no field regex sees an emoji that is only text. */
+const mask = (emoji: string) => String.fromCharCode(0xe000 + MARKER_LIST.indexOf(emoji));
+
+/** Hide the marker emoji that are text, while a line is read or patched. `unhideEmoji` puts them back. */
+export function hideEmoji(text: string): string {
+	return text.replace(PLAIN_EMOJI_RE, mask).replace(LITERAL_RE, (span) => span.replace(new RegExp(MARKERS, "gu"), mask));
+}
+
+export function unhideEmoji(text: string): string {
+	return text.replace(/[\ue000-\ue0ff]/g, (c) => MARKER_LIST[c.charCodeAt(0) - 0xe000] ?? c);
+}
+
 const tok = (emoji: string, value: string) => new RegExp(`${emoji}${VS}\\s*${value}`, "u");
 const DATE = "(\\d{4}-\\d{2}-\\d{2})";
 const RE = {
@@ -72,7 +89,7 @@ export function linkName(target: string): string {
 function parseAssignee(body: string): string | undefined {
 	const m = RE.assignee.exec(body);
 	if (!m) return undefined;
-	const name = m[1] !== undefined ? linkName(m[1]) : m[2];
+	const name = unhideEmoji(m[1] !== undefined ? linkName(m[1]) : m[2]);
 	return name || undefined;
 }
 
@@ -188,7 +205,7 @@ function parseTarget(s: string | undefined): number | undefined {
 function parseGoal(body: string): string | undefined {
 	const m = RE.goal.exec(body);
 	if (!m?.[1]) return undefined;
-	const name = linkName(m[1]);
+	const name = unhideEmoji(linkName(m[1]));
 	return name || undefined;
 }
 
@@ -196,10 +213,14 @@ export function parseLine(line: string): ParsedLine | null {
 	const m = TASK_LINE_RE.exec(line);
 	if (!m) return null;
 	const [, indent, , status] = m;
-	const [body, blockId] = splitBlockId(m[4] ?? "");
+	const [rawBody, blockId] = splitBlockId(m[4] ?? "");
+	const body = hideEmoji(rawBody);
 	const idx = body.search(MARKER_RE);
-	const titleRaw = (idx === -1 ? body : body.slice(0, idx)).trim();
-	const g = (re: RegExp) => re.exec(body)?.[1];
+	const titleRaw = unhideEmoji((idx === -1 ? body : body.slice(0, idx)).trim());
+	const g = (re: RegExp) => {
+		const value = re.exec(body)?.[1];
+		return value === undefined ? undefined : unhideEmoji(value);
+	};
 	const prio = /🔺/u.test(body) ? 1 : /⏫/u.test(body) ? 2 : /🔼/u.test(body) ? 3 : 4;
 	const blocked = g(RE.blockedBy);
 	return {
@@ -224,7 +245,7 @@ export function parseLine(line: string): ParsedLine | null {
 		id: g(RE.id),
 		blockedBy: blocked ? blocked.split(",").filter(Boolean) : [],
 		assignee: parseAssignee(body),
-		labels: extractLabels(body),
+		labels: extractLabels(body).map(unhideEmoji),
 	};
 }
 
@@ -331,7 +352,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 	const [, indent, bullet, status] = m;
 	const [bodyWithSpace, blockId0] = splitBlockId(m[4] ?? "");
 	let blockId = blockId0;
-	let body = bodyWithSpace;
+	let body = hideEmoji(bodyWithSpace);
 	let newStatus = status;
 
 	if (patch.status !== undefined) newStatus = patch.status;
@@ -339,7 +360,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 	if (patch.title !== undefined) {
 		const idx = body.search(MARKER_RE);
 		const tail = idx === -1 ? "" : body.slice(idx);
-		const t = patch.title.trim();
+		const t = hideEmoji(patch.title.trim());
 		body = tail ? (t ? `${t} ${tail}` : tail) : t;
 	}
 	if (patch.labels !== undefined) {
@@ -347,7 +368,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 		const idx = body.search(MARKER_RE);
 		const head = (idx === -1 ? body : body.slice(0, idx)).trim();
 		const tail = idx === -1 ? "" : body.slice(idx);
-		const newHead = [head, ...patch.labels.map((l) => `#${l.replace(/^#/, "")}`)].filter(Boolean).join(" ");
+		const newHead = [head, ...patch.labels.map((l) => `#${hideEmoji(l.replace(/^#/, ""))}`)].filter(Boolean).join(" ");
 		body = tail ? `${newHead} ${tail}`.trim() : newHead;
 	}
 	for (const f of ["due", "scheduled", "start", "doneDate"] as DateField[]) {
@@ -366,7 +387,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 	if (patch.target !== undefined) body = setToken(body, "🎯", RE.target, patch.target === null ? null : String(patch.target), afterGoalOrTitle);
 	if (patch.goal !== undefined) {
 		const name = patch.goal ? linkName(patch.goal) : "";
-		body = setToken(body, "🧭", RE.goal, name ? `[[${name}]]` : null, placeGoal);
+		body = setToken(body, "🧭", RE.goal, name ? hideEmoji(`[[${name}]]`) : null, placeGoal);
 	}
 	if (patch.habitId !== undefined && (!blockId || HABIT_ID_RE.test(blockId))) blockId = patch.habitId ? ` ^${patch.habitId}` : "";
 	if (patch.assignee !== undefined) {
@@ -378,7 +399,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 					? b.replace(RE.time, (m) => `${m} ${text}`)
 					: insertAfterTitle(b, text);
 		const name = patch.assignee ? linkName(patch.assignee) : "";
-		body = setToken(body, "👤", RE.assignee, name ? `[[${name}]]` : null, afterTimes);
+		body = setToken(body, "👤", RE.assignee, name ? hideEmoji(`[[${name}]]`) : null, afterTimes);
 	}
 	if (patch.reminders !== undefined) {
 		const value = mergeReminderValue(body.match(RE.reminders)?.[1], patch.reminders);
@@ -401,7 +422,7 @@ export function patchLine(line: string, patch: LinePatch): string {
 	}
 	// A repeating task has a date (⏳, or a lone 📅) and no deadline. 📅 beside ⏳ is the deadline, so it goes.
 	if (RE.recurrence.test(body) && RE.scheduled.test(body) && RE.due.test(body)) body = removeToken(body, RE.due);
-	body = body.replace(/\s+$/, "");
+	body = unhideEmoji(body.replace(/\s+$/, ""));
 	const head = `${indent}${bullet} [${newStatus}]`;
 	return body ? `${head} ${body}${blockId}` : `${head}${blockId}`;
 }

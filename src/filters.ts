@@ -4,6 +4,7 @@ import { locale, t } from "./i18n";
 import { compileFilter, norm, searchWords } from "./query";
 import { goalKey, type Goal } from "./goals";
 import { memberKey, type Member } from "./members";
+import { compareTitles } from "./parentmatch";
 import type { CustomFilter, NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
 
@@ -228,7 +229,7 @@ export function sortTasks(list: Task[], view: ViewState): Task[] {
 			// newest first when descending; a task with no ➕ goes last either way
 			if (!a.created !== !b.created) return a.created ? -1 : 1;
 			r = createdKey(a).localeCompare(createdKey(b)) * -dir;
-		} else r = a.title.localeCompare(b.title) * -dir;
+		} else r = compareTitles(a.title, b.title) * -dir;
 		if (r) return r;
 		// same primary key: earlier date, then earlier time, then when the task was created.
 		// A date sort follows its direction for that last step, so newest-first reverses it too.

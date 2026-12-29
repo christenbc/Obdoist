@@ -1,5 +1,6 @@
 import { addDays, addMonths, diffDays, parseYmd, startOfWeek, weekday } from "./dates";
 import { periodOf, scheduleAt, type HabitLog, type ScheduleSeg } from "./habitlog";
+import { compareTitles } from "./parentmatch";
 import { nthWeekday, parseRecurrence, step, withinEnd, type Rule } from "./recurrence";
 
 /**
@@ -525,7 +526,7 @@ export function filterHabits<T extends { project?: string; goal?: string }>(rows
 /** Order by the chosen field. A habit without that value goes last either way; the title breaks ties. */
 export function sortHabits<T extends HabitListRow>(rows: T[], layout: HabitsLayout): T[] {
 	const dir = layout.descending ? -1 : 1;
-	const byName = (a: T, b: T) => a.title.localeCompare(b.title);
+	const byName = (a: T, b: T) => compareTitles(a.title, b.title);
 	const text = (pick: (row: T) => string) => (a: T, b: T) => {
 		const x = pick(a);
 		const y = pick(b);
@@ -585,5 +586,5 @@ export function summarize(logs: HabitLog[], todayS: string, weekStart: number): 
 			target: scheduleAt(log, todayS)?.target,
 			stats: habitStats(log, todayS, weekStart),
 		}))
-		.sort((a, b) => a.title.localeCompare(b.title));
+		.sort((a, b) => compareTitles(a.title, b.title));
 }
