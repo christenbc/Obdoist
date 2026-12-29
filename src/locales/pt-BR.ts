@@ -124,6 +124,7 @@ export const ptBR: Dict = {
 	"members.title": "Membros",
 	"members.empty": "Ainda não há membros. Crie um com o botão +.",
 	"member.add": "Novo membro",
+	"member.addRow": "Adicionar membro",
 	"member.new": "Novo membro",
 	"member.edit": "Editar membro",
 	"member.delete": "Excluir membro",

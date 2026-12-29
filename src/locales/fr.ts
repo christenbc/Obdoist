@@ -124,6 +124,7 @@ export const fr: Dict = {
 	"members.title": "Membres",
 	"members.empty": "Pas encore de membres. Créez-en un avec le bouton +.",
 	"member.add": "Nouveau membre",
+	"member.addRow": "Ajouter un membre",
 	"member.new": "Nouveau membre",
 	"member.edit": "Modifier le membre",
 	"member.delete": "Supprimer le membre",

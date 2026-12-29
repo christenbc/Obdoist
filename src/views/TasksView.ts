@@ -954,6 +954,17 @@ export class TasksView extends ItemView {
 		row.createDiv({ cls: "tdt-toprow-spacer" });
 
 		const n = this.nav;
+		// on a phone or tablet the sidebar, with its "add task", is usually tucked away. The pages left out list other things
+		if (Platform.isMobile && !["filters", "members", "goals", "habits", "habit"].includes(n.type)) {
+			const add = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("nav.addTask") } });
+			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
+			this.registerDomEvent(add, "click", () => this.plugin.openQuickAdd(this.contextPrefill()));
+		}
+		if (n.type === "members") {
+			const add = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("member.add") } });
+			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
+			this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());
+		}
 		if (n.type === "custom" && this.customFilter(n.id)) {
 			const f = this.customFilter(n.id)!;
 			const edit = row.createEl("button", { cls: "clickable-icon tdt-filter-edit", attr: { "aria-label": t("filter.edit"), type: "button" } });
@@ -1556,11 +1567,6 @@ export class TasksView extends ItemView {
 		const idx = this.plugin.index;
 		const s = this.plugin.settings;
 		const wrap = el.createDiv({ cls: "tdt-filters tdt-members" });
-		// the page title is already "Members": this row only holds the add button
-		const head = wrap.createDiv({ cls: "tdt-filters-titlerow" });
-		const add = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("member.add"), type: "button" } });
-		setIcon(add, "plus");
-		this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());
 		const list = wrap.createDiv({ cls: "tdt-filters-list" });
 		const q = this.viewQuery().trim();
 		const members = idx.members.filter((m) => matchesSearch([m.name, m.email], q));
@@ -1605,6 +1611,11 @@ export class TasksView extends ItemView {
 				if (e.key === "Enter") new MemberDialog(this.plugin, m).open();
 			});
 		}
+		// like "Add task" at the end of a task list
+		const addRow = wrap.createEl("button", { cls: "tdt-add-inline", type: "button" });
+		setIcon(addRow.createSpan({ cls: "tdt-ico" }), "plus");
+		addRow.createSpan({ text: t("member.addRow") });
+		this.registerDomEvent(addRow, "click", () => new MemberDialog(this.plugin).open());
 	}
 
 	/** What a Layout filter says, in words (a member key becomes the member's name). */

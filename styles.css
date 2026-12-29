@@ -285,6 +285,10 @@ button.tdt-view-search-clear:hover { color: var(--text-normal); }
 .tdt-root.is-compact .tdt-view-search.is-open { width: 120px; }
 .tdt-ico { display: inline-flex; }
 .tdt-ico svg { width: 15px; height: 15px; }
+/* the header's page actions (new goal, edit, open note…) are Obsidian icon buttons, which on mobile draw larger and so
+   heavier icons than the buttons beside them: same size for all. The menu button and the history arrows stay as they are */
+.tdt-toprow button.clickable-icon:not(.tdt-menu-btn, .tdt-hist-btn) { height: auto; padding: 6px 8px; }
+.tdt-toprow button.clickable-icon:not(.tdt-menu-btn, .tdt-hist-btn) svg { width: 15px; height: 15px; }
 
 .tdt-content {
 	flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
@@ -998,7 +1002,6 @@ button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
 .tdt-root.is-compact button.tdt-cal-seg-btn { padding: 8px 2px; min-height: 40px; }
 /* ------------------------------------------------------------ custom filters */
 .tdt-filters-titlerow { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; }
-.tdt-members .tdt-filters-titlerow { justify-content: flex-end; }
 .tdt-filters-titlerow .tdt-filters-title { margin: 0; }
 .tdt-filter-more { opacity: 0.75; }
 .tdt-filters-row:hover .tdt-filter-more, .tdt-filter-more:hover, .tdt-filter-more:focus-visible { opacity: 1; }
@@ -1792,6 +1795,9 @@ button.tdt-dash-project:focus-visible {
 
 /* members page and dialog */
 .tdt-member-row .tdt-avatar { flex: none; }
+/* the "Add member" row: its "+" sits under the avatars and its text under the names */
+.tdt-members button.tdt-add-inline { gap: 10px; padding-inline: 6px; }
+.tdt-members button.tdt-add-inline .tdt-ico { width: 22px; justify-content: center; }
 .tdt-member-me { padding: 0 8px; border-radius: 99px; background: var(--tdt-accent-soft); color: var(--tdt-accent); font-size: var(--font-ui-smaller); }
 .tdt-member-dialog .tdt-field { margin-bottom: 12px; }
 .tdt-member-dialog .tdt-field input[type="text"] { width: 100%; }
