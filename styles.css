@@ -354,8 +354,7 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-row.is-plain > button.tdt-check { margin-top: calc((var(--tdt-first) - var(--tdt-check-size)) / 2); }
 .tdt-hl { background-color: var(--highlight-background, var(--text-highlight-bg)); color: inherit; }
 
-/* sub-tasks hang from their parent by a line, as replies do in a comment thread, and a task with its sub-tasks has
-   one separator, below all of them. 6px is the row's padding, 28px one level of indent, --tdt-mid the circle's centre */
+/* sub-tasks hang from their parent by a line, as replies do in a comment thread. 6px is the row's padding, 28px one level of indent, --tdt-mid the circle's centre */
 .tdt-item {
 	position: relative;
 	--tdt-inset: 6px; --tdt-pad: 8px; --tdt-circle: 20px;
@@ -365,6 +364,13 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-item.is-plain { --tdt-mid: calc(var(--tdt-pad) + max(24px, calc(var(--font-ui-medium) * 1.35)) / 2); }
 .tdt-item > .tdt-row, .tdt-item > .tdt-sub { border-bottom: 0; }
 .tdt-item.is-root { border-bottom: 1px solid var(--background-modifier-border); }
+/* a rule above every sub-task, parting it from its parent and its siblings; it starts at the sub-task's own indent so
+   that it does not cross the thread lines */
+.tdt-children > .tdt-item > .tdt-row::before,
+.tdt-children > .tdt-item > .tdt-sub::before {
+	content: ""; position: absolute; top: 0; right: 0; left: calc(var(--tdt-inset) + var(--tdt-depth, 0) * 28px);
+	border-top: 1px solid var(--background-modifier-border); pointer-events: none;
+}
 /* the elbow into each sub-task, the line going on to the next one, and the stem under the parent's circle */
 .tdt-children > .tdt-item::before,
 .tdt-children > .tdt-item:not(:last-child)::after,
