@@ -2030,11 +2030,11 @@ button.tdt-goal-name:hover { color: var(--text-accent); }
 .tdt-goal-signal-badge {
 	flex: none; display: inline-flex; align-items: center; justify-content: center;
 	width: 34px; height: 34px; border-radius: 10px;
-	background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
+	background: var(--background-primary); border: 1px solid color-mix(in srgb, var(--interactive-accent) 45%, transparent);
 	color: var(--interactive-accent);
 }
 .tdt-goal-signal.is-warn .tdt-goal-signal-badge {
-	background: color-mix(in srgb, var(--text-warning) 20%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--text-warning) 55%, transparent);
 	color: var(--text-warning);
 }
 .tdt-goal-signal-badge svg { width: 18px; height: 18px; }
@@ -2061,12 +2061,14 @@ button.tdt-goal-signal-btn {
 	box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: 600; cursor: pointer;
 }
 button.tdt-goal-signal-btn .tdt-ico { display: inline-flex; }
-button.tdt-goal-signal-btn .tdt-ico svg { width: 14px; height: 14px; }
+button.tdt-goal-signal-btn .tdt-ico svg { width: 15px; height: 15px; }
 button.tdt-goal-signal-btn:hover { background: color-mix(in srgb, var(--interactive-accent) 26%, var(--background-primary)); }
+/* ringed like the badge above it, or it gets lost in the tinted box */
 button.tdt-goal-signal-btn.is-drop {
-	background: transparent; border-color: var(--background-modifier-border);
+	background: var(--background-primary); border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent);
 	color: var(--text-muted); font-weight: 500;
 }
+.tdt-goal-signal.is-warn button.tdt-goal-signal-btn.is-drop { border-color: color-mix(in srgb, var(--text-warning) 55%, transparent); }
 button.tdt-goal-signal-btn.is-drop:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .tdt-goal-pct { min-width: 3em; text-align: end; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-goal-banner { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
@@ -2115,6 +2117,7 @@ button.tdt-goal-cover {
 }
 .tdt-goal-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 button.tdt-goal-edit { flex: none; }
+button.tdt-goal-edit svg { width: 15px; height: 15px; }
 /* the status icon is as big as the pencil's box, so the two line up */
 .tdt-goal-status { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--text-faint); }
 .tdt-goal-status svg { width: 18px; height: 18px; }
