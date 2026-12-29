@@ -8,7 +8,8 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 .tdt-root,
 .tdt-modal,
 .tdt-pop,
-.tdt-color-picker {
+.tdt-color-picker,
+.tdt-search-modal {
 	--tdt-accent: var(--interactive-accent);
 	--tdt-accent-soft: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
 	/* sidebar tinted with the accent, like Todoist's themed sidebar */
@@ -68,7 +69,8 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 .theme-dark .tdt-root,
 .theme-dark .tdt-modal,
 .theme-dark .tdt-pop,
-.theme-dark .tdt-color-picker {
+.theme-dark .tdt-color-picker,
+.theme-dark .tdt-search-modal {
 	--tdt-p1: #ff7066;
 	--tdt-p2: #ff9a14;
 	--tdt-p3: #5297ff;
@@ -505,7 +507,6 @@ button.tdt-empty-link:hover { color: var(--tdt-accent); border-color: var(--tdt-
 .tdt-filters-row .is-overdue { color: var(--tdt-red); }
 .tdt-filters-row .is-progress { color: var(--tdt-accent); }
 .tdt-filters-row .is-cancelled { color: var(--text-muted); }
-.tdt-search { width: 100%; margin: 6px 0 12px; }
 
 /* ---------------------------------------------------------------- board */
 .tdt-board {
@@ -689,6 +690,23 @@ button.tdt-reset {
 .tdt-root input[type="search"]:focus-visible {
 	box-shadow: none;
 }
+/* the search window: an Obsidian suggester. Its size and place are Obsidian's, which on a phone
+   keeps the field above the keyboard and the system's bottom bar */
+.tdt-found { display: flex; align-items: flex-start; gap: 10px; }
+.tdt-found-ico { display: inline-flex; flex: none; margin-top: 2px; color: var(--text-muted); }
+.tdt-found-ico svg { width: 16px; height: 16px; }
+.tdt-found.p1 .tdt-found-ico { color: var(--tdt-p1); }
+.tdt-found.p2 .tdt-found-ico { color: var(--tdt-p2); }
+.tdt-found.p3 .tdt-found-ico { color: var(--tdt-p3); }
+.tdt-found:is(.is-done, .is-cancelled) .tdt-found-ico { color: var(--text-faint); }
+.tdt-found:is(.is-done, .is-cancelled) .tdt-found-title { color: var(--text-muted); text-decoration: line-through; }
+.tdt-found-body { min-width: 0; flex: 1; }
+.tdt-found-title { overflow-wrap: anywhere; }
+/* a link in a title must not take the click away from the row */
+.tdt-found-title a { pointer-events: none; }
+.tdt-found-meta { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.tdt-found-meta .is-overdue { color: var(--tdt-red); }
+.tdt-found-desc { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdt-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .tdt-delete-actions { display: flex; gap: 8px; margin-left: auto; }
 .tdt-delete-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: 8px 0 0; }

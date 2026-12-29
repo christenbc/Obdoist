@@ -6,7 +6,7 @@ import { listedSubtasks, markCompletedWithAncestors, markRecentlyDone, unmarkRec
 import { locale, t } from "../i18n";
 import { memberKey } from "../members";
 import { appendHighlighted, renderInline } from "../inline";
-import { matchRanges, matchWindow } from "../query";
+import { matchRanges, matchWindow, searchWords } from "../query";
 import { plainTitle } from "../parentmatch";
 import { remindersText } from "../reminders";
 import { datePatch, taskDate, taskDeadline } from "../taskdates";
@@ -645,8 +645,10 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 	const titleText = task.title || task.titleRaw || "—";
 	renderInline(title, titleText, ctx.app, task.path, ctx.owner, ctx.query);
 	const q = ctx.query.trim();
-	if (q && !matchRanges(titleText, q).length) {
-		const line = task.description.find((d) => matchRanges(d, q).length > 0);
+	if (q) {
+		// words the title lacks may be why the task is here: show where the description has them
+		const missing = searchWords(q).filter((w) => !matchRanges(titleText, w).length);
+		const line = task.description.find((d) => missing.some((w) => matchRanges(d, w).length));
 		if (line) renderInline(body.createDiv({ cls: "tdt-match-note" }), matchWindow(line, q), ctx.app, task.path, ctx.owner, q);
 	}
 

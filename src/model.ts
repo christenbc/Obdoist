@@ -175,8 +175,7 @@ export type NavTarget =
 	| { type: "project"; name: string }
 	| { type: "label"; name: string }
 	| { type: "filter"; id: BuiltinFilterId }
-	| { type: "custom"; id: string }
-	| { type: "search"; query: string };
+	| { type: "custom"; id: string };
 
 export function navKey(n: NavTarget): string {
 	switch (n.type) {
@@ -191,8 +190,6 @@ export function navKey(n: NavTarget): string {
 			return `habit:${n.id}`;
 		case "goal":
 			return `goal:${n.name}`;
-		case "search":
-			return "search";
 		default:
 			return n.type;
 	}

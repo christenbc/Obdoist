@@ -297,6 +297,15 @@ describe("matchRanges", () => {
 		expect(matchRanges("abc", "zzz")).toEqual([]);
 	});
 
+	it("marks each word, the name of a #label too, and joins what overlaps", () => {
+		expect(matchRanges("pintar la terraza", "terraza pintar")).toEqual([
+			[0, 6],
+			[10, 17],
+		]);
+		expect(matchRanges("huerto", "#huerto")).toEqual([[0, 6]]);
+		expect(matchRanges("terraza", "terr raza")).toEqual([[0, 7]]);
+	});
+
 	it("windows a long line around the first hit", () => {
 		const text = `${"x".repeat(80)} barniz ${"y".repeat(80)}`;
 		const windowed = matchWindow(text, "barniz", 4);

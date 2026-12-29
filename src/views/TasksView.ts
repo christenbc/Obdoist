@@ -82,8 +82,6 @@ interface PaneMemory {
 	sidebar: number;
 	/** Per-view text filter. Not written to settings. */
 	queries: Map<string, string>;
-	/** What the search page was looking for. */
-	search: string;
 	dash: DashState;
 }
 const paneMemory = new WeakMap<WorkspaceLeaf, PaneMemory>();
@@ -93,7 +91,7 @@ let lastClosed: PaneMemory | undefined;
 function memoryOf(leaf: WorkspaceLeaf): PaneMemory {
 	let m = paneMemory.get(leaf);
 	if (!m) {
-		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "", dash: { allProjects: false, graph: {} } };
+		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), dash: { allProjects: false, graph: {} } };
 		paneMemory.set(leaf, m);
 	}
 	return m;
@@ -116,7 +114,6 @@ export function parseNav(key: string | undefined): NavTarget {
 	if (key.startsWith("goal:")) return { type: "goal", name: key.slice(5) };
 	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
 	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "goals" || key === "habits" || key === "filters" || key === "members" || key === "completed") return { type: key };
-	if (key === "search") return { type: "search", query: "" };
 	return { type: "today" };
 }
 
@@ -174,9 +171,6 @@ export class TasksView extends ItemView {
 	async setState(state: { nav?: string }, result: Parameters<ItemView["setState"]>[1]): Promise<void> {
 		if (state?.nav) {
 			const next = parseNav(state.nav);
-			// back from a note opened from the results: the same search. Any other way in starts empty.
-			if (next.type === "search" && this.fresh) next.query = this.memory.search;
-			else this.memory.search = "";
 			this.fresh = false;
 			// ask Obsidian to push the previous state onto the leaf history
 			if (navKey(next) !== navKey(this.nav)) {
@@ -185,11 +179,9 @@ export class TasksView extends ItemView {
 				this.selection.clear();
 			}
 			this.nav = next;
-			if (navKey(next) !== "search") {
-				this.plugin.settings.lastNav = navKey(next);
-				window.clearTimeout(this.saveTimer);
-				this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
-			}
+			this.plugin.settings.lastNav = navKey(next);
+			window.clearTimeout(this.saveTimer);
+			this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
 			if (this.rootEl) {
 				this.setDrawer(false);
 				this.render();
@@ -267,7 +259,7 @@ export class TasksView extends ItemView {
 	}
 
 	go(nav: NavTarget): void {
-		if (navKey(nav) === navKey(this.nav) && nav.type !== "search") {
+		if (navKey(nav) === navKey(this.nav)) {
 			this.setDrawer(false);
 			return;
 		}
@@ -303,11 +295,6 @@ export class TasksView extends ItemView {
 		return this.memory.queries.get(navKey(this.nav)) ?? "";
 	}
 
-	/** Query that nested subtasks must match: the view field, or the global search page. */
-	private activeQuery(): string {
-		return this.nav.type === "search" ? this.nav.query : this.viewQuery();
-	}
-
 	private setViewQuery(q: string): void {
 		const key = navKey(this.nav);
 		if (q) this.memory.queries.set(key, q);
@@ -315,9 +302,9 @@ export class TasksView extends ItemView {
 		this.renderContent();
 	}
 
-	/** Task views get the field. The filters catalog and the global search page do not. */
+	/** Task views get the field. The filters catalog and the other pages do not. */
 	private showsViewSearch(n: NavTarget): boolean {
-		return n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
+		return n.type !== "filters" && n.type !== "members" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
 	}
 
 	private isSearchOpen(): boolean {
@@ -411,6 +398,24 @@ export class TasksView extends ItemView {
 		const sb = this.topEl.querySelector<HTMLElement>(".tdt-select-btn");
 		sb?.toggleClass("is-active", sel.selecting);
 		sb?.setAttr("aria-pressed", String(sel.selecting));
+	}
+
+	/** Sidebar entry that opens the search window over whatever is on screen. */
+	private searchItem(parent: HTMLElement): void {
+		const item = parent.createDiv({ cls: "tdt-nav-item", attr: { role: "button", tabindex: "0" } });
+		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), "search");
+		item.createSpan({ cls: "tdt-nav-label", text: t("nav.search") });
+		const open = () => {
+			this.setDrawer(false);
+			this.plugin.openSearch();
+		};
+		this.registerDomEvent(item, "click", open);
+		this.registerDomEvent(item, "keydown", (e) => {
+			if (e.key === "Enter" || e.key === " ") {
+				e.preventDefault();
+				open();
+			}
+		});
 	}
 
 	private navItem(
@@ -525,7 +530,6 @@ export class TasksView extends ItemView {
 		}
 		const go = () => {
 			if (Date.now() - menuShownAt < 600) return; // the tap that ends a long press is not a click
-			if (nav.type === "search") nav = { type: "search", query: "" };
 			this.go(nav);
 		};
 		this.registerDomEvent(item, "click", go);
@@ -717,7 +721,7 @@ export class TasksView extends ItemView {
 		});
 
 		const nav = sb.createDiv({ cls: "tdt-nav" });
-		this.navItem(nav, "search", t("nav.search"), { type: "search", query: "" });
+		this.searchItem(nav);
 		const inboxCount = idx.built
 			? countOpen(idx.activeTasks, (x) => !x.project && !x.parent)
 			: 0;
@@ -1072,7 +1076,7 @@ export class TasksView extends ItemView {
 				}),
 			);
 		}
-		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id))) {
+		if (n.type !== "filters" && n.type !== "members" && n.type !== "completed" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			// bulk edit: pick several tasks (Gantt labels are not task rows)
 			if (this.viewState().mode !== "gantt") {
 				const sb = row.createEl("button", { cls: `tdt-layout-btn tdt-select-btn${this.selection.selecting ? " is-active" : ""}`, type: "button", attr: { "aria-label": t("nav.select"), "aria-pressed": String(this.selection.selecting) } });
@@ -1183,8 +1187,6 @@ export class TasksView extends ItemView {
 				};
 				return t(titles[n.id] ?? `filters.${n.id}`);
 			}
-			case "search":
-				return t("nav.search");
 		}
 	}
 
@@ -1263,8 +1265,6 @@ export class TasksView extends ItemView {
 			this.renderFilters(el);
 		} else if (this.nav.type === "members") {
 			this.renderMembers(el);
-		} else if (this.nav.type === "search") {
-			this.renderSearch(el);
 		} else if (this.nav.type === "custom" && !this.customFilter(this.nav.id)) {
 			const box = el.createDiv({ cls: "tdt-empty" });
 			box.createEl("h3", { text: t("filter.notfound") });
@@ -1291,7 +1291,7 @@ export class TasksView extends ItemView {
 			nav: this.nav,
 			view,
 			visible,
-			query: this.activeQuery(),
+			query: this.viewQuery(),
 			openDetail: (task) => new TaskDetailModal(this.app, this.plugin, task).open(),
 			quickAdd: (o) => this.plugin.openQuickAdd(o),
 			setView: (patch) => this.setViewState({ ...view, ...patch }),
@@ -1301,10 +1301,10 @@ export class TasksView extends ItemView {
 		};
 	}
 
-	/** Tasks of archived projects only appear in that project, in Completed and in search. */
+	/** Tasks of archived projects only appear in that project, in Completed and in the search window. */
 	private poolFor(nav: NavTarget): Task[] {
 		const idx = this.plugin.index;
-		return nav.type === "project" || nav.type === "completed" || nav.type === "search" ? idx.all : idx.activeTasks;
+		return nav.type === "project" || nav.type === "completed" ? idx.all : idx.activeTasks;
 	}
 
 	private projectFile(name: string): TFile | null {
@@ -1724,7 +1724,7 @@ export class TasksView extends ItemView {
 
 	/** "Show completed (N)" and "Show cancelled (N)" under the list. */
 	private renderSettledToggles(el: HTMLElement, nav: NavTarget, view: ViewState, todayS: string): void {
-		if (nav.type === "completed" || nav.type === "filter" || nav.type === "search") return;
+		if (nav.type === "completed" || nav.type === "filter") return;
 		const box = el.createDiv({ cls: "tdt-settled-toggles" });
 		this.renderSettledToggle(box, view, todayS, "completed", nav);
 		this.renderSettledToggle(box, view, todayS, "cancelled", nav);
@@ -2121,30 +2121,5 @@ export class TasksView extends ItemView {
 				menu.showAtMouseEvent(e);
 			}, labelColor(this.plugin.settings.labelColors, name));
 		}
-	}
-
-	private renderSearch(el: HTMLElement): void {
-		const n = this.nav as { type: "search"; query: string };
-		const input = el.createEl("input", { cls: "tdt-search", type: "search", value: n.query, attr: { placeholder: t("search.ph") } });
-		const results = el.createDiv();
-		const run = () => {
-			results.empty();
-			const view = this.viewState();
-			const tasks = selectTasks({ type: "search", query: input.value }, this.plugin.index.all, today(), this.plugin.settings, { ...view, showCompleted: true, showCancelled: true });
-			if (!input.value.trim()) return;
-			if (!tasks.length) {
-				results.createDiv({ cls: "tdt-muted", text: t("empty.generic.desc") });
-				return;
-			}
-			const ctx = this.makeCtx(view, new Set(tasks));
-			renderList(results, groupTasks({ type: "search", query: input.value }, tasks, today(), { ...view, groupBy: "none" }), ctx);
-		};
-		this.registerDomEvent(input, "input", () => {
-			(this.nav as { query: string }).query = input.value;
-			this.memory.search = input.value;
-			run();
-		});
-		run();
-		window.setTimeout(() => input.focus({ preventScroll: true }), 0);
 	}
 }

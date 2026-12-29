@@ -30,6 +30,7 @@ import type { CalendarSync } from "./connect/calendarSync";
 import { startReminderWatch } from "./reminderwatch";
 import { clockSetting, pruneReminded, reminderSetting } from "./reminders";
 import { checkboxShapeOf, countSetting, DEFAULT_SETTINGS, hourSetting, inboxFileOf, ObdoistSettingTab, portSetting, type Settings } from "./settings";
+import { SearchModal } from "./views/SearchModal";
 import { TaskDetailModal } from "./views/TaskDetail";
 import { TasksView, VIEW_TYPE } from "./views/TasksView";
 import { hideUndoToast, showUndoToast } from "./views/UndoToast";
@@ -60,6 +61,8 @@ export default class ObdoistPlugin extends Plugin {
 	private legacyFilters: unknown[] | null = null;
 	/** "Me" as saved in `data.json`. `settings.me` is who "Me" is on this device (see `connect/me.ts`). */
 	private savedMe = "";
+	/** what the search window had typed; kept while Obsidian runs */
+	lastSearch = "";
 	meSource: MeSource = "manual";
 	private filterConflictShown = false;
 
@@ -109,6 +112,7 @@ export default class ObdoistPlugin extends Plugin {
 		this.addCommand({ id: "open", name: t("view.openCmd"), callback: () => void this.activateView() });
 		this.addCommand({ id: "undo", name: t("undo.cmd"), callback: () => void this.undoLast() });
 		this.addCommand({ id: "quick-add", name: t("view.quickAdd"), callback: () => this.openQuickAdd() });
+		this.addCommand({ id: "search", name: t("search.cmd"), callback: () => this.openSearch() });
 		for (const [id, nav] of [
 			["go-inbox", "inbox"],
 			["go-today", "today"],
@@ -558,6 +562,10 @@ export default class ObdoistPlugin extends Plugin {
 
 	openQuickAdd(prefill?: QuickAddPrefill): void {
 		new QuickAddModal(this.app, this, prefill).open();
+	}
+
+	openSearch(): void {
+		new SearchModal(this).open();
 	}
 
 	/** Commands that edit the task under the cursor in a note. They stay disabled on any other line. */

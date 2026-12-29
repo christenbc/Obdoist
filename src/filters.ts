@@ -1,7 +1,7 @@
 import { addDays, formatDateLabel } from "./dates";
 import { blocksSoon } from "./dashboard";
 import { locale, t } from "./i18n";
-import { compileFilter, norm } from "./query";
+import { compileFilter, norm, searchWords } from "./query";
 import { goalKey, type Goal } from "./goals";
 import { memberKey, type Member } from "./members";
 import type { CustomFilter, NavTarget, Section, Task, ViewState } from "./model";
@@ -157,15 +157,26 @@ export function selectTasks(
 			list = c && c.ok ? all.filter((x) => (c.includesDone || !isDone(x)) && c.test(x)) : [];
 			break;
 		}
-		case "search": {
-			const q = nav.query.trim().toLowerCase();
-			list = q ? all.filter((x) => includeSettled(x, view) && taskMatchesQuery(x, q)) : [];
-			break;
-		}
 		default:
 			list = [];
 	}
 	return applyViewFilters(list, view, settings.me);
+}
+
+/**
+ * The global search: every task that matches, finished ones and those of archived projects included.
+ * Open ones come first, and within each half the ones whose title matches.
+ */
+export function searchTasks(all: Task[], query: string, view: ViewState): Task[] {
+	const words = searchWords(query);
+	if (!words.length) return [];
+	// a `#label` is never in the title, so it does not count against it
+	const inTitle = words.filter((w) => !w.startsWith("#"));
+	const rank = (x: Task) => (x.done ? 2 : 0) + (inTitle.every((w) => norm(x.title).includes(w)) ? 0 : 1);
+	return sortTasks(
+		all.filter((x) => taskMatchesQuery(x, query)),
+		view,
+	).sort((a, b) => rank(a) - rank(b));
 }
 
 /** The open tasks of `tasks` whose date has passed, oldest first. A nested one counts on its own date. */
@@ -347,17 +358,17 @@ export function countOpen(all: Task[], pred: (t: Task) => boolean): number {
 	return n;
 }
 
-/** Case- and diacritic-insensitive match on title, labels, description and project. An empty query matches every task. */
+/**
+ * Case- and diacritic-insensitive match on title, labels, description, project and goal.
+ * Every word has to be found, each in any of them; `#name` also finds a label that starts with `name`.
+ * An empty query matches every task.
+ */
 export function taskMatchesQuery(task: Task, query: string): boolean {
-	const q = norm(query.trim());
-	if (!q) return true;
-	return (
-		norm(task.title).includes(q) ||
-		task.labels.some((l) => norm(l).includes(q)) ||
-		task.description.some((d) => norm(d).includes(q)) ||
-		norm(task.project ?? "").includes(q) ||
-		norm(task.goal ?? "").includes(q)
-	);
+	const words = searchWords(query);
+	if (!words.length) return true;
+	const labels = task.labels.map(norm);
+	const fields = [norm(task.title), ...labels, ...task.description.map(norm), norm(task.project ?? ""), norm(task.goal ?? "")];
+	return words.every((w) => fields.some((f) => f.includes(w)) || (w.startsWith("#") && labels.some((l) => l.startsWith(w.slice(1)))));
 }
 
 export function nestedSubtasks(task: Task, visible: Set<Task>, view: ViewState, query = ""): Task[] {
