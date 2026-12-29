@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/dates";
-import { DEFAULT_HABITS_LAYOUT, filterHabits, flexProgress, groupHabits, habitDays, habitSection, habitStats, habitUnits, habitsLayoutOf, isExpected, rateSeries, sortHabits, summarize, weeklyRates, type HabitListRow } from "../src/habits";
+import { DEFAULT_HABITS_LAYOUT, filterHabits, flexProgress, groupHabits, habitDays, habitSection, habitsPending, habitStats, habitUnits, habitsLayoutOf, isExpected, rateSeries, sortHabits, summarize, weeklyRates, type HabitListRow } from "../src/habits";
 import { scheduleSeg, type HabitLog, type HabitState, type ScheduleSeg } from "../src/habitlog";
 import { nextOccurrence, parseRecurrence } from "../src/recurrence";
 
@@ -320,6 +320,14 @@ describe("the page", () => {
 		expect(habitSection(daily(done(TODAY)), { live: true, date: "2026-11-13" }, TODAY)).toBe("today"); // done: it stays, ticked
 		expect(habitSection(daily(), { live: false, date: TODAY }, TODAY)).toBe("ended");
 		expect(habitSection(daily(), undefined, TODAY)).toBe("ended");
+	});
+
+	it("counts the habits of today that are still to be done", () => {
+		const due = () => ({ live: true, date: TODAY });
+		const logs = [daily(), daily(done(TODAY)), daily({ [TODAY]: "skip" })];
+		expect(habitsPending(logs, due, TODAY)).toBe(1);
+		expect(habitsPending([daily()], () => ({ live: true, date: "2026-11-13" }), TODAY)).toBe(0);
+		expect(habitsPending([daily()], () => undefined, TODAY)).toBe(0);
 	});
 
 	it("counts the running period of a flexible habit", () => {
