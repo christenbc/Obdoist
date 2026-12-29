@@ -18,6 +18,17 @@ export function plainTitle(title: string): string {
 		.trim();
 }
 
+/** What a name sort reads: the visible words, without link syntax, marks or leading emoji. */
+function sortName(title: string): string {
+	const text = plainTitle(title);
+	return text.replace(/^[^\p{L}\p{N}]+/u, "") || text;
+}
+
+/** A to Z by name, so `🎯 Plan` and `[[Plan]]` both sort under P. */
+export function compareTitles(a: string, b: string): number {
+	return sortName(a).localeCompare(sortName(b));
+}
+
 function norm(title: string): string {
 	return plainTitle(title).toLowerCase();
 }

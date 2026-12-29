@@ -30,7 +30,7 @@ import { renderCalendar } from "./CalendarView";
 import { renderGantt } from "./GanttView";
 import { renderHabits, type HabitTaskLink } from "./HabitsView";
 import { openHabitsLayoutMenu } from "./HabitsLayoutMenu";
-import { plainTitle } from "../parentmatch";
+import { compareTitles, plainTitle } from "../parentmatch";
 import { effectiveTarget, type HabitState } from "../habitlog";
 import { parseRecurrence } from "../recurrence";
 import { renderGoalsGantt } from "./GoalsGanttView";
@@ -2033,7 +2033,7 @@ export class TasksView extends ItemView {
 				rate30: stats?.rate30 ?? null,
 			});
 		}
-		out.sort((a, b) => a.title.localeCompare(b.title));
+		out.sort((a, b) => compareTitles(a.title, b.title));
 		return out;
 	}
 

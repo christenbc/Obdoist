@@ -10,7 +10,7 @@
  * the plugin can tell whether the task moved here in the meantime.
  */
 import { addDays } from "../dates";
-import { extractLabels, type LinePatch } from "../codec";
+import { extractLabels, hideEmoji, unhideEmoji, type LinePatch } from "../codec";
 import { hash53 } from "../hash";
 import type { Priority, ReminderOffset, ReminderUnit } from "../model";
 import { parseRecurrence, step, withinEnd, type Rule } from "../recurrence";
@@ -283,7 +283,7 @@ const SPAN_RE = /\[\[[^\]]+\]\]|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|==.+?==|\*{1,3}
  * task had come back: a link or a mark when its words are still there, and every label. Task fields typed there are not read.
  */
 export function renamedTitle(task: Pick<CalTask, "titleRaw">, name: string): string {
-	let text = name.replace(MARKERS_RE, "").replace(/\s+/g, " ").trim();
+	let text = unhideEmoji(hideEmoji(name).replace(MARKERS_RE, "")).replace(/\s+/g, " ").trim();
 	if (!text) return "";
 	let from = 0;
 	for (const [span] of task.titleRaw.matchAll(SPAN_RE)) {
