@@ -5,10 +5,10 @@ import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, overdueTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
-import { renderInline } from "../inline";
+import { appendHighlighted, renderInline } from "../inline";
 import type ObdoistPlugin from "../main";
 import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
-import { compileFilter } from "../query";
+import { compileFilter, matchesSearch } from "../query";
 import { inSidebar } from "../filternotes";
 import { TaskEditor } from "../editor";
 import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
@@ -302,9 +302,15 @@ export class TasksView extends ItemView {
 		this.renderContent();
 	}
 
-	/** Task views get the field. The filters catalog and the other pages do not. */
+	/** Every list gets the field. The Overview and the page of one habit have nothing to narrow. */
 	private showsViewSearch(n: NavTarget): boolean {
-		return n.type !== "filters" && n.type !== "members" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
+		return n.type !== "dashboard" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
+	}
+
+	private searchPlaceholder(n: NavTarget): string {
+		// the field is narrow and these pages name themselves in the title: a long placeholder would be cut
+		if (n.type === "habits" || n.type === "goals" || n.type === "filters" || n.type === "members") return t("search.ph.short");
+		return t("search.ph");
 	}
 
 	private isSearchOpen(): boolean {
@@ -1019,7 +1025,7 @@ export class TasksView extends ItemView {
 				cls: "tdt-view-search-input",
 				type: "search",
 				value: this.viewQuery(),
-				attr: { placeholder: t("search.ph"), "aria-label": t("nav.search"), spellcheck: "false", autocomplete: "off" },
+				attr: { placeholder: this.searchPlaceholder(n), "aria-label": t("nav.search"), spellcheck: "false", autocomplete: "off" },
 			});
 			const clear = field.createEl("button", { cls: "clickable-icon tdt-view-search-clear", attr: { type: "button", "aria-label": t("search.clear") } });
 			setIcon(clear, "x");
@@ -1556,11 +1562,13 @@ export class TasksView extends ItemView {
 		setIcon(add, "plus");
 		this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());
 		const list = wrap.createDiv({ cls: "tdt-filters-list" });
-		if (!idx.members.length) list.createDiv({ cls: "tdt-muted", text: t("members.empty") });
-		for (const m of idx.members) {
+		const q = this.viewQuery().trim();
+		const members = idx.members.filter((m) => matchesSearch([m.name, m.email], q));
+		if (!members.length) list.createDiv({ cls: "tdt-muted", text: t(idx.members.length ? "search.nothing" : "members.empty") });
+		for (const m of members) {
 			const row = list.createDiv({ cls: "tdt-filters-row tdt-member-row", attr: { role: "button", tabindex: "0" } });
 			memberAvatar(row, this.app, m);
-			row.createSpan({ cls: "tdt-filters-label", text: m.name });
+			appendHighlighted(row.createSpan({ cls: "tdt-filters-label" }), m.name, q);
 			if (s.me === m.key) row.createSpan({ cls: "tdt-member-me", text: t("assignee.me") });
 			const open = memberReferences(idx.all, m.key).openAssigned;
 			if (open) row.createSpan({ cls: "tdt-nav-count", text: String(open), attr: { title: t("member.tasks") } });
@@ -1837,6 +1845,7 @@ export class TasksView extends ItemView {
 				void ed.run(() => ed.deleteHabit(id)).then(() => this.go({ type: "habits" }));
 			},
 			layout: this.habitsLayout(),
+			query: this.nav.type === "habits" ? this.viewQuery().trim() : "",
 		});
 	}
 
@@ -1897,10 +1906,19 @@ export class TasksView extends ItemView {
 	private renderGoalsPage(el: HTMLElement): void {
 		const ed = this.plugin.editor;
 		const layout = this.goalsLayout();
-		if (layout.mode === "gantt" && this.plugin.settings.goalsFolder && this.plugin.index.goals.length) {
+		const q = this.viewQuery().trim();
+		const goals = q ? this.plugin.index.goals.filter((g) => matchesSearch([g.note, g.area, g.why, ...(g.keyResults ?? []).map((k) => k.text)], q)) : this.plugin.index.goals;
+		if (q && !goals.length && this.plugin.index.goals.length) {
+			el.createDiv({ cls: "tdt-dash-note", text: t("search.nothing") });
+			return;
+		}
+		// a search looks at the paused and closed goals too
+		const shown = q ? { ...layout, showPaused: true, showCompleted: true, showAbandoned: true } : layout;
+		if (layout.mode === "gantt" && this.plugin.settings.goalsFolder && goals.length) {
 			renderGoalsGantt(el, {
-				goals: this.plugin.index.goals,
-				layout,
+				goals,
+				layout: shown,
+				query: q,
 				todayS: today(),
 				weekStart: this.plugin.settings.weekStart,
 				owner: this,
@@ -1913,9 +1931,10 @@ export class TasksView extends ItemView {
 			return;
 		}
 		renderGoals(el, {
-			goals: this.plugin.index.goals,
+			goals,
 			areas: this.plugin.index.areas,
-			layout,
+			layout: shown,
+			query: q,
 			tasks: this.plugin.index.activeTasks,
 			todayS: today(),
 			folder: this.plugin.settings.goalsFolder,
@@ -2010,6 +2029,7 @@ export class TasksView extends ItemView {
 	private renderFilters(el: HTMLElement): void {
 		const idx = this.plugin.index;
 		const wrap = el.createDiv({ cls: "tdt-filters" });
+		const q = this.viewQuery().trim();
 		const section = (title: string) => {
 			wrap.createDiv({ cls: "tdt-filters-title", text: title });
 			return wrap.createDiv({ cls: "tdt-filters-list" });
@@ -2019,7 +2039,7 @@ export class TasksView extends ItemView {
 			const ico = r.createSpan({ cls: `tdt-ico${cls ? ` ${cls}` : ""}` });
 			if (tint) applyColor(ico, tint);
 			setIcon(ico, icon);
-			r.createSpan({ cls: "tdt-filters-label", text: label });
+			appendHighlighted(r.createSpan({ cls: "tdt-filters-label" }), label, q);
 			r.createSpan({ cls: "tdt-nav-count", text: String(count) });
 			if (pin) this.pinButton(r, pin.on, pin.toggle);
 			if (onMenu) {
@@ -2037,21 +2057,34 @@ export class TasksView extends ItemView {
 			});
 		};
 		// --- my filters ---------------------------------------------------
+		const all = this.sortedFilters();
+		const custom = all.filter((cf) => matchesSearch([cf.name, cf.query], q));
+		const builtin = BUILTIN_FILTER_IDS.filter((id) => (id !== "mine" || !!this.plugin.settings.me) && matchesSearch([this.titleFor({ type: "filter", id })], q));
+		const counts = idx.labelCounts();
+		const names = new Set<string>([...counts.keys(), ...this.plugin.settings.pinnedLabels, ...Object.keys(this.plugin.settings.labelColors)]);
+		const labels = [...names].filter((name) => matchesSearch([name], q)).sort((a, b) => a.localeCompare(b));
+		if (q && !custom.length && !builtin.length && !labels.length) {
+			wrap.createDiv({ cls: "tdt-muted", text: t("search.nothing") });
+			return;
+		}
 		const mine = wrap.createDiv({ cls: "tdt-filters-titlerow" });
 		mine.createSpan({ cls: "tdt-filters-title", text: t("filter.my") });
 		const addBtn = mine.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("filter.add"), type: "button" } });
 		setIcon(addBtn, "plus");
 		this.registerDomEvent(addBtn, "click", () => new FilterDialog(this.plugin).open());
 		const mylist = wrap.createDiv({ cls: "tdt-filters-list" });
-		const custom = this.sortedFilters();
-		if (!custom.length) mylist.createDiv({ cls: "tdt-muted", text: t("filter.empty") });
+		// while searching, a section with nothing found steps aside
+		if (q && !custom.length) {
+			mine.remove();
+			mylist.remove();
+		} else if (!custom.length) mylist.createDiv({ cls: "tdt-muted", text: t("filter.empty") });
 		for (const cf of custom) {
 			const nav: NavTarget = { type: "custom", id: cf.id };
 			const r = mylist.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
 			const ico = r.createSpan({ cls: "tdt-ico" });
 			applyColor(ico, normalizeColor(cf.color) ?? "accent");
 			setIcon(ico, "filter");
-			r.createSpan({ cls: "tdt-filters-label", text: cf.name });
+			appendHighlighted(r.createSpan({ cls: "tdt-filters-label" }), cf.name, q);
 			r.createSpan({ cls: "tdt-nav-count", text: String(this.customCount(cf)) });
 			this.pinButton(r, inSidebar(this.plugin.settings, cf.id), () => void this.toggleCustomSidebar(cf));
 			const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": "More", type: "button" } });
@@ -2066,7 +2099,7 @@ export class TasksView extends ItemView {
 						.setIcon(inSidebar(this.plugin.settings, cf.id) ? "pin-off" : "pin")
 						.onClick(() => void this.toggleCustomSidebar(cf)),
 				);
-				this.addMoveItems(menu, "filter", custom.map((x) => x.id), cf.id);
+				this.addMoveItems(menu, "filter", all.map((x) => x.id), cf.id);
 				menu.addItem((i) =>
 					i
 						.setTitle(t("filter.duplicate"))
@@ -2097,21 +2130,17 @@ export class TasksView extends ItemView {
 			});
 		}
 
-		const f = section(t("filters.builtin"));
-		for (const id of BUILTIN_FILTER_IDS) {
-			if (id === "mine" && !this.plugin.settings.me) continue;
+		const f = builtin.length ? section(t("filters.builtin")) : undefined;
+		for (const id of builtin) {
 			const meta = this.builtinMeta(id);
-			row(f, meta.icon, this.titleFor({ type: "filter", id }), this.builtinCount(id), { type: "filter", id }, meta.cls, {
+			row(f!, meta.icon, this.titleFor({ type: "filter", id }), this.builtinCount(id), { type: "filter", id }, meta.cls, {
 				on: this.plugin.settings.pinnedFilters.includes(id),
 				toggle: () => void this.togglePin("pinnedFilters", id),
 			});
 		}
-		const counts = idx.labelCounts();
-		const names = new Set<string>([...counts.keys(), ...this.plugin.settings.pinnedLabels, ...Object.keys(this.plugin.settings.labelColors)]);
-		const labels = [...names].sort((a, b) => a.localeCompare(b));
-		const l = section(t("nav.labels"));
+		const l = q && !labels.length ? undefined : section(t("nav.labels"));
 		for (const name of labels) {
-			row(l, "tag", name, counts.get(name) ?? 0, { type: "label", name }, "", {
+			row(l!, "tag", name, counts.get(name) ?? 0, { type: "label", name }, "", {
 				on: this.plugin.settings.pinnedLabels.includes(name),
 				toggle: () => void this.togglePin("pinnedLabels", name),
 			}, (e) => {

@@ -516,6 +516,8 @@ export const ptBR: Dict = {
 	"search.empty": "Nenhuma tarefa coincide",
 	"search.tip": "Busque por título, etiqueta, descrição, projeto ou objetivo",
 	"search.clear": "Limpar busca",
+	"search.ph.short": "Buscar…",
+	"search.nothing": "Nada coincide",
 	"search.cmd": "Buscar tarefas",
 	"search.hint.move": "mover",
 	"search.hint.open": "abrir",

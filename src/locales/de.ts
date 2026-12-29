@@ -516,6 +516,8 @@ export const de: Dict = {
 	"search.empty": "Keine passende Aufgabe",
 	"search.tip": "Suche nach Titel, Etikett, Beschreibung, Projekt oder Ziel",
 	"search.clear": "Suche löschen",
+	"search.ph.short": "Suchen…",
+	"search.nothing": "Nichts passt",
 	"search.cmd": "Aufgaben suchen",
 	"search.hint.move": "bewegen",
 	"search.hint.open": "öffnen",

@@ -1,3 +1,4 @@
+import { appendHighlighted } from "../inline";
 import type { StreakUnit } from "../habits";
 import { percent, streakText } from "./habitText";
 import { getIconIds, setIcon } from "obsidian";
@@ -12,6 +13,8 @@ export interface GoalsPageInput {
 	goals: Goal[];
 	areas: Area[];
 	layout: GoalsLayout;
+	/** what the header's search field says: `goals` holds only what it found */
+	query?: string;
 	tasks: Task[];
 	todayS: string;
 	folder: string;
@@ -297,7 +300,8 @@ function card(parent: HTMLElement, goal: Goal, tasks: Task[], input: GoalsPageIn
 	const el = parent.createDiv({ cls: `tdt-goal-card${mode === "paused" ? " is-paused" : ""}${mode === "dim" ? " is-dim" : ""}${mode === "focus" ? " is-focus" : ""}` });
 	coverButton(el, input.coverSrc(goal), goal.note, () => input.open(goal), goal.coverPos);
 	const top = el.createDiv({ cls: "tdt-goal-top" });
-	const open = top.createEl("button", { cls: "tdt-goal-name", type: "button", text: goal.note });
+	const open = top.createEl("button", { cls: "tdt-goal-name", type: "button" });
+	appendHighlighted(open, goal.note, input.query ?? "");
 	open.addEventListener("click", () => input.open(goal));
 	// a paused, finished or dropped goal shows an icon (its name is the tooltip), just left of the pencil
 	if (goal.status !== "active") {
@@ -310,7 +314,7 @@ function card(parent: HTMLElement, goal: Goal, tasks: Task[], input: GoalsPageIn
 		e.stopPropagation();
 		input.edit(goal);
 	});
-	if (goal.why) el.createDiv({ cls: "tdt-goal-why", text: goal.why });
+	if (goal.why) appendHighlighted(el.createDiv({ cls: "tdt-goal-why" }), goal.why, input.query ?? "");
 	metrics(el, goal, tasks, input.rhythm(goal), input.todayS);
 	signals(el, goal, tasks, input.todayS, (s) => input.setStatus(goal, s));
 	return el;
@@ -363,7 +367,7 @@ export function renderGoals(el: HTMLElement, input: GoalsPageInput): void {
 		const cards = grid(sec, layout);
 		const els = list.map((g) => card(cards, g, input.tasks, input, mode));
 		// in a manual order each card gets a grip to drag it to another place in this section
-		if (layout.sortBy === "manual" && list.length > 1) {
+		if (layout.sortBy === "manual" && list.length > 1 && !input.query) {
 			const keys = list.map((g) => g.key);
 			els.forEach((el, index) => {
 				const grip = createSpan({ cls: "tdt-goal-grip", attr: { "aria-label": t("goals.drag"), title: t("goals.drag") } });
@@ -396,7 +400,7 @@ export function renderGoals(el: HTMLElement, input: GoalsPageInput): void {
 	if (completed.length) section(t("goals.status.completed"), completed, "paused");
 	const abandoned = goals.filter((g) => g.status === "abandoned");
 	if (abandoned.length) section(t("goals.status.abandoned"), abandoned, "paused");
-	renderClosedToggles(root, all, layout, input.setLayout);
+	if (!input.query) renderClosedToggles(root, all, layout, input.setLayout);
 }
 
 /**

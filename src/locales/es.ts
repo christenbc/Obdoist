@@ -516,6 +516,8 @@ export const es: Dict = {
 	"search.empty": "Ninguna tarea coincide",
 	"search.tip": "Busca por título, etiqueta, descripción, proyecto u objetivo",
 	"search.clear": "Borrar búsqueda",
+	"search.ph.short": "Buscar…",
+	"search.nothing": "Nada coincide",
 	"search.cmd": "Buscar tareas",
 	"search.hint.move": "moverse",
 	"search.hint.open": "abrir",

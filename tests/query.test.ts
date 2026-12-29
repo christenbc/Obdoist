@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { compileFilter, matchRanges, matchWindow, rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
+import { compileFilter, matchesSearch, matchRanges, matchWindow, rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -271,6 +271,21 @@ describe("rewriting a label inside a query", () => {
 		expect(rewriteLabelQuery("#trabajo", "trabajo", "Trabajo")).toBe("#trabajo");
 		expect(rewriteLabelQuery('p1 & " #work "', "work", "casa")).toBe('p1 & " #work "');
 		expect(rewriteLabelQuery('#"unclosed', "work", "casa")).toBe('#"unclosed');
+	});
+});
+
+describe("matchesSearch", () => {
+	const goal = ["Run a marathon", "Health", undefined];
+
+	it("needs every word in one of the texts, ignoring case and accents", () => {
+		expect(matchesSearch(goal, "maraTHÓN health")).toBe(true);
+		expect(matchesSearch(goal, "marathon money")).toBe(false);
+		expect(matchesSearch(goal, "")).toBe(true);
+	});
+
+	it("looks for the name of a #label", () => {
+		expect(matchesSearch(["work"], "#wor")).toBe(true);
+		expect(matchesSearch(["work"], "#home")).toBe(false);
 	});
 });
 

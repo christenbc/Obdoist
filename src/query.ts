@@ -54,6 +54,18 @@ const isCombining = (cp: number): boolean => cp >= 0x0300 && cp <= 0x036f;
 export const searchWords = (query: string): string[] => norm(query).split(/\s+/).filter(Boolean);
 
 /**
+ * A search over the few texts that describe something that is not a task (a filter, a member, a goal…):
+ * every word has to be in one of them, and `#name` looks for `name`. An empty query finds everything.
+ */
+export function matchesSearch(texts: readonly (string | undefined)[], query: string): boolean {
+	const folded = texts.map((x) => norm(x ?? ""));
+	return searchWords(query).every((w) => {
+		const word = w.length > 1 ? w.replace(/^#/, "") : w;
+		return folded.some((x) => x.includes(word));
+	});
+}
+
+/**
  * Spans [start, end) of `text` that contain a word of `query`, with the same folding as
  * search: case and diacritics do not count. An empty query matches nothing.
  */
