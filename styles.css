@@ -150,6 +150,9 @@ button.tdt-add-task {
 	padding: 8px 8px; height: auto; border-radius: 8px;
 }
 button.tdt-add-task:hover { background: var(--tdt-sidebar-hover); }
+/* in the sidebar it lines up with the items below: same centre for the icons, same start for the text. The longer
+   selector is needed on tablets, where Obsidian gives every button side padding of its own */
+.tdt-sidebar button.tdt-add-task { padding: 8px 8px 8px 6px; }
 .tdt-add-ico {
 	display: inline-flex; width: 22px; height: 22px; border-radius: 50%;
 	background: var(--tdt-accent); color: var(--text-on-accent); align-items: center; justify-content: center;
