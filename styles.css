@@ -1890,6 +1890,10 @@ button.tdt-habit-where-i:hover .tdt-habit-where-t { text-decoration: underline; 
 .tdt-habit-part + .tdt-habit-part { margin-top: 28px; }
 .tdt-habit-part-n { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 400; }
 .tdt-habit-part .tdt-dash-h { margin-bottom: 4px; }
+/* "Today" and the other sections stay at the top while their habits scroll, as the goals page titles do */
+.tdt-habits .tdt-habit-part > .tdt-dash-h {
+	position: sticky; top: -4px; z-index: 3; margin: -4px 0 0; padding-block: 4px; background: var(--background-primary);
+}
 .tdt-habit-part .tdt-habit-list { margin-top: 0; }
 .tdt-habit-part.is-ended .tdt-habit-row { opacity: 0.6; }
 .tdt-habit-part.is-ended .tdt-habit-row:is(:hover, :focus-within) { opacity: 1; }
