@@ -353,6 +353,38 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-row.is-plain > .tdt-body { padding-block: calc((var(--tdt-first) - var(--font-ui-medium) * 1.35) / 2); }
 .tdt-row.is-plain > button.tdt-check { margin-top: calc((var(--tdt-first) - var(--tdt-check-size)) / 2); }
 .tdt-hl { background-color: var(--highlight-background, var(--text-highlight-bg)); color: inherit; }
+
+/* sub-tasks hang from their parent by a line, as replies do in a comment thread, and a task with its sub-tasks has
+   one separator, below all of them. 6px is the row's padding, 28px one level of indent, --tdt-mid the circle's centre */
+.tdt-item {
+	position: relative;
+	--tdt-pad: 8px; --tdt-circle: 20px;
+	--tdt-mid: calc(var(--tdt-pad) + 1px + var(--tdt-circle) / 2);
+	--tdt-thread: var(--background-modifier-border-hover);
+}
+.tdt-item.is-plain { --tdt-mid: calc(var(--tdt-pad) + max(24px, calc(var(--font-ui-medium) * 1.35)) / 2); }
+.tdt-item > .tdt-row { border-bottom: 0; }
+.tdt-item.is-root { border-bottom: 1px solid var(--background-modifier-border); }
+/* the elbow into each sub-task, the line going on to the next one, and the stem under the parent's circle */
+.tdt-children > .tdt-item::before,
+.tdt-children > .tdt-item:not(:last-child)::after,
+.tdt-item.is-open > .tdt-row::after {
+	content: ""; position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box;
+	border-left: 2px solid var(--tdt-thread);
+}
+.tdt-children > .tdt-item::before,
+.tdt-children > .tdt-item:not(:last-child)::after {
+	top: 0; left: calc(6px + (var(--tdt-depth, 0) - 1) * 28px + var(--tdt-circle) / 2 - 1px);
+}
+.tdt-children > .tdt-item::before {
+	width: calc(26px - var(--tdt-circle) / 2); height: calc(var(--tdt-mid) + 1px);
+	border-bottom: 2px solid var(--tdt-thread); border-bottom-left-radius: 9px;
+}
+.tdt-children > .tdt-item:not(:last-child)::after { bottom: 0; }
+.tdt-item.is-open > .tdt-row::after {
+	left: calc(6px + var(--tdt-depth, 0) * 28px + var(--tdt-circle) / 2 - 1px);
+	top: calc(var(--tdt-mid) + var(--tdt-circle) / 2 + 3px); bottom: 0;
+}
 .tdt-hl[data-highlight="red"] { --highlight-background: var(--highlight-background-red, color-mix(in srgb, var(--color-red) 30%, transparent)); }
 .tdt-hl[data-highlight="orange"] { --highlight-background: var(--highlight-background-orange, color-mix(in srgb, var(--color-orange) 30%, transparent)); }
 .tdt-hl[data-highlight="yellow"] { --highlight-background: var(--highlight-background-yellow, color-mix(in srgb, var(--color-yellow) 30%, transparent)); }
@@ -830,6 +862,8 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 @media (pointer: coarse) {
 	.tdt-row { padding-top: 11px; padding-bottom: 11px; }
 	.tdt-row.is-plain { --tdt-first: 36px; }
+	.tdt-item { --tdt-pad: 11px; --tdt-circle: 24px; }
+	.tdt-item.is-plain { --tdt-mid: calc(var(--tdt-pad) + 18px); }
 	.tdt-nav-item { min-height: 44px; }
 	.tdt-filters-row { min-height: 48px; }
 	.tdt-more { opacity: 1; width: 36px; height: 36px; }

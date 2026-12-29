@@ -737,7 +737,10 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 				const isCollapsed = collapsed.has(k);
 				chip.setAttr("aria-expanded", String(!isCollapsed));
 				setIcon(chev, isCollapsed ? "chevron-right" : "chevron-down");
-				row.parentElement?.querySelector(":scope > .tdt-children")?.toggleClass("is-collapsed", isCollapsed);
+				const kids = row.parentElement?.querySelector<HTMLElement>(":scope > .tdt-children");
+				if (!kids) return;
+				kids.toggleClass("is-collapsed", isCollapsed);
+				row.parentElement?.toggleClass("is-open", !isCollapsed);
 			});
 		} else {
 			const chip = meta.createSpan({ cls: "tdt-chip" });
@@ -905,12 +908,16 @@ export function renderRow(parent: HTMLElement, task: Task, ctx: UICtx, opts: Row
 
 /** Render a task followed by its subtasks, indented. Ones outside the view stay, dimmed. */
 export function renderTaskTree(parent: HTMLElement, task: Task, ctx: UICtx, depth = 0, opts: RowOpts = {}): void {
-	const wrap = parent.createDiv({ cls: "tdt-item" });
-	renderRow(wrap, task, ctx, { ...opts, depth, collapsible: true });
+	// the wrapper carries what the lines between a task and its sub-tasks are drawn from
+	const wrap = parent.createDiv({ cls: depth ? "tdt-item" : "tdt-item is-root" });
+	if (depth) wrap.style.setProperty("--tdt-depth", String(depth));
+	const row = renderRow(wrap, task, ctx, { ...opts, depth, collapsible: true });
+	if (row.hasClass("is-plain")) wrap.addClass("is-plain");
 	const subs = listedSubtasks(task, ctx.visible, ctx.view, ctx.query);
 	if (subs.length) {
 		const kids = wrap.createDiv({ cls: "tdt-children" });
 		if (collapsed.has(ckey(task))) kids.addClass("is-collapsed");
+		else wrap.addClass("is-open");
 		for (const s of subs) renderTaskTree(kids, s.task, ctx, depth + 1, { ...opts, dimmed: s.dimmed });
 	}
 }
