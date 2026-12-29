@@ -5,7 +5,7 @@ import { App, Component, Menu, Modal, Notice, setIcon } from "obsidian";
 import type { LinePatch } from "../codec";
 import { parseYmd } from "../dates";
 import { wouldCycle } from "../deps";
-import type { DetailEdits } from "../editor";
+import type { DetailEdits, SubtaskRef } from "../editor";
 import type { PendingFile } from "../tasknotes";
 import { locale, t } from "../i18n";
 import { renderInline, titleNoteLink } from "../inline";
@@ -79,6 +79,12 @@ function snapshot(task: Task): Draft {
 const depSig = (blockers: Task[], missing: string[]) =>
 	[...blockers.map((b) => b.id ?? b.key), ...missing].sort().join("|");
 
+/** A draft's key for a sub-task (see `subKey`), as the editor wants it. */
+const subRef = (key: string): SubtaskRef => {
+	const cut = key.indexOf("\n");
+	return { nth: Number(key.slice(0, cut)), raw: key.slice(cut + 1) };
+};
+
 /**
  * Nothing in this dialog is written until Save: fields, description, completion,
  * sub-tasks, dependencies and comments all live in a draft that Save applies in
@@ -94,7 +100,7 @@ export class TaskDetailModal extends Modal {
 	private commentEdits = new Map<string, string>(); // exact comment line -> new text
 	private commentDeletes = new Set<string>(); // exact comment line
 	private newSubtasks: string[] = [];
-	private subtaskToggles = new Set<string>(); // exact sub-task line
+	private subtaskToggles = new Set<string>(); // see subKey
 	private subtasksKeptOpen = new Set<string>(); // ones left open although everything under them got ticked
 	private doneToggled = false;
 	/** Last sub-task was completed in this draft, but the parent check was turned back off. */
@@ -416,8 +422,8 @@ export class TaskDetailModal extends Modal {
 			commentEdits: [...this.commentEdits].map(([raw, text]) => ({ raw, text })),
 			commentDeletes: [...this.commentDeletes],
 			newSubtasks: [...this.newSubtasks],
-			subtaskToggles: [...this.subtaskToggles],
-			keepOpenSubtasks: [...this.subtasksKeptOpen],
+			subtaskToggles: [...this.subtaskToggles].map(subRef),
+			keepOpenSubtasks: [...this.subtasksKeptOpen].map(subRef),
 			toggleDone: this.doneToggled || undefined,
 			keepParentOpen: this.keepParentOpen || undefined,
 			blockers: this.depDirty() ? { tasks: this.blockers, missing: this.missing } : undefined,
@@ -441,16 +447,30 @@ export class TaskDetailModal extends Modal {
 		this.render();
 	}
 
+	/** Sub-tasks are told apart by their line and, when two lines are identical, by which of the two it is. */
+	private subKey(s: Task): string {
+		let nth = 0;
+		const reach = (t: Task): boolean =>
+			t.subtasks.some((c) => {
+				if (c === s) return true;
+				if (c.raw === s.raw) nth++;
+				return reach(c);
+			});
+		reach(this.task);
+		return `${nth}\n${s.raw}`;
+	}
+
 	/** Saved done-state, flipped when this dialog has toggled that sub-task and not saved yet. Completing the parent completes every sub-task; reopening it reopens them. */
 	private subtaskIsDone(s: Task): boolean {
 		if (!this.task.done && this.doneToggled) return true;
 		if (this.task.done && this.doneToggled && !this.task.cancelled && !s.cancelled) return false;
 		// ticking a sub-task ticks everything under it and unticking it reopens them; the outermost tick wins
 		let above: Task | undefined;
-		for (let p = s.parent; p && p !== this.task; p = p.parent) if (this.subtaskToggles.has(p.raw)) above = p;
+		for (let p = s.parent; p && p !== this.task; p = p.parent) if (this.subtaskToggles.has(this.subKey(p))) above = p;
 		if (above) return s.cancelled ? s.done : !above.done;
-		if (this.subtaskToggles.has(s.raw)) return !s.done;
-		return s.done || (!this.subtasksKeptOpen.has(s.raw) && this.completedByChildren(s));
+		const key = this.subKey(s);
+		if (this.subtaskToggles.has(key)) return !s.done;
+		return s.done || (!this.subtasksKeptOpen.has(key) && this.completedByChildren(s));
 	}
 
 	/** The draft just ticked the last open sub-task under `s`, so `s` is done too. */
@@ -627,7 +647,7 @@ export class TaskDetailModal extends Modal {
 					if (depth) wrap.style.setProperty("--tdt-depth", String(depth));
 					const r = wrap.createDiv({ cls: `tdt-sub${isDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${isDone !== s.done ? " is-pending" : ""}` });
 					const lockedSub = !isDone && s.isBlocked;
-					const childProgress = showsAsInProgress({ ...s, done: isDone, inProgress: s.inProgress && !this.subtaskToggles.has(s.raw) }, (c) => this.subtaskIsDone(c));
+					const childProgress = showsAsInProgress({ ...s, done: isDone, inProgress: s.inProgress && !this.subtaskToggles.has(this.subKey(s)) }, (c) => this.subtaskIsDone(c));
 					const c = r.createEl("button", {
 						cls: `tdt-check p${s.priority}${isDone ? " is-done" : ""}${showCancelled ? " is-cancelled" : ""}${lockedSub ? " is-blocked" : ""}${childProgress ? " is-in-progress" : ""}`,
 						attr: { "aria-disabled": String(lockedSub), ...(lockedSub ? { "aria-label": `${t("task.blocked")}: ${blockerNames(s)}` } : {}) },
@@ -637,15 +657,16 @@ export class TaskDetailModal extends Modal {
 					c.addEventListener("click", () => {
 						if (completing || reopening) return;
 						// a tick further up decides for everything under it
-						for (let p = s.parent; p && p !== task; p = p.parent) if (this.subtaskToggles.has(p.raw)) return;
+						for (let p = s.parent; p && p !== task; p = p.parent) if (this.subtaskToggles.has(this.subKey(p))) return;
 						if (lockedSub) {
 							new Notice(t("task.completeBlocked"));
 							return;
 						}
-						if (this.subtaskToggles.has(s.raw)) this.subtaskToggles.delete(s.raw);
-						else if (this.subtasksKeptOpen.has(s.raw)) this.subtasksKeptOpen.delete(s.raw);
-						else if (!s.done && isDone) this.subtasksKeptOpen.add(s.raw); // ticked by its children: hold it open
-						else this.subtaskToggles.add(s.raw);
+						const key = this.subKey(s);
+						if (this.subtaskToggles.has(key)) this.subtaskToggles.delete(key);
+						else if (this.subtasksKeptOpen.has(key)) this.subtasksKeptOpen.delete(key);
+						else if (!s.done && isDone) this.subtasksKeptOpen.add(key); // ticked by its children: hold it open
+						else this.subtaskToggles.add(key);
 						this.refresh();
 					});
 					const tt = r.createDiv({ cls: "tdt-sub-title" });

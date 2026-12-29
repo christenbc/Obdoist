@@ -870,6 +870,16 @@ describe("saveDetails with sub-tasks of sub-tasks", () => {
 		expect(lines[4]).toBe("\t- [ ] other");
 	});
 
+	it("tells identical lines apart by their order", async () => {
+		const twins = ["- [ ] top", "\t- [ ] twin", "\t\t- [ ] leaf", "\t- [ ] twin", "\t\t- [ ] leaf"].join("\n");
+		const ctx = setup({ "a.md": twins });
+		await ctx.ed.saveDetails(ctx.find("top"), { subtaskToggles: [{ raw: "\t\t- [ ] leaf", nth: 1 }] });
+		const lines = ctx.vault.files.get("a.md")!.split("\n");
+		expect(lines.slice(1, 3)).toEqual(["\t- [ ] twin", "\t\t- [ ] leaf"]);
+		expect(lines[3]).toMatch(/^\t- \[x\] twin/); // its only leaf was ticked
+		expect(lines[4]).toMatch(/^\t\t- \[x\] leaf/);
+	});
+
 	it("leaves it open when the dialog says so", async () => {
 		const ctx = setup({ "a.md": SRC });
 		await ctx.ed.saveDetails(ctx.find("top"), { subtaskToggles: ticks, keepOpenSubtasks: ["\t- [ ] middle"] });
