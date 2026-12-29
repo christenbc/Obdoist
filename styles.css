@@ -1974,6 +1974,12 @@ button.tdt-habit-name {
 .tdt-goals { display: flex; flex-direction: column; gap: 22px; }
 .tdt-goal-area { display: flex; flex-direction: column; gap: 8px; }
 .tdt-goal-area-name { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 650; }
+/* "In focus", "Completed"… stay at the top while their own cards scroll, as the headings of a task list do (.tdt-group-top).
+   The padding paints behind the title; the margin takes it back, so nothing moves. Both match "top": were the margin to
+   reach higher, sticky would push the first title down at rest, over the border of its card */
+.tdt-goals .tdt-goal-area-name {
+	position: sticky; top: -4px; z-index: 3; margin-block: -4px; padding-block: 4px; background: var(--background-primary);
+}
 .tdt-goal-card {
 	display: flex; flex-direction: column; gap: 6px;
 	padding: 12px 14px; border-radius: 12px;
