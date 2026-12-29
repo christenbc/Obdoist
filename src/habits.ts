@@ -448,6 +448,13 @@ export function habitSection(log: HabitLog, task: HabitTaskState | undefined, to
 	return !task.date || task.date <= todayS ? "today" : "rest";
 }
 
+/** Habits of the Today part that are still to be ticked or skipped. */
+export function habitsPending(logs: Iterable<HabitLog>, taskOf: (id: string) => HabitTaskState | undefined, todayS: string): number {
+	let n = 0;
+	for (const log of logs) if (!log.entries.has(todayS) && habitSection(log, taskOf(log.id), todayS) === "today") n++;
+	return n;
+}
+
 /** Times a flexible habit was done in the week or month that is running, and how many it asks for. */
 export function flexProgress(log: HabitLog, todayS: string, weekStart: number): { done: number; target: number; unit: "week" | "month" } | null {
 	const seg = scheduleAt(log, todayS);

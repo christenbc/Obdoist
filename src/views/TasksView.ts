@@ -19,7 +19,7 @@ import { openDashLayoutMenu } from "./DashLayoutMenu";
 import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type Goal, type GoalsLayout } from "../goals";
-import { habitStats, habitsLayoutOf, type HabitsLayout } from "../habits";
+import { habitsPending, habitStats, habitsLayoutOf, type HabitsLayout } from "../habits";
 import { FilterDialog } from "./FilterDialog";
 import { memberKey, memberReferences } from "../members";
 import { memberAvatar } from "./Avatar";
@@ -738,9 +738,11 @@ export class TasksView extends ItemView {
 		this.navItem(nav, "pie-chart", t("nav.dashboard"), { type: "dashboard" });
 		const goalCount = idx.built ? idx.goals.filter((g) => g.status === "active").length : 0;
 		this.navItem(nav, "compass", t("nav.goals"), { type: "goals" }, goalCount || undefined);
-		this.navItem(nav, "repeat", t("nav.habits"), { type: "habits" });
+		const habitTasks = idx.built ? this.habitTasks() : undefined;
+		const habitCount = habitTasks ? habitsPending(idx.habits.values(), (id) => this.habitTaskLink(habitTasks.get(id)), todayS) : 0;
+		this.navItem(nav, "repeat", t("nav.habits"), { type: "habits" }, habitCount);
 		this.navItem(nav, "layout-grid", t("nav.filters"), { type: "filters" });
-		this.navItem(nav, "users", t("nav.members"), { type: "members" });
+		this.navItem(nav, "users", t("nav.members"), { type: "members" }, idx.built ? idx.members.length : 0);
 		this.navItem(nav, "check-circle-2", t("nav.completed"), { type: "completed" });
 
 		const customPinned = this.sortedFilters().filter((f) => inSidebar(this.plugin.settings, f.id));
