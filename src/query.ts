@@ -50,13 +50,29 @@ const memberMatches = (key: string, wanted: string): boolean =>
 
 const isCombining = (cp: number): boolean => cp >= 0x0300 && cp <= 0x036f;
 
+/** The words of a search, folded. Each one has to be found, in any field of a task. */
+export const searchWords = (query: string): string[] => norm(query).split(/\s+/).filter(Boolean);
+
 /**
- * Spans [start, end) of `text` that contain `query`, with the same folding as
+ * A search over the few texts that describe something that is not a task (a filter, a member, a goal…):
+ * every word has to be in one of them, and `#name` looks for `name`. An empty query finds everything.
+ */
+export function matchesSearch(texts: readonly (string | undefined)[], query: string): boolean {
+	const folded = texts.map((x) => norm(x ?? ""));
+	return searchWords(query).every((w) => {
+		const word = w.length > 1 ? w.replace(/^#/, "") : w;
+		return folded.some((x) => x.includes(word));
+	});
+}
+
+/**
+ * Spans [start, end) of `text` that contain a word of `query`, with the same folding as
  * search: case and diacritics do not count. An empty query matches nothing.
  */
 export function matchRanges(text: string, query: string): Array<[number, number]> {
-	const q = norm(query.trim());
-	if (!q) return [];
+	// `#name` marks the name too: a label is drawn without its `#`
+	const words = searchWords(query).map((w) => (w.length > 1 ? w.replace(/^#/, "") : w));
+	if (!words.length) return [];
 	const origin: number[] = [];
 	let folded = "";
 	for (let i = 0; i < text.length; ) {
@@ -67,23 +83,26 @@ export function matchRanges(text: string, query: string): Array<[number, number]
 		folded += piece;
 		i += len;
 	}
-	const ranges: Array<[number, number]> = [];
-	let from = 0;
-	while (from + q.length <= folded.length) {
-		const at = folded.indexOf(q, from);
-		if (at < 0) break;
-		const start = origin[at];
-		let end = origin[at + q.length - 1];
-		const endCp = text.codePointAt(end)!;
-		end += endCp > 0xffff ? 2 : 1;
-		while (end < text.length && isCombining(text.codePointAt(end)!)) {
-			const mark = text.codePointAt(end)!;
-			end += mark > 0xffff ? 2 : 1;
+	const found: Array<[number, number]> = [];
+	for (const q of words) {
+		for (let at = folded.indexOf(q); at >= 0; at = folded.indexOf(q, at + q.length)) {
+			const start = origin[at];
+			let end = origin[at + q.length - 1];
+			const endCp = text.codePointAt(end)!;
+			end += endCp > 0xffff ? 2 : 1;
+			while (end < text.length && isCombining(text.codePointAt(end)!)) {
+				const mark = text.codePointAt(end)!;
+				end += mark > 0xffff ? 2 : 1;
+			}
+			found.push([start, end]);
 		}
+	}
+	// spans that touch or overlap, from the same word or two, become one
+	const ranges: Array<[number, number]> = [];
+	for (const [start, end] of found.sort((x, y) => x[0] - y[0])) {
 		const prev = ranges[ranges.length - 1];
 		if (prev && start <= prev[1]) prev[1] = Math.max(prev[1], end);
 		else ranges.push([start, end]);
-		from = at + q.length;
 	}
 	return ranges;
 }

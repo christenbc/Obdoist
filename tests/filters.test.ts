@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, overdueTasks, selectTasks, sortTasks, taskMatchesQuery } from "../src/filters";
+import { clearRecentlyDone, groupTasks, listedSubtasks, markRecentlyDone, nestedSubtasks, overdueTasks, searchTasks, selectTasks, sortTasks, taskMatchesQuery } from "../src/filters";
 import { linkDependencies } from "../src/deps";
 import { t as tr } from "../src/i18n";
 import { DEFAULT_SETTINGS, DEFAULT_VIEW } from "../src/settings";
@@ -367,5 +367,41 @@ describe("overdueTasks", () => {
 			"- [ ] b 📅 2026-07-09\n- [ ] a 📅 2026-07-01\n- [x] done 📅 2026-07-01 ✅ 2026-07-02\n- [ ] today 📅 2026-07-10\n- [ ] none\n",
 		);
 		expect(overdueTasks(list, "2026-07-10").map((x) => x.title)).toEqual(["a", "b"]);
+	});
+});
+
+describe("global search", () => {
+	const found = parseFileTasks(
+		"p.md",
+		["- [x] Call Ana ✅ 2026-11-10", "- [ ] pay rent #calls", "- [ ] call the bank", "- [ ] other"].join("\n"),
+	);
+	const titles = (q: string) => searchTasks(found, q, DEFAULT_VIEW).map((x) => x.title);
+
+	it("puts open tasks first, and title matches before the rest", () => {
+		expect(titles("call")).toEqual(["call the bank", "pay rent", "Call Ana"]);
+	});
+
+	it("ignores case and accents, and finds nothing for an empty query", () => {
+		expect(titles("CÁLL the")).toEqual(["call the bank"]);
+		expect(titles("  ")).toEqual([]);
+	});
+});
+
+describe("search words and labels", () => {
+	const found = parseFileTasks("projects/Casa.md", ["- [ ] pintar la terraza #huerto", "\t- > barniz mate", "- [ ] ticket #12", "- [ ] llamar #work/urgente"].join("\n"), {
+		projectOf: () => "Casa",
+	});
+	const titles = (q: string) => searchTasks(found, q, DEFAULT_VIEW).map((x) => x.title);
+
+	it("needs every word, each in any field", () => {
+		expect(titles("terraza barniz casa")).toEqual(["pintar la terraza"]);
+		expect(titles("barniz terraza")).toEqual(["pintar la terraza"]);
+		expect(titles("terraza llamar")).toEqual([]);
+	});
+
+	it("takes #name for a label that starts with it", () => {
+		expect(titles("#huer")).toEqual(["pintar la terraza"]);
+		expect(titles("#work casa")).toEqual(["llamar"]);
+		expect(titles("#uerto")).toEqual([]);
 	});
 });

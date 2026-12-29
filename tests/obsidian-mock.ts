@@ -20,6 +20,8 @@ export class Plugin {}
 export class Modal {}
 export class ColorComponent {}
 export class Menu {}
+export class Component {}
+export class SuggestModal extends Modal {}
 export class FuzzySuggestModal<T = unknown> extends Modal {
 	setPlaceholder(_text: string) {}
 	declare getItems: () => T[];

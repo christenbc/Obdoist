@@ -8,7 +8,8 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 .tdt-root,
 .tdt-modal,
 .tdt-pop,
-.tdt-color-picker {
+.tdt-color-picker,
+.tdt-search-modal {
 	--tdt-accent: var(--interactive-accent);
 	--tdt-accent-soft: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
 	/* sidebar tinted with the accent, like Todoist's themed sidebar */
@@ -68,7 +69,8 @@ body:not(.is-mobile) .workspace-leaf-content[data-type="obdoist-view"] > .view-h
 .theme-dark .tdt-root,
 .theme-dark .tdt-modal,
 .theme-dark .tdt-pop,
-.theme-dark .tdt-color-picker {
+.theme-dark .tdt-color-picker,
+.theme-dark .tdt-search-modal {
 	--tdt-p1: #ff7066;
 	--tdt-p2: #ff9a14;
 	--tdt-p3: #5297ff;
@@ -148,6 +150,9 @@ button.tdt-add-task {
 	padding: 8px 8px; height: auto; border-radius: 8px;
 }
 button.tdt-add-task:hover { background: var(--tdt-sidebar-hover); }
+/* in the sidebar it lines up with the items below: same centre for the icons, same start for the text. The longer
+   selector is needed on tablets, where Obsidian gives every button side padding of its own */
+.tdt-sidebar button.tdt-add-task { padding: 8px 8px 8px 6px; }
 .tdt-add-ico {
 	display: inline-flex; width: 22px; height: 22px; border-radius: 50%;
 	background: var(--tdt-accent); color: var(--text-on-accent); align-items: center; justify-content: center;
@@ -280,6 +285,10 @@ button.tdt-view-search-clear:hover { color: var(--text-normal); }
 .tdt-root.is-compact .tdt-view-search.is-open { width: 120px; }
 .tdt-ico { display: inline-flex; }
 .tdt-ico svg { width: 15px; height: 15px; }
+/* the header's page actions (new goal, edit, open note…) are Obsidian icon buttons, which on mobile draw larger and so
+   heavier icons than the buttons beside them: same size for all. The menu button and the history arrows stay as they are */
+.tdt-toprow button.clickable-icon:not(.tdt-menu-btn, .tdt-hist-btn) { height: auto; padding: 6px 8px; }
+.tdt-toprow button.clickable-icon:not(.tdt-menu-btn, .tdt-hist-btn) svg { width: 15px; height: 15px; }
 
 .tdt-content {
 	flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
@@ -343,13 +352,51 @@ button.tdt-add-section:hover { color: var(--tdt-accent); }
 .tdt-row.is-nest-target { background: var(--tdt-accent-soft); outline: 2px dashed var(--tdt-accent); outline-offset: -2px; border-radius: 6px; }
 .tdt-body { flex: 1; min-width: 0; }
 .tdt-title { font-size: var(--font-ui-medium); line-height: 1.35; word-break: break-word; }
-/* only a title: the circle, the first line and the menu button share one centre line (a long title still wraps below it) */
+/* only a title: the circle and the first line share one centre line (a long title still wraps below it) */
 .tdt-row.is-plain { --tdt-first: max(24px, calc(var(--font-ui-medium) * 1.35)); }
 .tdt-row.is-plain > .tdt-body { padding-block: calc((var(--tdt-first) - var(--font-ui-medium) * 1.35) / 2); }
 .tdt-row.is-plain > button.tdt-check { margin-top: calc((var(--tdt-first) - var(--tdt-check-size)) / 2); }
-.tdt-row.is-plain > .tdt-row-avatar { margin-top: calc((var(--tdt-first) - 22px) / 2); }
-.tdt-row.is-plain > .tdt-more { height: var(--tdt-first); }
 .tdt-hl { background-color: var(--highlight-background, var(--text-highlight-bg)); color: inherit; }
+
+/* sub-tasks hang from their parent by a line, as replies do in a comment thread. 6px is the row's padding, 28px one level of indent, --tdt-mid the circle's centre */
+.tdt-item {
+	position: relative;
+	--tdt-inset: 6px; --tdt-pad: 8px; --tdt-circle: 20px;
+	--tdt-mid: calc(var(--tdt-pad) + 1px + var(--tdt-circle) / 2);
+	--tdt-thread: var(--background-modifier-border-hover);
+}
+.tdt-item.is-plain { --tdt-mid: calc(var(--tdt-pad) + max(24px, calc(var(--font-ui-medium) * 1.35)) / 2); }
+.tdt-item > .tdt-row, .tdt-item > .tdt-sub { border-bottom: 0; }
+.tdt-item.is-root { border-bottom: 1px solid var(--background-modifier-border); }
+/* a rule above every sub-task, parting it from its parent and its siblings; it starts at the sub-task's own indent so
+   that it does not cross the thread lines */
+.tdt-children > .tdt-item > .tdt-row::before,
+.tdt-children > .tdt-item > .tdt-sub::before {
+	content: ""; position: absolute; top: 0; right: 0; left: calc(var(--tdt-inset) + var(--tdt-depth, 0) * 28px);
+	border-top: 1px solid var(--background-modifier-border); pointer-events: none;
+}
+/* the elbow into each sub-task, the line going on to the next one, and the stem under the parent's circle */
+.tdt-children > .tdt-item::before,
+.tdt-children > .tdt-item:not(:last-child)::after,
+.tdt-item.is-open > .tdt-row::after,
+.tdt-item.is-open > .tdt-sub::after {
+	content: ""; position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box;
+	border-left: 2px solid var(--tdt-thread);
+}
+.tdt-children > .tdt-item::before,
+.tdt-children > .tdt-item:not(:last-child)::after {
+	top: 0; left: calc(var(--tdt-inset) + (var(--tdt-depth, 0) - 1) * 28px + var(--tdt-circle) / 2 - 1px);
+}
+.tdt-children > .tdt-item::before {
+	width: calc(26px - var(--tdt-circle) / 2); height: calc(var(--tdt-mid) + 1px);
+	border-bottom: 2px solid var(--tdt-thread); border-bottom-left-radius: 9px;
+}
+.tdt-children > .tdt-item:not(:last-child)::after { bottom: 0; }
+.tdt-item.is-open > .tdt-row::after,
+.tdt-item.is-open > .tdt-sub::after {
+	left: calc(var(--tdt-inset) + var(--tdt-depth, 0) * 28px + var(--tdt-circle) / 2 - 1px);
+	top: calc(var(--tdt-mid) + var(--tdt-circle) / 2 + 3px); bottom: 0;
+}
 .tdt-hl[data-highlight="red"] { --highlight-background: var(--highlight-background-red, color-mix(in srgb, var(--color-red) 30%, transparent)); }
 .tdt-hl[data-highlight="orange"] { --highlight-background: var(--highlight-background-orange, color-mix(in srgb, var(--color-orange) 30%, transparent)); }
 .tdt-hl[data-highlight="yellow"] { --highlight-background: var(--highlight-background-yellow, color-mix(in srgb, var(--color-yellow) 30%, transparent)); }
@@ -463,7 +510,8 @@ button.tdt-bulk-btn.is-danger:hover { color: var(--tdt-red); }
 button.tdt-check.is-in-progress:not(.is-done):not(.is-blocked) { background-image: linear-gradient(to right, currentColor 50%, transparent 50%); }
 .tdt-root.is-selecting .tdt-row.is-in-progress > button.tdt-check { background-image: none; }
 
-.tdt-more { opacity: 0; flex: 0 0 auto; align-self: flex-start; }
+/* the avatar and the menu button sit at the middle of the row, so they line up with each other whatever their sizes */
+.tdt-more { opacity: 0; flex: 0 0 auto; align-self: center; }
 .tdt-row:hover .tdt-more, .tdt-row:focus-within .tdt-more { opacity: 1; }
 
 button.tdt-add-inline {
@@ -505,7 +553,6 @@ button.tdt-empty-link:hover { color: var(--tdt-accent); border-color: var(--tdt-
 .tdt-filters-row .is-overdue { color: var(--tdt-red); }
 .tdt-filters-row .is-progress { color: var(--tdt-accent); }
 .tdt-filters-row .is-cancelled { color: var(--text-muted); }
-.tdt-search { width: 100%; margin: 6px 0 12px; }
 
 /* ---------------------------------------------------------------- board */
 .tdt-board {
@@ -689,6 +736,23 @@ button.tdt-reset {
 .tdt-root input[type="search"]:focus-visible {
 	box-shadow: none;
 }
+/* the search window: an Obsidian suggester. Its size and place are Obsidian's, which on a phone
+   keeps the field above the keyboard and the system's bottom bar */
+.tdt-found { display: flex; align-items: flex-start; gap: 10px; }
+.tdt-found-ico { display: inline-flex; flex: none; margin-top: 2px; color: var(--text-muted); }
+.tdt-found-ico svg { width: 16px; height: 16px; }
+.tdt-found.p1 .tdt-found-ico { color: var(--tdt-p1); }
+.tdt-found.p2 .tdt-found-ico { color: var(--tdt-p2); }
+.tdt-found.p3 .tdt-found-ico { color: var(--tdt-p3); }
+.tdt-found:is(.is-done, .is-cancelled) .tdt-found-ico { color: var(--text-faint); }
+.tdt-found:is(.is-done, .is-cancelled) .tdt-found-title { color: var(--text-muted); text-decoration: line-through; }
+.tdt-found-body { min-width: 0; flex: 1; }
+.tdt-found-title { overflow-wrap: anywhere; }
+/* a link in a title must not take the click away from the row */
+.tdt-found-title a { pointer-events: none; }
+.tdt-found-meta { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.tdt-found-meta .is-overdue { color: var(--tdt-red); }
+.tdt-found-desc { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdt-modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .tdt-delete-actions { display: flex; gap: 8px; margin-left: auto; }
 .tdt-delete-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: 8px 0 0; }
@@ -740,6 +804,16 @@ textarea.tdt-autosize { height: var(--tdt-h, auto); }
 .tdt-sub, .tdt-dep { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); cursor: pointer; }
 .tdt-sub.is-done .tdt-sub-title, .tdt-dep.is-done .tdt-dep-title { text-decoration: line-through; color: var(--text-faint); }
 .tdt-sub-title, .tdt-dep-title { flex: 1; min-width: 0; }
+/* the dialog's sub-tasks are threaded like the list's: the circle sits on the first line, where the elbow meets it */
+.tdt-item.is-sub {
+	--tdt-inset: 0px; --tdt-pad: 6px;
+	--tdt-first: calc(var(--tdt-circle) + 4px);
+	--tdt-mid: calc(var(--tdt-pad) + var(--tdt-first) / 2);
+}
+.tdt-item.is-sub > .tdt-sub { position: relative; align-items: flex-start; padding-inline-start: calc(var(--tdt-depth, 0) * 28px); }
+.tdt-item.is-sub > .tdt-sub > button.tdt-check { --tdt-check-size: var(--tdt-circle); margin-top: calc((var(--tdt-first) - var(--tdt-circle)) / 2); }
+.tdt-item.is-sub > .tdt-sub > .tdt-sub-title { line-height: 1.35; padding-block: calc((var(--tdt-first) - 1.35em) / 2); }
+.tdt-item.is-sub > .tdt-sub > .tdt-chip { min-height: var(--tdt-first); }
 .tdt-dep.is-missing { color: var(--tdt-orange); cursor: default; }
 .tdt-inline-input { width: 100%; margin-top: 6px; }
 .tdt-settled-toggles { display: flex; flex-direction: column; align-items: flex-start; margin-top: 8px; }
@@ -810,6 +884,8 @@ button.tdt-link-btn:hover { color: var(--tdt-accent); }
 @media (pointer: coarse) {
 	.tdt-row { padding-top: 11px; padding-bottom: 11px; }
 	.tdt-row.is-plain { --tdt-first: 36px; }
+	.tdt-item { --tdt-pad: 11px; --tdt-circle: 24px; }
+	.tdt-item.is-plain { --tdt-mid: calc(var(--tdt-pad) + 18px); }
 	.tdt-nav-item { min-height: 44px; }
 	.tdt-filters-row { min-height: 48px; }
 	.tdt-more { opacity: 1; width: 36px; height: 36px; }
@@ -926,7 +1002,6 @@ button.tdt-tg-check.is-in-progress.p3 { color: var(--tdt-p3); }
 .tdt-root.is-compact button.tdt-cal-seg-btn { padding: 8px 2px; min-height: 40px; }
 /* ------------------------------------------------------------ custom filters */
 .tdt-filters-titlerow { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; }
-.tdt-members .tdt-filters-titlerow { justify-content: flex-end; }
 .tdt-filters-titlerow .tdt-filters-title { margin: 0; }
 .tdt-filter-more { opacity: 0.75; }
 .tdt-filters-row:hover .tdt-filter-more, .tdt-filter-more:hover, .tdt-filter-more:focus-visible { opacity: 1; }
@@ -1161,7 +1236,7 @@ button.tdt-filter-chip-x:hover { color: var(--text-normal); }
 .tdt-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; display: block; }
 .tdt-avatar.is-sm { width: 18px; height: 18px; font-size: 9px; }
 .tdt-avatar.is-unknown { background: transparent; color: var(--text-muted); border: 1px dashed var(--text-faint); }
-.tdt-row-avatar { align-self: flex-start; margin-top: 1px; }
+.tdt-row-avatar { align-self: center; }
 .tdt-comment-author { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .tdt-comment-author-name { font-weight: 600; color: var(--text-normal); }
 .tdt-comment-composer { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -1720,6 +1795,9 @@ button.tdt-dash-project:focus-visible {
 
 /* members page and dialog */
 .tdt-member-row .tdt-avatar { flex: none; }
+/* the "Add member" row: its "+" sits under the avatars and its text under the names */
+.tdt-members button.tdt-add-inline { gap: 10px; padding-inline: 6px; }
+.tdt-members button.tdt-add-inline .tdt-ico { width: 22px; justify-content: center; }
 .tdt-member-me { padding: 0 8px; border-radius: 99px; background: var(--tdt-accent-soft); color: var(--tdt-accent); font-size: var(--font-ui-smaller); }
 .tdt-member-dialog .tdt-field { margin-bottom: 12px; }
 .tdt-member-dialog .tdt-field input[type="text"] { width: 100%; }
@@ -1812,6 +1890,10 @@ button.tdt-habit-where-i:hover .tdt-habit-where-t { text-decoration: underline; 
 .tdt-habit-part + .tdt-habit-part { margin-top: 28px; }
 .tdt-habit-part-n { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 400; }
 .tdt-habit-part .tdt-dash-h { margin-bottom: 4px; }
+/* "Today" and the other sections stay at the top while their habits scroll, as the goals page titles do */
+.tdt-habits .tdt-habit-part > .tdt-dash-h {
+	position: sticky; top: -4px; z-index: 3; margin: -4px 0 0; padding-block: 4px; background: var(--background-primary);
+}
 .tdt-habit-part .tdt-habit-list { margin-top: 0; }
 .tdt-habit-part.is-ended .tdt-habit-row { opacity: 0.6; }
 .tdt-habit-part.is-ended .tdt-habit-row:is(:hover, :focus-within) { opacity: 1; }
@@ -1896,6 +1978,12 @@ button.tdt-habit-name {
 .tdt-goals { display: flex; flex-direction: column; gap: 22px; }
 .tdt-goal-area { display: flex; flex-direction: column; gap: 8px; }
 .tdt-goal-area-name { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 650; }
+/* "In focus", "Completed"… stay at the top while their own cards scroll, as the headings of a task list do (.tdt-group-top).
+   The padding paints behind the title; the margin takes it back, so nothing moves. Both match "top": were the margin to
+   reach higher, sticky would push the first title down at rest, over the border of its card */
+.tdt-goals .tdt-goal-area-name {
+	position: sticky; top: -4px; z-index: 3; margin-block: -4px; padding-block: 4px; background: var(--background-primary);
+}
 .tdt-goal-card {
 	display: flex; flex-direction: column; gap: 6px;
 	padding: 12px 14px; border-radius: 12px;
@@ -1946,11 +2034,11 @@ button.tdt-goal-name:hover { color: var(--text-accent); }
 .tdt-goal-signal-badge {
 	flex: none; display: inline-flex; align-items: center; justify-content: center;
 	width: 34px; height: 34px; border-radius: 10px;
-	background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
+	background: var(--background-primary); border: 1px solid color-mix(in srgb, var(--interactive-accent) 45%, transparent);
 	color: var(--interactive-accent);
 }
 .tdt-goal-signal.is-warn .tdt-goal-signal-badge {
-	background: color-mix(in srgb, var(--text-warning) 20%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--text-warning) 55%, transparent);
 	color: var(--text-warning);
 }
 .tdt-goal-signal-badge svg { width: 18px; height: 18px; }
@@ -1977,12 +2065,14 @@ button.tdt-goal-signal-btn {
 	box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: 600; cursor: pointer;
 }
 button.tdt-goal-signal-btn .tdt-ico { display: inline-flex; }
-button.tdt-goal-signal-btn .tdt-ico svg { width: 14px; height: 14px; }
+button.tdt-goal-signal-btn .tdt-ico svg { width: 15px; height: 15px; }
 button.tdt-goal-signal-btn:hover { background: color-mix(in srgb, var(--interactive-accent) 26%, var(--background-primary)); }
+/* ringed like the badge above it, or it gets lost in the tinted box */
 button.tdt-goal-signal-btn.is-drop {
-	background: transparent; border-color: var(--background-modifier-border);
+	background: var(--background-primary); border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent);
 	color: var(--text-muted); font-weight: 500;
 }
+.tdt-goal-signal.is-warn button.tdt-goal-signal-btn.is-drop { border-color: color-mix(in srgb, var(--text-warning) 55%, transparent); }
 button.tdt-goal-signal-btn.is-drop:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .tdt-goal-pct { min-width: 3em; text-align: end; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-goal-banner { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
@@ -2031,6 +2121,7 @@ button.tdt-goal-cover {
 }
 .tdt-goal-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 button.tdt-goal-edit { flex: none; }
+button.tdt-goal-edit svg { width: 15px; height: 15px; }
 /* the status icon is as big as the pencil's box, so the two line up */
 .tdt-goal-status { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--text-faint); }
 .tdt-goal-status svg { width: 18px; height: 18px; }

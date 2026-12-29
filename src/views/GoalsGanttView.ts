@@ -1,3 +1,4 @@
+import { appendHighlighted } from "../inline";
 import type { Component } from "obsidian";
 import { addDays, diffDays, parseYmd, weekday } from "../dates";
 import { buildAxis, weekGridOffset, xOf, type Axis } from "../gantt";
@@ -21,6 +22,8 @@ export interface GoalsGanttInput {
 	setDates(goal: Goal, patch: GoalDatesPatch): void;
 	setZoom(zoom: GanttZoom): void;
 	setLayout: (next: GoalsLayout) => void;
+	/** what the header's search field says: `goals` holds only what it found */
+	query?: string;
 	/** the saved manual order (goal keys) */
 	order: string[];
 }
@@ -65,7 +68,7 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 		return;
 	}
 	if (!goals.length) {
-		renderClosedToggles(parent, everyGoal, layout, input.setLayout);
+		if (!input.query) renderClosedToggles(parent, everyGoal, layout, input.setLayout);
 		return;
 	}
 
@@ -151,7 +154,8 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 		}
 		const { goal, span } = r;
 		label.addClass("is-goal");
-		const title = label.createDiv({ cls: `tdt-gantt-title${goal.status === "completed" || goal.status === "abandoned" ? " is-done" : ""}`, text: goal.note });
+		const title = label.createDiv({ cls: `tdt-gantt-title${goal.status === "completed" || goal.status === "abandoned" ? " is-done" : ""}` });
+		appendHighlighted(title, goal.note, input.query ?? "");
 		owner.registerDomEvent(title, "click", () => input.open(goal));
 		if (!span) continue;
 		renderBar(lane, goal, span, axis, input);
@@ -168,7 +172,7 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 	const remember = () => (scroll = { zoom, x: scroller.scrollLeft, y: scroller.scrollTop });
 	owner.registerDomEvent(scroller, "scroll", remember);
 	remember();
-	renderClosedToggles(parent, everyGoal, layout, input.setLayout);
+	if (!input.query) renderClosedToggles(parent, everyGoal, layout, input.setLayout);
 }
 
 function renderBar(lane: HTMLElement, goal: Goal, span: GoalSpan, axis: Axis, input: GoalsGanttInput): void {

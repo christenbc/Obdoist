@@ -1,3 +1,5 @@
+import { matchesSearch } from "../query";
+import { appendHighlighted } from "../inline";
 import { setIcon } from "obsidian";
 import { addDays, startOfWeek } from "../dates";
 import { filterHabits, flexProgress, groupHabits, habitDays, habitSection, habitStats, rateSeries, sortHabits, summarize, type DayState, type HabitDay, type HabitListRow, type HabitSection, type HabitStats, type HabitsLayout } from "../habits";
@@ -13,6 +15,8 @@ export interface HabitsInput {
 	weekStart: number;
 	/** the habit shown in detail, or null for the overview */
 	open: string | null;
+	/** what the header's search field says: narrows the overview */
+	query?: string;
 	setOpen(id: string | null): void;
 	/** mark a day of a habit: done, skipped, or cleared. Today goes through the task when it is due. */
 	setDay(id: string, date: string, state: HabitState | null): void;
@@ -157,9 +161,10 @@ function renderOverview(root: HTMLElement, input: HabitsInput): void {
 	const layout = input.layout;
 	const byId = new Map(input.logs.map((l) => [l.id, l]));
 	const rows: HabitListRow[] = summarize(input.logs, input.today, input.weekStart).map((row) => ({ ...row, goal: input.goalOf?.(byId.get(row.id)!) }));
-	const visible = sortHabits(filterHabits(rows, layout), layout);
+	const q = input.query ?? "";
+	const visible = sortHabits(filterHabits(rows, layout), layout).filter((r) => matchesSearch([plainTitle(r.title), r.project, r.goal], q));
 	if (!visible.length) {
-		root.createDiv({ cls: "tdt-dash-note", text: t("habits.noMatch") });
+		root.createDiv({ cls: "tdt-dash-note", text: t(q ? "search.nothing" : "habits.noMatch") });
 		return;
 	}
 	const parts: Record<HabitSection, HabitListRow[]> = { today: [], rest: [], ended: [] };
@@ -168,7 +173,8 @@ function renderOverview(root: HTMLElement, input: HabitsInput): void {
 	const drawn: HabitDay[] = [];
 	for (const part of ["today", "rest", "ended"] as const) {
 		const list = parts[part];
-		if (!list.length && part !== "today") continue;
+		// "nothing due today" would be wrong about a search that found none of today's
+		if (!list.length && (part !== "today" || q)) continue;
 		const sec = root.createEl("section", { cls: `tdt-habit-part is-${part}` });
 		const h = sec.createEl("h2", { cls: "tdt-dash-h" });
 		h.createSpan({ text: t(`habits.part.${part}`) });
@@ -204,14 +210,14 @@ function renderHabitRow(list: HTMLElement, row: HabitListRow, log: HabitLog, par
 	if (part === "today") checkToday(top, log, input);
 	// the whole row opens the habit; the name is the part the keyboard reaches
 	const name = top.createEl("button", { cls: "tdt-habit-name", type: "button" });
-	name.createSpan({ cls: "tdt-habit-title", text: plainTitle(row.title) });
+	appendHighlighted(name.createSpan({ cls: "tdt-habit-title" }), plainTitle(row.title), input.query ?? "");
 	const under = [
 		part === "ended" ? "" : progressText(log, input),
 		definedRule(log, input),
 		input.layout.groupBy !== "project" ? row.project : "",
 		input.layout.groupBy !== "goal" ? row.goal : "",
 	].filter(Boolean);
-	if (under.length) name.createSpan({ cls: "tdt-habit-project", text: under.join(" · ") });
+	if (under.length) appendHighlighted(name.createSpan({ cls: "tdt-habit-project" }), under.join(" · "), input.query ?? "");
 	const s = row.stats;
 	const streak = top.createSpan({ cls: `tdt-habit-streak${s.current ? "" : " is-zero"}` });
 	setIcon(streak.createSpan({ cls: "tdt-ico" }), "flame");

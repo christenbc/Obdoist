@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
 import { linkDependencies } from "../src/deps";
-import { compileFilter, matchRanges, matchWindow, rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
+import { compileFilter, matchesSearch, matchRanges, matchWindow, rewriteAssignedQuery, rewriteLabelQuery, rewriteProjectQuery, translateLegacyQuery } from "../src/query";
 
 const TODAY = "2026-11-11"; // Wednesday
 const tasks = (() => {
@@ -274,6 +274,21 @@ describe("rewriting a label inside a query", () => {
 	});
 });
 
+describe("matchesSearch", () => {
+	const goal = ["Run a marathon", "Health", undefined];
+
+	it("needs every word in one of the texts, ignoring case and accents", () => {
+		expect(matchesSearch(goal, "maraTHÓN health")).toBe(true);
+		expect(matchesSearch(goal, "marathon money")).toBe(false);
+		expect(matchesSearch(goal, "")).toBe(true);
+	});
+
+	it("looks for the name of a #label", () => {
+		expect(matchesSearch(["work"], "#wor")).toBe(true);
+		expect(matchesSearch(["work"], "#home")).toBe(false);
+	});
+});
+
 describe("matchRanges", () => {
 	it("marks the original slice, ignoring case and diacritics", () => {
 		expect(matchRanges("Pintar Terraza", "terraza")).toEqual([[7, 14]]);
@@ -295,6 +310,15 @@ describe("matchRanges", () => {
 		]);
 		expect(matchRanges("abc", "  ")).toEqual([]);
 		expect(matchRanges("abc", "zzz")).toEqual([]);
+	});
+
+	it("marks each word, the name of a #label too, and joins what overlaps", () => {
+		expect(matchRanges("pintar la terraza", "terraza pintar")).toEqual([
+			[0, 6],
+			[10, 17],
+		]);
+		expect(matchRanges("huerto", "#huerto")).toEqual([[0, 6]]);
+		expect(matchRanges("terraza", "terr raza")).toEqual([[0, 7]]);
 	});
 
 	it("windows a long line around the first hit", () => {

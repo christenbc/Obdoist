@@ -5,10 +5,10 @@ import { bestDayStreak, doneCount, fundingDue } from "../funding";
 import { clearRecentlyDone, countOpen, groupTasks, overdueTasks, sectionGroups, selectTasks, taskDate, taskMatchesQuery } from "../filters";
 import { taskDeadline } from "../taskdates";
 import { t } from "../i18n";
-import { renderInline } from "../inline";
+import { appendHighlighted, renderInline } from "../inline";
 import type ObdoistPlugin from "../main";
 import { BUILTIN_FILTER_IDS, isBuiltinFilterId, navKey, type BuiltinFilterId, type CustomFilter, type NavTarget, type Task, type ViewState } from "../model";
-import { compileFilter } from "../query";
+import { compileFilter, matchesSearch } from "../query";
 import { inSidebar } from "../filternotes";
 import { TaskEditor } from "../editor";
 import { DEFAULT_VIEW, followGoalRename, followLabelRename, followProjectRename } from "../settings";
@@ -82,8 +82,6 @@ interface PaneMemory {
 	sidebar: number;
 	/** Per-view text filter. Not written to settings. */
 	queries: Map<string, string>;
-	/** What the search page was looking for. */
-	search: string;
 	dash: DashState;
 }
 const paneMemory = new WeakMap<WorkspaceLeaf, PaneMemory>();
@@ -93,7 +91,7 @@ let lastClosed: PaneMemory | undefined;
 function memoryOf(leaf: WorkspaceLeaf): PaneMemory {
 	let m = paneMemory.get(leaf);
 	if (!m) {
-		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), search: "", dash: { allProjects: false, graph: {} } };
+		m = { content: new Map(lastClosed?.content), board: new Map(lastClosed?.board), sidebar: lastClosed?.sidebar ?? 0, queries: new Map(), dash: { allProjects: false, graph: {} } };
 		paneMemory.set(leaf, m);
 	}
 	return m;
@@ -116,7 +114,6 @@ export function parseNav(key: string | undefined): NavTarget {
 	if (key.startsWith("goal:")) return { type: "goal", name: key.slice(5) };
 	if (key.startsWith("filter:")) return { type: "filter", id: key.slice(7) as "p1" };
 	if (key === "inbox" || key === "today" || key === "upcoming" || key === "dashboard" || key === "goals" || key === "habits" || key === "filters" || key === "members" || key === "completed") return { type: key };
-	if (key === "search") return { type: "search", query: "" };
 	return { type: "today" };
 }
 
@@ -174,9 +171,6 @@ export class TasksView extends ItemView {
 	async setState(state: { nav?: string }, result: Parameters<ItemView["setState"]>[1]): Promise<void> {
 		if (state?.nav) {
 			const next = parseNav(state.nav);
-			// back from a note opened from the results: the same search. Any other way in starts empty.
-			if (next.type === "search" && this.fresh) next.query = this.memory.search;
-			else this.memory.search = "";
 			this.fresh = false;
 			// ask Obsidian to push the previous state onto the leaf history
 			if (navKey(next) !== navKey(this.nav)) {
@@ -185,11 +179,9 @@ export class TasksView extends ItemView {
 				this.selection.clear();
 			}
 			this.nav = next;
-			if (navKey(next) !== "search") {
-				this.plugin.settings.lastNav = navKey(next);
-				window.clearTimeout(this.saveTimer);
-				this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
-			}
+			this.plugin.settings.lastNav = navKey(next);
+			window.clearTimeout(this.saveTimer);
+			this.saveTimer = window.setTimeout(() => void this.plugin.saveSettings(), 400);
 			if (this.rootEl) {
 				this.setDrawer(false);
 				this.render();
@@ -267,7 +259,7 @@ export class TasksView extends ItemView {
 	}
 
 	go(nav: NavTarget): void {
-		if (navKey(nav) === navKey(this.nav) && nav.type !== "search") {
+		if (navKey(nav) === navKey(this.nav)) {
 			this.setDrawer(false);
 			return;
 		}
@@ -303,11 +295,6 @@ export class TasksView extends ItemView {
 		return this.memory.queries.get(navKey(this.nav)) ?? "";
 	}
 
-	/** Query that nested subtasks must match: the view field, or the global search page. */
-	private activeQuery(): string {
-		return this.nav.type === "search" ? this.nav.query : this.viewQuery();
-	}
-
 	private setViewQuery(q: string): void {
 		const key = navKey(this.nav);
 		if (q) this.memory.queries.set(key, q);
@@ -315,9 +302,15 @@ export class TasksView extends ItemView {
 		this.renderContent();
 	}
 
-	/** Task views get the field. The filters catalog and the global search page do not. */
+	/** Every list gets the field. The Overview and the page of one habit have nothing to narrow. */
 	private showsViewSearch(n: NavTarget): boolean {
-		return n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
+		return n.type !== "dashboard" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id));
+	}
+
+	private searchPlaceholder(n: NavTarget): string {
+		// the field is narrow and these pages name themselves in the title: a long placeholder would be cut
+		if (n.type === "habits" || n.type === "goals" || n.type === "filters" || n.type === "members") return t("search.ph.short");
+		return t("search.ph");
 	}
 
 	private isSearchOpen(): boolean {
@@ -411,6 +404,24 @@ export class TasksView extends ItemView {
 		const sb = this.topEl.querySelector<HTMLElement>(".tdt-select-btn");
 		sb?.toggleClass("is-active", sel.selecting);
 		sb?.setAttr("aria-pressed", String(sel.selecting));
+	}
+
+	/** Sidebar entry that opens the search window over whatever is on screen. */
+	private searchItem(parent: HTMLElement): void {
+		const item = parent.createDiv({ cls: "tdt-nav-item", attr: { role: "button", tabindex: "0" } });
+		setIcon(item.createSpan({ cls: "tdt-nav-ico" }), "search");
+		item.createSpan({ cls: "tdt-nav-label", text: t("nav.search") });
+		const open = () => {
+			this.setDrawer(false);
+			this.plugin.openSearch();
+		};
+		this.registerDomEvent(item, "click", open);
+		this.registerDomEvent(item, "keydown", (e) => {
+			if (e.key === "Enter" || e.key === " ") {
+				e.preventDefault();
+				open();
+			}
+		});
 	}
 
 	private navItem(
@@ -525,7 +536,6 @@ export class TasksView extends ItemView {
 		}
 		const go = () => {
 			if (Date.now() - menuShownAt < 600) return; // the tap that ends a long press is not a click
-			if (nav.type === "search") nav = { type: "search", query: "" };
 			this.go(nav);
 		};
 		this.registerDomEvent(item, "click", go);
@@ -717,7 +727,7 @@ export class TasksView extends ItemView {
 		});
 
 		const nav = sb.createDiv({ cls: "tdt-nav" });
-		this.navItem(nav, "search", t("nav.search"), { type: "search", query: "" });
+		this.searchItem(nav);
 		const inboxCount = idx.built
 			? countOpen(idx.activeTasks, (x) => !x.project && !x.parent)
 			: 0;
@@ -944,6 +954,17 @@ export class TasksView extends ItemView {
 		row.createDiv({ cls: "tdt-toprow-spacer" });
 
 		const n = this.nav;
+		// on a phone or tablet the sidebar, with its "add task", is usually tucked away. The pages left out list other things
+		if (Platform.isMobile && !["filters", "members", "goals", "habits", "habit"].includes(n.type)) {
+			const add = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("nav.addTask") } });
+			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
+			this.registerDomEvent(add, "click", () => this.plugin.openQuickAdd(this.contextPrefill()));
+		}
+		if (n.type === "members") {
+			const add = row.createEl("button", { cls: "tdt-layout-btn", type: "button", attr: { "aria-label": t("member.add") } });
+			setIcon(add.createSpan({ cls: "tdt-ico" }), "plus");
+			this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());
+		}
 		if (n.type === "custom" && this.customFilter(n.id)) {
 			const f = this.customFilter(n.id)!;
 			const edit = row.createEl("button", { cls: "clickable-icon tdt-filter-edit", attr: { "aria-label": t("filter.edit"), type: "button" } });
@@ -1015,7 +1036,7 @@ export class TasksView extends ItemView {
 				cls: "tdt-view-search-input",
 				type: "search",
 				value: this.viewQuery(),
-				attr: { placeholder: t("search.ph"), "aria-label": t("nav.search"), spellcheck: "false", autocomplete: "off" },
+				attr: { placeholder: this.searchPlaceholder(n), "aria-label": t("nav.search"), spellcheck: "false", autocomplete: "off" },
 			});
 			const clear = field.createEl("button", { cls: "clickable-icon tdt-view-search-clear", attr: { type: "button", "aria-label": t("search.clear") } });
 			setIcon(clear, "x");
@@ -1072,7 +1093,7 @@ export class TasksView extends ItemView {
 				}),
 			);
 		}
-		if (n.type !== "filters" && n.type !== "members" && n.type !== "search" && n.type !== "completed" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id))) {
+		if (n.type !== "filters" && n.type !== "members" && n.type !== "completed" && n.type !== "dashboard" && n.type !== "goals" && n.type !== "habits" && n.type !== "habit" && !(n.type === "custom" && !this.customFilter(n.id))) {
 			// bulk edit: pick several tasks (Gantt labels are not task rows)
 			if (this.viewState().mode !== "gantt") {
 				const sb = row.createEl("button", { cls: `tdt-layout-btn tdt-select-btn${this.selection.selecting ? " is-active" : ""}`, type: "button", attr: { "aria-label": t("nav.select"), "aria-pressed": String(this.selection.selecting) } });
@@ -1183,8 +1204,6 @@ export class TasksView extends ItemView {
 				};
 				return t(titles[n.id] ?? `filters.${n.id}`);
 			}
-			case "search":
-				return t("nav.search");
 		}
 	}
 
@@ -1263,8 +1282,6 @@ export class TasksView extends ItemView {
 			this.renderFilters(el);
 		} else if (this.nav.type === "members") {
 			this.renderMembers(el);
-		} else if (this.nav.type === "search") {
-			this.renderSearch(el);
 		} else if (this.nav.type === "custom" && !this.customFilter(this.nav.id)) {
 			const box = el.createDiv({ cls: "tdt-empty" });
 			box.createEl("h3", { text: t("filter.notfound") });
@@ -1291,7 +1308,7 @@ export class TasksView extends ItemView {
 			nav: this.nav,
 			view,
 			visible,
-			query: this.activeQuery(),
+			query: this.viewQuery(),
 			openDetail: (task) => new TaskDetailModal(this.app, this.plugin, task).open(),
 			quickAdd: (o) => this.plugin.openQuickAdd(o),
 			setView: (patch) => this.setViewState({ ...view, ...patch }),
@@ -1301,10 +1318,10 @@ export class TasksView extends ItemView {
 		};
 	}
 
-	/** Tasks of archived projects only appear in that project, in Completed and in search. */
+	/** Tasks of archived projects only appear in that project, in Completed and in the search window. */
 	private poolFor(nav: NavTarget): Task[] {
 		const idx = this.plugin.index;
-		return nav.type === "project" || nav.type === "completed" || nav.type === "search" ? idx.all : idx.activeTasks;
+		return nav.type === "project" || nav.type === "completed" ? idx.all : idx.activeTasks;
 	}
 
 	private projectFile(name: string): TFile | null {
@@ -1550,17 +1567,14 @@ export class TasksView extends ItemView {
 		const idx = this.plugin.index;
 		const s = this.plugin.settings;
 		const wrap = el.createDiv({ cls: "tdt-filters tdt-members" });
-		// the page title is already "Members": this row only holds the add button
-		const head = wrap.createDiv({ cls: "tdt-filters-titlerow" });
-		const add = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("member.add"), type: "button" } });
-		setIcon(add, "plus");
-		this.registerDomEvent(add, "click", () => new MemberDialog(this.plugin).open());
 		const list = wrap.createDiv({ cls: "tdt-filters-list" });
-		if (!idx.members.length) list.createDiv({ cls: "tdt-muted", text: t("members.empty") });
-		for (const m of idx.members) {
+		const q = this.viewQuery().trim();
+		const members = idx.members.filter((m) => matchesSearch([m.name, m.email], q));
+		if (!members.length) list.createDiv({ cls: "tdt-muted", text: t(idx.members.length ? "search.nothing" : "members.empty") });
+		for (const m of members) {
 			const row = list.createDiv({ cls: "tdt-filters-row tdt-member-row", attr: { role: "button", tabindex: "0" } });
 			memberAvatar(row, this.app, m);
-			row.createSpan({ cls: "tdt-filters-label", text: m.name });
+			appendHighlighted(row.createSpan({ cls: "tdt-filters-label" }), m.name, q);
 			if (s.me === m.key) row.createSpan({ cls: "tdt-member-me", text: t("assignee.me") });
 			const open = memberReferences(idx.all, m.key).openAssigned;
 			if (open) row.createSpan({ cls: "tdt-nav-count", text: String(open), attr: { title: t("member.tasks") } });
@@ -1597,6 +1611,11 @@ export class TasksView extends ItemView {
 				if (e.key === "Enter") new MemberDialog(this.plugin, m).open();
 			});
 		}
+		// like "Add task" at the end of a task list
+		const addRow = wrap.createEl("button", { cls: "tdt-add-inline", type: "button" });
+		setIcon(addRow.createSpan({ cls: "tdt-ico" }), "plus");
+		addRow.createSpan({ text: t("member.addRow") });
+		this.registerDomEvent(addRow, "click", () => new MemberDialog(this.plugin).open());
 	}
 
 	/** What a Layout filter says, in words (a member key becomes the member's name). */
@@ -1724,7 +1743,7 @@ export class TasksView extends ItemView {
 
 	/** "Show completed (N)" and "Show cancelled (N)" under the list. */
 	private renderSettledToggles(el: HTMLElement, nav: NavTarget, view: ViewState, todayS: string): void {
-		if (nav.type === "completed" || nav.type === "filter" || nav.type === "search") return;
+		if (nav.type === "completed" || nav.type === "filter") return;
 		const box = el.createDiv({ cls: "tdt-settled-toggles" });
 		this.renderSettledToggle(box, view, todayS, "completed", nav);
 		this.renderSettledToggle(box, view, todayS, "cancelled", nav);
@@ -1837,6 +1856,7 @@ export class TasksView extends ItemView {
 				void ed.run(() => ed.deleteHabit(id)).then(() => this.go({ type: "habits" }));
 			},
 			layout: this.habitsLayout(),
+			query: this.nav.type === "habits" ? this.viewQuery().trim() : "",
 		});
 	}
 
@@ -1897,10 +1917,19 @@ export class TasksView extends ItemView {
 	private renderGoalsPage(el: HTMLElement): void {
 		const ed = this.plugin.editor;
 		const layout = this.goalsLayout();
-		if (layout.mode === "gantt" && this.plugin.settings.goalsFolder && this.plugin.index.goals.length) {
+		const q = this.viewQuery().trim();
+		const goals = q ? this.plugin.index.goals.filter((g) => matchesSearch([g.note, g.area, g.why, ...(g.keyResults ?? []).map((k) => k.text)], q)) : this.plugin.index.goals;
+		if (q && !goals.length && this.plugin.index.goals.length) {
+			el.createDiv({ cls: "tdt-dash-note", text: t("search.nothing") });
+			return;
+		}
+		// a search looks at the paused and closed goals too
+		const shown = q ? { ...layout, showPaused: true, showCompleted: true, showAbandoned: true } : layout;
+		if (layout.mode === "gantt" && this.plugin.settings.goalsFolder && goals.length) {
 			renderGoalsGantt(el, {
-				goals: this.plugin.index.goals,
-				layout,
+				goals,
+				layout: shown,
+				query: q,
 				todayS: today(),
 				weekStart: this.plugin.settings.weekStart,
 				owner: this,
@@ -1913,9 +1942,10 @@ export class TasksView extends ItemView {
 			return;
 		}
 		renderGoals(el, {
-			goals: this.plugin.index.goals,
+			goals,
 			areas: this.plugin.index.areas,
-			layout,
+			layout: shown,
+			query: q,
 			tasks: this.plugin.index.activeTasks,
 			todayS: today(),
 			folder: this.plugin.settings.goalsFolder,
@@ -2010,6 +2040,7 @@ export class TasksView extends ItemView {
 	private renderFilters(el: HTMLElement): void {
 		const idx = this.plugin.index;
 		const wrap = el.createDiv({ cls: "tdt-filters" });
+		const q = this.viewQuery().trim();
 		const section = (title: string) => {
 			wrap.createDiv({ cls: "tdt-filters-title", text: title });
 			return wrap.createDiv({ cls: "tdt-filters-list" });
@@ -2019,7 +2050,7 @@ export class TasksView extends ItemView {
 			const ico = r.createSpan({ cls: `tdt-ico${cls ? ` ${cls}` : ""}` });
 			if (tint) applyColor(ico, tint);
 			setIcon(ico, icon);
-			r.createSpan({ cls: "tdt-filters-label", text: label });
+			appendHighlighted(r.createSpan({ cls: "tdt-filters-label" }), label, q);
 			r.createSpan({ cls: "tdt-nav-count", text: String(count) });
 			if (pin) this.pinButton(r, pin.on, pin.toggle);
 			if (onMenu) {
@@ -2037,21 +2068,34 @@ export class TasksView extends ItemView {
 			});
 		};
 		// --- my filters ---------------------------------------------------
+		const all = this.sortedFilters();
+		const custom = all.filter((cf) => matchesSearch([cf.name, cf.query], q));
+		const builtin = BUILTIN_FILTER_IDS.filter((id) => (id !== "mine" || !!this.plugin.settings.me) && matchesSearch([this.titleFor({ type: "filter", id })], q));
+		const counts = idx.labelCounts();
+		const names = new Set<string>([...counts.keys(), ...this.plugin.settings.pinnedLabels, ...Object.keys(this.plugin.settings.labelColors)]);
+		const labels = [...names].filter((name) => matchesSearch([name], q)).sort((a, b) => a.localeCompare(b));
+		if (q && !custom.length && !builtin.length && !labels.length) {
+			wrap.createDiv({ cls: "tdt-muted", text: t("search.nothing") });
+			return;
+		}
 		const mine = wrap.createDiv({ cls: "tdt-filters-titlerow" });
 		mine.createSpan({ cls: "tdt-filters-title", text: t("filter.my") });
 		const addBtn = mine.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("filter.add"), type: "button" } });
 		setIcon(addBtn, "plus");
 		this.registerDomEvent(addBtn, "click", () => new FilterDialog(this.plugin).open());
 		const mylist = wrap.createDiv({ cls: "tdt-filters-list" });
-		const custom = this.sortedFilters();
-		if (!custom.length) mylist.createDiv({ cls: "tdt-muted", text: t("filter.empty") });
+		// while searching, a section with nothing found steps aside
+		if (q && !custom.length) {
+			mine.remove();
+			mylist.remove();
+		} else if (!custom.length) mylist.createDiv({ cls: "tdt-muted", text: t("filter.empty") });
 		for (const cf of custom) {
 			const nav: NavTarget = { type: "custom", id: cf.id };
 			const r = mylist.createDiv({ cls: "tdt-filters-row", attr: { role: "button", tabindex: "0" } });
 			const ico = r.createSpan({ cls: "tdt-ico" });
 			applyColor(ico, normalizeColor(cf.color) ?? "accent");
 			setIcon(ico, "filter");
-			r.createSpan({ cls: "tdt-filters-label", text: cf.name });
+			appendHighlighted(r.createSpan({ cls: "tdt-filters-label" }), cf.name, q);
 			r.createSpan({ cls: "tdt-nav-count", text: String(this.customCount(cf)) });
 			this.pinButton(r, inSidebar(this.plugin.settings, cf.id), () => void this.toggleCustomSidebar(cf));
 			const more = r.createEl("button", { cls: "clickable-icon tdt-filter-more", attr: { "aria-label": "More", type: "button" } });
@@ -2066,7 +2110,7 @@ export class TasksView extends ItemView {
 						.setIcon(inSidebar(this.plugin.settings, cf.id) ? "pin-off" : "pin")
 						.onClick(() => void this.toggleCustomSidebar(cf)),
 				);
-				this.addMoveItems(menu, "filter", custom.map((x) => x.id), cf.id);
+				this.addMoveItems(menu, "filter", all.map((x) => x.id), cf.id);
 				menu.addItem((i) =>
 					i
 						.setTitle(t("filter.duplicate"))
@@ -2097,21 +2141,17 @@ export class TasksView extends ItemView {
 			});
 		}
 
-		const f = section(t("filters.builtin"));
-		for (const id of BUILTIN_FILTER_IDS) {
-			if (id === "mine" && !this.plugin.settings.me) continue;
+		const f = builtin.length ? section(t("filters.builtin")) : undefined;
+		for (const id of builtin) {
 			const meta = this.builtinMeta(id);
-			row(f, meta.icon, this.titleFor({ type: "filter", id }), this.builtinCount(id), { type: "filter", id }, meta.cls, {
+			row(f!, meta.icon, this.titleFor({ type: "filter", id }), this.builtinCount(id), { type: "filter", id }, meta.cls, {
 				on: this.plugin.settings.pinnedFilters.includes(id),
 				toggle: () => void this.togglePin("pinnedFilters", id),
 			});
 		}
-		const counts = idx.labelCounts();
-		const names = new Set<string>([...counts.keys(), ...this.plugin.settings.pinnedLabels, ...Object.keys(this.plugin.settings.labelColors)]);
-		const labels = [...names].sort((a, b) => a.localeCompare(b));
-		const l = section(t("nav.labels"));
+		const l = q && !labels.length ? undefined : section(t("nav.labels"));
 		for (const name of labels) {
-			row(l, "tag", name, counts.get(name) ?? 0, { type: "label", name }, "", {
+			row(l!, "tag", name, counts.get(name) ?? 0, { type: "label", name }, "", {
 				on: this.plugin.settings.pinnedLabels.includes(name),
 				toggle: () => void this.togglePin("pinnedLabels", name),
 			}, (e) => {
@@ -2121,30 +2161,5 @@ export class TasksView extends ItemView {
 				menu.showAtMouseEvent(e);
 			}, labelColor(this.plugin.settings.labelColors, name));
 		}
-	}
-
-	private renderSearch(el: HTMLElement): void {
-		const n = this.nav as { type: "search"; query: string };
-		const input = el.createEl("input", { cls: "tdt-search", type: "search", value: n.query, attr: { placeholder: t("search.ph") } });
-		const results = el.createDiv();
-		const run = () => {
-			results.empty();
-			const view = this.viewState();
-			const tasks = selectTasks({ type: "search", query: input.value }, this.plugin.index.all, today(), this.plugin.settings, { ...view, showCompleted: true, showCancelled: true });
-			if (!input.value.trim()) return;
-			if (!tasks.length) {
-				results.createDiv({ cls: "tdt-muted", text: t("empty.generic.desc") });
-				return;
-			}
-			const ctx = this.makeCtx(view, new Set(tasks));
-			renderList(results, groupTasks({ type: "search", query: input.value }, tasks, today(), { ...view, groupBy: "none" }), ctx);
-		};
-		this.registerDomEvent(input, "input", () => {
-			(this.nav as { query: string }).query = input.value;
-			this.memory.search = input.value;
-			run();
-		});
-		run();
-		window.setTimeout(() => input.focus({ preventScroll: true }), 0);
 	}
 }

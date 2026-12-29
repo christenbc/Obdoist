@@ -189,6 +189,9 @@ export class ProjectExistsError extends Error {}
 export class GoalExistsError extends Error {}
 
 /** Everything the task detail dialog can change; applied together by `saveDetails`. */
+/** A sub-task's exact line; `nth` tells apart lines that are identical, counting from 0 within the task's block. */
+export type SubtaskRef = string | { raw: string; nth: number };
+
 export interface DetailEdits {
 	patch?: LinePatch;
 	description?: string;
@@ -200,9 +203,11 @@ export interface DetailEdits {
 	commentDeletes?: string[];
 	newSubtasks?: string[];
 	/** existing sub-tasks (exact line) to complete or reopen */
-	subtaskToggles?: string[];
+	subtaskToggles?: SubtaskRef[];
 	/** complete or reopen the task itself */
 	toggleDone?: boolean;
+	/** sub-tasks to leave open although everything under them was just ticked */
+	keepOpenSubtasks?: SubtaskRef[];
 	/** the last sub-task was completed, but the parent should stay open */
 	keepParentOpen?: boolean;
 	/** final blockers (existing and new) plus unresolved ids to keep */
@@ -1224,7 +1229,7 @@ export class TaskEditor {
 	/**
 	 * Apply EVERYTHING the detail dialog collected as ONE write on the task's block
 	 * (so the lines are never stale between edits), then optionally move the task.
-	 * Sub-tasks and comments are matched by their exact line text.
+	 * Sub-tasks and comments are matched by their exact line text (identical sub-task lines also by their order).
 	 */
 	async saveDetails(task: Task, opts: DetailEdits): Promise<void> {
 		const patch: LinePatch = { ...(opts.patch ?? {}) };
@@ -1267,17 +1272,40 @@ export class TaskEditor {
 			const width = indentWidth(/^\s*/.exec(lines[i])![0]);
 			let end = end0;
 			const refresh = () => (end = blockEnd(lines, i, width));
-			const find = (raw: string): number => {
-				for (let j = i + 1; j <= end; j++) if (lines[j] === raw) return j;
-				throw new StaleError();
+			const locate = (ref: SubtaskRef): number => {
+				const { raw, nth } = typeof ref === "string" ? { raw: ref, nth: 0 } : ref;
+				let seen = 0;
+				for (let j = i + 1; j <= end; j++) if (lines[j] === raw && seen++ === nth) return j;
+				return -1;
+			};
+			const find = (ref: SubtaskRef): number => {
+				const j = locate(ref);
+				if (j < 0) throw new StaleError();
+				return j;
 			};
 
 			// sub-task toggles and comment edits/deletes touch existing lines: run bottom to top so indices stay valid.
 			// bubble is off here: a new sub-task later in this save must count before the parent can complete.
 			const ops: { j: number; run: () => void }[] = [];
-			for (const raw of opts.subtaskToggles ?? []) {
-				const j = find(raw);
-				ops.push({ j, run: () => this.toggleLine(lines, j, { bubble: false }) });
+			const toggled = new Set((opts.subtaskToggles ?? []).map(find));
+			for (const j of toggled) ops.push({ j, run: () => this.toggleLine(lines, j, { bubble: false }) });
+			// sub-tasks in between, which a tick under them may complete (the task itself is seen to further down).
+			// Being above what was ticked, each runs after it
+			if (!opts.toggleDone) {
+				const kept = new Set((opts.keepOpenSubtasks ?? []).map(locate));
+				const between = new Set<number>();
+				for (const j of toggled) for (let k = this.parentTaskIndex(lines, j); k > i; k = this.parentTaskIndex(lines, k)) if (!toggled.has(k) && !kept.has(k)) between.add(k);
+				for (const k of between) {
+					ops.push({
+						j: k,
+						run: () => {
+							const cur = parseLine(lines[k]);
+							if (!cur || isDoneStatus(cur.status) || this.unfinishedBlocker(cur) || !this.openChildrenDone(lines, k)) return;
+							const outcome = this.toggleLine(lines, k, { habit: this.habitsOn(), bubble: false });
+							if (outcome) bubbled.push(outcome);
+						},
+					});
+				}
 			}
 			for (const e of opts.commentEdits ?? []) {
 				const j = find(e.raw);
