@@ -121,6 +121,26 @@ export function colorForInput(color: string | undefined): string {
 	return "#808080";
 }
 
+/**
+ * Does an assignee (a note name, or none) pass the Layout's assignee filter?
+ * `wanted` is a member key, "" (everyone), "me", "me+none" or "none"; `me` is the key of the user's own member.
+ */
+export function matchesAssignee(assignee: string | undefined, wanted: string, me = ""): boolean {
+	const k = assignee ? memberKey(assignee) : "";
+	switch (wanted) {
+		case "":
+			return true;
+		case "me":
+			return !!me && k === me;
+		case "me+none":
+			return !k || (!!me && k === me);
+		case "none":
+			return !k;
+		default:
+			return k === wanted;
+	}
+}
+
 export interface MemberReferences {
 	/** tasks assigned to the member (`👤 [[Name]]`) */
 	assigned: number;

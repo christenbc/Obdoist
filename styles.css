@@ -2002,6 +2002,7 @@ button.tdt-goal-name {
 }
 button.tdt-goal-name:hover { color: var(--text-accent); }
 .tdt-goal-kicker, .tdt-goal-meta { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.tdt-goal-person { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-goal-why { color: var(--text-muted); font-size: var(--font-ui-small); }
 .tdt-goal-bar { flex: 1; min-width: 0; height: 6px; border-radius: 3px; background: var(--background-modifier-border); overflow: hidden; }
 .tdt-goal-bar-fill { height: 100%; border-radius: 3px; background: var(--interactive-accent); }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { parseGoalNote } from "../src/goals";
 import { TFile } from "obsidian";
 import { parseFileSections, parseFileTasks, parseFrontmatterColor, parseFrontmatterParent, parseProjectDescription, siblingSection } from "../src/codec";
 import { memberFromFile } from "../src/members";
@@ -2166,7 +2167,7 @@ describe("flexible habits (🎯 N per week)", () => {
 
 describe("images uploaded from the device", () => {
 	const png = { name: "me.png", data: new ArrayBuffer(4) };
-	const goal = { name: "Run 10k", status: "active" as const, focus: false, area: "", why: "", horizon: "", start: "", end: "", cover: "me.png" };
+	const goal = { name: "Run 10k", status: "active" as const, focus: false, area: "", why: "", assignee: "", horizon: "", start: "", end: "", cover: "me.png" };
 
 	it("stores a member's avatar beside the members, under a free name, in one undo step", async () => {
 		const ctx = setup({ "tasks/active.md": "" });
@@ -2196,6 +2197,21 @@ describe("images uploaded from the device", () => {
 		const before = ctx.vault.files.size;
 		await expect(ctx.ed.createGoal(goal, png)).rejects.toThrow();
 		expect(ctx.vault.files.size).toBe(before);
+	});
+});
+
+describe("assigning a goal", () => {
+	it("writes the member's link, keeps the rest of the note, and undoes in one step", async () => {
+		const ctx = setup({ "tasks/active.md": "" });
+		const path = `${DEFAULT_SETTINGS.goalsFolder}/Run 10k.md`;
+		const fields = { name: "Run 10k", status: "active" as const, focus: false, area: "", why: "", assignee: "", horizon: "", start: "", end: "", cover: "" };
+		await ctx.ed.createGoal(fields);
+		const before = ctx.vault.files.get(path)!;
+		for (const key of ["assignee", "horizon", "start", "end"]) expect(frontmatterOf(before)).not.toHaveProperty(key);
+		await ctx.ed.updateGoal(parseGoalNote(path, "Run 10k", before)!, { ...fields, assignee: "Ana López" });
+		expect(frontmatterOf(ctx.vault.files.get(path)!)).toMatchObject({ type: "goal", assignee: "[[Ana López]]" });
+		expect(await ctx.ed.undoLast()).toBe("ok");
+		expect(ctx.vault.files.get(path)).toBe(before);
 	});
 });
 

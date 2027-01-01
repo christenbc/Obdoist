@@ -71,6 +71,16 @@ export function popRow(pop: HTMLElement, label: string, build: (cell: HTMLElemen
 	build(r.createDiv({ cls: "tdt-pop-cell" }));
 }
 
+/** What an assignee filter offers: everyone, "Me" (when it is set), nobody and each member. */
+export function assigneeOptions(members: Pick<Member, "key" | "name">[], hasMe: boolean): [string, string][] {
+	return [
+		["", t("layout.all")],
+		...(hasMe ? ([["me", t("assignee.me")], ["me+none", t("assignee.meAndNone")]] as [string, string][]) : []),
+		["none", t("assignee.none")],
+		...members.map((m) => [m.key, m.name] as [string, string]),
+	];
+}
+
 export function popSelect(cell: HTMLElement, options: [string, string][], value: string, onChange: (v: string) => void): void {
 	const s = cell.createEl("select", { cls: "dropdown" });
 	for (const [v, label] of options) s.createEl("option", { value: v, text: label });
@@ -119,7 +129,8 @@ export function openLayoutMenu(opts: Opts): void {
 						["project", t("layout.project")],
 						["priority", t("layout.priority")],
 						["label", t("layout.label")],
-						["assignee", t("layout.assignee")],
+						// with no members there is nobody to group by, unless the saved layout already does
+						...(opts.members.length || state.groupBy === "assignee" ? ([["assignee", t("layout.assignee")]] as [string, string][]) : []),
 						["goal", t("layout.goal")],
 					],
 					state.groupBy,
@@ -171,13 +182,10 @@ export function openLayoutMenu(opts: Opts): void {
 			(c) => select(c, [["", t("layout.all")], ...opts.labels.map((l) => [l, `#${l}`] as [string, string])], state.label, (v) => commit({ label: v })),
 			state.label !== "",
 		);
-		const people: [string, string][] = [
-			["", t("layout.all")],
-			...(opts.hasMe ? ([["me", t("assignee.me")], ["me+none", t("assignee.meAndNone")]] as [string, string][]) : []),
-			["none", t("assignee.none")],
-			...opts.members.map((m) => [m.key, m.name] as [string, string]),
-		];
-		row(t("layout.assignee"), (c) => select(c, people, state.assignee, (v) => commit({ assignee: v })), state.assignee !== "");
+		if (opts.members.length || state.assignee) {
+			const people = assigneeOptions(opts.members, opts.hasMe);
+			row(t("layout.assignee"), (c) => select(c, people, state.assignee, (v) => commit({ assignee: v })), state.assignee !== "");
+		}
 		const toggle = (label: string, key: "hideBlocked" | "onlyInProgress" | "showCompleted" | "showCancelled") =>
 			row(
 				label,

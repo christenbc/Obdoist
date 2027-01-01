@@ -24,7 +24,7 @@ class ImagePicker extends FuzzySuggestModal<TFile> {
 	}
 }
 
-/** `settings.me` and the saved Layout assignee filters hold a member key: follow a rename. */
+/** `settings.me` and the saved Layout assignee filters (tasks and goals) hold a member key: follow a rename. */
 export async function memberRenamed(plugin: ObdoistPlugin, oldKey: string, newKey: string): Promise<void> {
 	if (oldKey === newKey) return;
 	const s = plugin.settings;
@@ -36,16 +36,21 @@ export async function memberRenamed(plugin: ObdoistPlugin, oldKey: string, newKe
 			changed = true;
 		}
 	}
+	if (s.goalsLayout.assignee === oldKey) {
+		s.goalsLayout = { ...s.goalsLayout, assignee: newKey };
+		changed = true;
+	}
 	if (changed) await plugin.saveSettings();
 }
 
 /**
- * Ask, then send a member's note to the trash. The question says how many tasks and comments
+ * Ask, then send a member's note to the trash. The question says how many tasks, comments and goals
  * mention them: those keep the name, without a link. Clears "Me" when it was this member.
  */
 export async function confirmDeleteMember(plugin: ObdoistPlugin, member: Member): Promise<boolean> {
 	const r = memberReferences(plugin.index.all, member.key);
-	if (!window.confirm(t("member.delete.confirm", member.name, r.assigned, r.openAssigned, r.comments))) return false;
+	const goals = plugin.index.goals.filter((g) => g.assignee && memberKey(g.assignee) === member.key).length;
+	if (!window.confirm(t("member.delete.confirm", member.name, r.assigned, r.openAssigned, r.comments, goals))) return false;
 	const ok = await plugin.editor.run(() => plugin.editor.deleteMember(member));
 	if (!ok) return false;
 	if (plugin.settings.me === member.key) {

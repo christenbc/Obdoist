@@ -128,7 +128,7 @@ export const es: Dict = {
 	"member.new": "Nuevo miembro",
 	"member.edit": "Editar miembro",
 	"member.delete": "Eliminar miembro",
-	"member.delete.confirm": "¿Eliminar a {0}? Su nota va a la papelera. Lo mencionan {1} tareas ({2} abiertas) y {3} comentarios: seguirán con su nombre, pero sin enlace.",
+	"member.delete.confirm": "¿Eliminar a {0}? Su nota va a la papelera. Lo mencionan {1} tareas ({2} abiertas), {3} comentarios y {4} objetivos: seguirán con su nombre, pero sin enlace.",
 	"member.asMe": "Usar como «Yo»",
 	"member.unsetMe": "Quitar «Yo»",
 	"member.openNote": "Abrir nota",

@@ -3,13 +3,23 @@ import type { StreakUnit } from "../habits";
 import { percent, streakText } from "./habitText";
 import { getIconIds, setIcon } from "obsidian";
 import { moveInOrder } from "../order";
-import { FOCUS_MAX, HORIZONS, formatCoverPosition, filterGoals, durationParts, goalSignals, goalTaskProgress, goalTime, groupGoals, paceTone, sortGoals, visibleGoals, type Area, type Goal, type GoalGroupBy, type GoalStatus, type GoalsLayout, type KeyResult, type Pace } from "../goals";
+import { FOCUS_MAX, HORIZONS, formatCoverPosition, filterGoals, durationParts, goalSignals, goalTaskProgress, goalTime, groupGoals, paceTone, sortGoals, visibleGoals, type Area, type Goal, type GoalGroup, type GoalGroupBy, type GoalStatus, type GoalsLayout, type KeyResult, type Pace } from "../goals";
 import { locale, t } from "../i18n";
 import type { Task } from "../model";
 import { norm } from "../query";
 import { conceptHelpButton } from "./ConceptHelp";
 
+/** How the goal views show the member a goal is assigned to. */
+export interface GoalPeople {
+	/** the member's name, or the text in the note when no member has it */
+	nameOf(assignee: string): string;
+	avatar(parent: HTMLElement, assignee: string): HTMLElement;
+}
+
 export interface GoalsPageInput {
+	people: GoalPeople;
+	/** key of the user's own member, for the "Me" filters; "" when it is not set */
+	me: string;
 	goals: Goal[];
 	areas: Area[];
 	layout: GoalsLayout;
@@ -41,6 +51,7 @@ export interface LinkedHabit {
 }
 
 export interface GoalBannerInput {
+	people: GoalPeople;
 	goal: Goal;
 	tasks: Task[];
 	todayS: string;
@@ -308,6 +319,7 @@ function card(parent: HTMLElement, goal: Goal, tasks: Task[], input: GoalsPageIn
 		const status = top.createSpan({ cls: `tdt-goal-status is-${goal.status}`, attr: { role: "img", "aria-label": t(`goals.status.${goal.status}`), title: t(`goals.status.${goal.status}`) } });
 		setIcon(status, statusIcon(goal.status));
 	}
+	if (goal.assignee) input.people.avatar(top, goal.assignee);
 	const edit = top.createEl("button", { cls: "clickable-icon tdt-goal-edit", type: "button", attr: { "aria-label": t("goals.edit") } });
 	setIcon(edit, "pencil");
 	edit.addEventListener("click", (e) => {
@@ -330,9 +342,11 @@ function grid(parent: HTMLElement, layout: GoalsLayout): HTMLElement {
 	return el;
 }
 
-export function groupLabel(by: GoalGroupBy, key: string): string {
+export function groupLabel(by: GoalGroupBy, group: GoalGroup, people: GoalPeople): string {
+	const key = group.key;
 	if (by === "status") return t(`goals.status.${key}`);
 	if (by === "area") return key || t("goals.noArea");
+	if (by === "assignee") return key ? people.nameOf(group.goals[0].assignee ?? key) : t("assignee.none");
 	const known = key.toLowerCase();
 	if (!key) return t("goals.h.none");
 	return (HORIZONS as readonly string[]).includes(known) ? t(`goals.h.${known}`) : key;
@@ -354,7 +368,7 @@ export function renderGoals(el: HTMLElement, input: GoalsPageInput): void {
 		return;
 	}
 	const layout = input.layout;
-	const all = sortGoals(filterGoals(input.goals, layout), layout, input.order);
+	const all = sortGoals(filterGoals(input.goals, layout, input.me), layout, input.order);
 	if (!all.length) {
 		root.createDiv({ cls: "tdt-dash-note", text: t("goals.noMatch") });
 		return;
@@ -382,7 +396,7 @@ export function renderGoals(el: HTMLElement, input: GoalsPageInput): void {
 	};
 
 	if (layout.groupBy === "status") {
-		for (const group of groupGoals(goals, "status")) section(groupLabel("status", group.key), group.goals, group.key === "active" ? "normal" : "paused");
+		for (const group of groupGoals(goals, "status")) section(groupLabel("status", group, input.people), group.goals, group.key === "active" ? "normal" : "paused");
 		return;
 	}
 
@@ -393,7 +407,7 @@ export function renderGoals(el: HTMLElement, input: GoalsPageInput): void {
 	if (focus.length) section(t("goals.focusTitle"), focus, "focus");
 	for (const group of groupGoals(active.filter((g) => !focus.includes(g)), layout.groupBy)) {
 		const direction = layout.groupBy === "area" && group.key ? input.areas.find((a) => a.key === norm(group.key))?.direction : undefined;
-		section(layout.groupBy === "none" ? null : groupLabel(layout.groupBy, group.key), group.goals, focus.length ? "dim" : "normal", direction);
+		section(layout.groupBy === "none" ? null : groupLabel(layout.groupBy, group, input.people), group.goals, focus.length ? "dim" : "normal", direction);
 	}
 	if (paused.length) section(t("goals.paused"), paused, "paused");
 	const completed = goals.filter((g) => g.status === "completed");
@@ -563,6 +577,11 @@ export function renderGoalBanner(el: HTMLElement, input: GoalBannerInput): void 
 	}
 	const bits = [input.goal.area, t(`goals.status.${input.goal.status}`)].filter(Boolean);
 	if (bits.length) box.createDiv({ cls: "tdt-goal-kicker", text: bits.join(" · ") });
+	if (input.goal.assignee) {
+		const who = box.createDiv({ cls: "tdt-goal-person" });
+		input.people.avatar(who, input.goal.assignee);
+		who.createSpan({ text: input.people.nameOf(input.goal.assignee) });
+	}
 	if (input.goal.why) box.createDiv({ cls: "tdt-goal-why", text: input.goal.why });
 	metrics(box, input.goal, input.tasks, input.rhythm, input.todayS);
 	renderKeyResults(box, input);

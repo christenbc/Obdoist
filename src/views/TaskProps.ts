@@ -318,27 +318,26 @@ function openPriorityPicker(host: PropHost, anchor: HTMLElement): void {
 	);
 }
 
-function openAssigneePicker(host: PropHost, anchor: HTMLElement): void {
-	const d = host.draft;
+/** Pick the member a task or a goal is assigned to. `current` is a note name, "" when there is none. */
+export function openAssigneePicker(plugin: ObdoistPlugin, anchor: HTMLElement, current: string, onPick: (note: string) => void): void {
 	openPopover(anchor, (ctx) => {
 		const list = ctx.pop.createDiv({ cls: "tdt-pop-list" });
 		const choose = (v: string) => {
-			d.assignee = v;
-			host.onChange();
+			onPick(v);
 			ctx.close();
 		};
-		popItem(list, { icon: "user-x", label: t("assignee.none"), checked: !d.assignee, onClick: () => choose("") });
-		const known = d.assignee ? host.plugin.index.memberByName(d.assignee) : undefined;
-		for (const m of host.plugin.index.members) {
+		popItem(list, { icon: "user-x", label: t("assignee.none"), checked: !current, onClick: () => choose("") });
+		const known = plugin.index.memberByName(current);
+		for (const m of plugin.index.members) {
 			popItem(list, {
-				lead: (el) => void avatarCircle(el, host.plugin, m.name, { small: true }),
+				lead: (el) => void avatarCircle(el, plugin, m.name, { small: true }),
 				label: m.name,
 				checked: known?.key === m.key,
 				onClick: () => choose(m.note),
 			});
 		}
-		if (d.assignee && !known) {
-			popItem(list, { lead: (el) => void avatarCircle(el, host.plugin, d.assignee, { small: true }), label: d.assignee, checked: true, onClick: () => ctx.close() });
+		if (current && !known) {
+			popItem(list, { lead: (el) => void avatarCircle(el, plugin, current, { small: true }), label: current, checked: true, onClick: () => ctx.close() });
 		}
 	});
 }
@@ -567,7 +566,11 @@ export function drawTaskProps(box: HTMLElement, host: PropHost): void {
 			lead: d.assignee ? (el) => void avatarCircle(el, host.plugin, d.assignee, { small: true }) : undefined,
 			text: d.assignee ? (member?.name ?? d.assignee) : t("layout.assignee"),
 			empty: !d.assignee,
-			open: (a) => openAssigneePicker(host, a),
+			open: (a) =>
+				openAssigneePicker(host.plugin, a, d.assignee, (v) => {
+					d.assignee = v;
+					host.onChange();
+				}),
 		});
 	}
 	chip({

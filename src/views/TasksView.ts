@@ -16,13 +16,14 @@ import { renderBoard } from "./BoardView";
 import { conceptHelpButton } from "./ConceptHelp";
 import { renderDashboard, type DashState } from "./DashboardView";
 import { openDashLayoutMenu } from "./DashLayoutMenu";
-import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type LinkedHabit } from "./GoalsView";
+import { renderGoalBanner, renderGoalHabits, renderGoalMissing, renderGoals, type GoalPeople, type LinkedHabit } from "./GoalsView";
 import { GoalDialog, goalCoverSrc } from "./GoalDialog";
 import { DEFAULT_GOALS_LAYOUT, goalKey, type Goal, type GoalsLayout } from "../goals";
 import { habitsPending, habitStats, habitsLayoutOf, type HabitsLayout } from "../habits";
 import { FilterDialog } from "./FilterDialog";
 import { memberKey, memberReferences } from "../members";
 import { memberAvatar } from "./Avatar";
+import { renderAvatar } from "./Avatar";
 import { confirmDeleteMember, MemberDialog } from "./MemberDialog";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { promptSection } from "./Prompt";
@@ -1090,6 +1091,8 @@ export class TasksView extends ItemView {
 					anchor: btn,
 					layout: this.goalsLayout(),
 					areas: [...new Set(this.plugin.index.goals.map((g) => g.area).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+					members: this.plugin.index.members,
+					hasMe: !!this.plugin.settings.me,
 					compact: this.compact,
 					onChange: (next) => this.setGoalsLayout(next),
 				}),
@@ -1916,11 +1919,17 @@ export class TasksView extends ItemView {
 		return this.plugin.index.goalByName(raw)?.note ?? raw;
 	}
 
+	/** Names and avatars of the members goals are assigned to. */
+	private readonly goalPeople: GoalPeople = {
+		nameOf: (assignee) => this.plugin.index.memberByName(assignee)?.name ?? assignee,
+		avatar: (parent, assignee) => renderAvatar(parent, { plugin: this.plugin, owner: this, app: this.app }, assignee, { small: true }),
+	};
+
 	private renderGoalsPage(el: HTMLElement): void {
 		const ed = this.plugin.editor;
 		const layout = this.goalsLayout();
 		const q = this.viewQuery().trim();
-		const goals = q ? this.plugin.index.goals.filter((g) => matchesSearch([g.note, g.area, g.why, ...(g.keyResults ?? []).map((k) => k.text)], q)) : this.plugin.index.goals;
+		const goals = q ? this.plugin.index.goals.filter((g) => matchesSearch([g.note, g.area, g.why, g.assignee ? this.goalPeople.nameOf(g.assignee) : "", ...(g.keyResults ?? []).map((k) => k.text)], q)) : this.plugin.index.goals;
 		if (q && !goals.length && this.plugin.index.goals.length) {
 			el.createDiv({ cls: "tdt-dash-note", text: t("search.nothing") });
 			return;
@@ -1929,6 +1938,8 @@ export class TasksView extends ItemView {
 		const shown = q ? { ...layout, showPaused: true, showCompleted: true, showAbandoned: true } : layout;
 		if (layout.mode === "gantt" && this.plugin.settings.goalsFolder && goals.length) {
 			renderGoalsGantt(el, {
+				people: this.goalPeople,
+				me: this.plugin.settings.me,
 				goals,
 				layout: shown,
 				query: q,
@@ -1944,6 +1955,8 @@ export class TasksView extends ItemView {
 			return;
 		}
 		renderGoals(el, {
+			people: this.goalPeople,
+			me: this.plugin.settings.me,
 			goals,
 			areas: this.plugin.index.areas,
 			layout: shown,
@@ -1977,6 +1990,7 @@ export class TasksView extends ItemView {
 		}
 		const ed = this.plugin.editor;
 		renderGoalBanner(el, {
+			people: this.goalPeople,
 			goal,
 			tasks: this.plugin.index.activeTasks,
 			todayS: today(),

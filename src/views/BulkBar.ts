@@ -236,7 +236,7 @@ export function openBulkMenu(h: BulkHost, at: MouseEvent | { x: number; y: numbe
 	menu.addItem((i) => i.setTitle(cancel === "restore" ? t("task.restore") : t("task.cancelTask")).setIcon(cancel === "restore" ? "rotate-ccw" : "ban").onClick(() => void toggleCancelled(h)));
 	submenu(menu, t("task.date"), "calendar", dateItems(h));
 	submenu(menu, t("task.priority"), "flag", priorityItems(h));
-	submenu(menu, t("layout.assignee"), "user", assigneeItems(h));
+	if (h.plugin.index.members.length || tasks.some((x) => x.assignee)) submenu(menu, t("layout.assignee"), "user", assigneeItems(h));
 	submenu(menu, t("task.project"), "folder", projectItems(h, () => menu.hide()));
 	if (h.plugin.index.goals.length || tasks.some((x) => x.goal)) submenu(menu, t("task.goal"), "compass", goalItems(h));
 	menu.addItem((i) =>

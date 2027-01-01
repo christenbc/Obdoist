@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COVER_CENTER, areaNames, matchAreas, endFromHorizon, DEFAULT_GOALS_LAYOUT, formatCoverPosition, parseCoverPosition, addKeyResultText, applyGoalFrontmatter, editKeyResultText, filterGoals, goalKey, groupGoals, durationParts, goalSignals, goalTime, goalTaskProgress, keyResults, latestReview, listKeyResults, moveKeyResultText, paceTone, parseAreaNote, parseGoalNote, removeKeyResultText, renameGoalHeading, renameGoalInText, renderNewGoal, sortGoals, visibleGoals, toggleKeyResultText, weekAlignment, type Goal, type GoalTime } from "../src/goals";
+import { COVER_CENTER, areaNames, matchAreas, datesForHorizon, endFromHorizon, DEFAULT_GOALS_LAYOUT, formatCoverPosition, parseCoverPosition, addKeyResultText, applyGoalFrontmatter, editKeyResultText, filterGoals, goalKey, groupGoals, durationParts, goalSignals, goalTime, goalTaskProgress, keyResults, latestReview, listKeyResults, moveKeyResultText, paceTone, parseAreaNote, parseGoalNote, removeKeyResultText, renameGoalHeading, renameGoalInText, renderNewGoal, sortGoals, visibleGoals, toggleKeyResultText, weekAlignment, type Goal, type GoalTime } from "../src/goals";
 import type { Task } from "../src/model";
 
 const NOTE = `---
@@ -107,6 +107,7 @@ describe("goal notes", () => {
 			focus: false,
 			area: "Work",
 			why: "So it ships",
+			assignee: "",
 			horizon: "year",
 			start: "2026-01-01",
 			end: "not-a-date",
@@ -137,6 +138,7 @@ describe("goal notes", () => {
 			focus: false,
 			area: "",
 			why: "",
+			assignee: "",
 			horizon: "",
 			start: "",
 			end: "",
@@ -184,10 +186,10 @@ describe("derived progress", () => {
 
 	it("never writes a progress line", () => {
 		const fm: Record<string, unknown> = {};
-		applyGoalFrontmatter(fm, { name: "G", status: "active", focus: true, area: "", why: "", horizon: "", start: "", end: "", cover: "" });
+		applyGoalFrontmatter(fm, { name: "G", status: "active", focus: true, area: "", why: "", assignee: "", horizon: "", start: "", end: "", cover: "" });
 		expect(fm).not.toHaveProperty("progress");
 		expect(fm.focus).toBe(true);
-		const note = renderNewGoal({ name: "G", status: "active", focus: false, area: "", why: "", horizon: "", start: "", end: "", cover: "" });
+		const note = renderNewGoal({ name: "G", status: "active", focus: false, area: "", why: "", assignee: "", horizon: "", start: "", end: "", cover: "" });
 		expect(note).not.toContain("progress:");
 	});
 
@@ -349,7 +351,7 @@ describe("goals layout", () => {
 });
 
 describe("cover position", () => {
-	const fields = { name: "G", status: "active" as const, focus: false, area: "", why: "", horizon: "", start: "", end: "" };
+	const fields = { name: "G", status: "active" as const, focus: false, area: "", why: "", assignee: "", horizon: "", start: "", end: "" };
 
 	it("reads and writes `x% y%`, clamped, and ignores nonsense", () => {
 		expect(parseCoverPosition("30% 70%")).toEqual({ x: 30, y: 70 });
@@ -611,5 +613,75 @@ describe("durationParts", () => {
 
 	it("does not mind the order of the dates", () => {
 		expect(durationParts("2027-02-27", "2026-11-20")).toEqual(durationParts("2026-11-20", "2027-02-27"));
+	});
+});
+
+describe("assignee", () => {
+	const fields = { name: "G", status: "active" as const, focus: false, area: "", why: "", assignee: "Ana López", horizon: "", start: "", end: "", cover: "" };
+
+	it("is written as a link and read back as the note name", () => {
+		const note = renderNewGoal(fields);
+		expect(note).toContain('assignee: "[[Ana López]]"');
+		expect(parseGoalNote("G.md", "G", note)?.assignee).toBe("Ana López");
+		expect(renderNewGoal({ ...fields, assignee: "" })).not.toContain("assignee");
+	});
+
+	it("reads a path, an alias, no quotes, a bare name and a list", () => {
+		const read = (v: string) => parseGoalNote("G.md", "G", `---\ntype: goal\nassignee:${v}\n---\n`)?.assignee;
+		expect(read(' "[[Obdoist/members/Ana López.md|Ana]]"')).toBe("Ana López");
+		expect(read(" [[Ana López]]")).toBe("Ana López");
+		expect(read(" Ana López")).toBe("Ana López");
+		expect(read('\n  - "[[Ana López]]"\n  - "[[Carlos]]"')).toBe("Ana López");
+		expect(read("")).toBeUndefined();
+	});
+
+	it("is set and removed in the frontmatter of an existing note", () => {
+		const fm: Record<string, unknown> = { other: 1 };
+		applyGoalFrontmatter(fm, fields);
+		expect(fm).toMatchObject({ assignee: "[[Ana López]]", other: 1 });
+		applyGoalFrontmatter(fm, { ...fields, assignee: "" });
+		expect(fm).not.toHaveProperty("assignee");
+	});
+
+	const goals = [goal({ note: "a", status: "active", assignee: "Ana López" }), goal({ note: "b", status: "active" }), goal({ note: "c", status: "active", assignee: "Carlos" }), goal({ note: "d", status: "active", assignee: "ana lopez" })];
+	const shown = (assignee: string, me = "") => filterGoals(goals, { ...DEFAULT_GOALS_LAYOUT, assignee }, me).map((g) => g.note);
+
+	it("filters by member, by me and by nobody", () => {
+		expect(shown("")).toEqual(["a", "b", "c", "d"]);
+		expect(shown("ana lopez")).toEqual(["a", "d"]);
+		expect(shown("none")).toEqual(["b"]);
+		expect(shown("me", "carlos")).toEqual(["c"]);
+		expect(shown("me+none", "carlos")).toEqual(["b", "c"]);
+		expect(shown("me")).toEqual([]);
+	});
+
+	it("groups one member's goals together, with the unassigned last", () => {
+		expect(groupGoals(goals, "assignee").map((g) => [g.key, g.goals.map((x) => x.note)])).toEqual([
+			["ana lopez", ["a", "d"]],
+			["carlos", ["c"]],
+			["", ["b"]],
+		]);
+	});
+});
+
+describe("dates a horizon fills in", () => {
+	const blank = { start: "", end: "", startAuto: false, endAuto: false };
+	const day = "2026-09-01";
+
+	it("fills both from today, follows another horizon, and takes them back with none", () => {
+		const quarter = datesForHorizon(blank, "quarter", day);
+		expect(quarter).toEqual({ start: day, end: "2026-11-30", startAuto: true, endAuto: true });
+		expect(datesForHorizon(quarter, "month", day)).toMatchObject({ start: day, end: "2026-09-30" });
+		expect(datesForHorizon(quarter, "", day)).toEqual(blank);
+	});
+
+	it("leaves the dates written by hand", () => {
+		const start = { ...blank, start: "2026-10-01" };
+		const filled = datesForHorizon(start, "month", day);
+		expect(filled).toMatchObject({ start: "2026-10-01", end: "2026-10-31", startAuto: false });
+		expect(datesForHorizon(filled, "", day)).toEqual(start);
+		const end = { ...blank, end: "2026-12-24" };
+		expect(datesForHorizon(end, "year", day)).toEqual(end);
+		expect(datesForHorizon(end, "", day)).toEqual(end);
 	});
 });

@@ -7,6 +7,7 @@
  */
 import { linkName, parseLine, patchLine } from "./codec";
 import { addDays, addMonths, diffDays, startOfWeek } from "./dates";
+import { matchesAssignee, memberKey } from "./members";
 import type { GanttZoom, Task } from "./model";
 import { sortByOrder } from "./order";
 import { norm } from "./query";
@@ -37,6 +38,8 @@ export interface Goal {
 	area: string;
 	/** `why` */
 	why: string;
+	/** `assignee`: the note name of the member who carries the goal */
+	assignee?: string;
 	horizon?: string;
 	start?: string;
 	end?: string;
@@ -75,6 +78,8 @@ export interface GoalFields {
 	focus: boolean;
 	area: string;
 	why: string;
+	/** member note name; stored as `[[…]]` */
+	assignee: string;
 	horizon: string;
 	start: string;
 	end: string;
@@ -154,6 +159,12 @@ function readFrontmatter(content: string): Record<string, FmValue> | null {
 }
 
 const asText = (v: FmValue | undefined): string => (typeof v === "string" ? v.trim() : "");
+
+/** The member a property names: `"[[Ana]]"`, the same without quotes, a bare name, or the first of a list. */
+function personName(v: FmValue | undefined): string {
+	const raw = (Array.isArray(v) ? v[0] : v) ?? "";
+	return linkName(raw.trim().replace(/^\[+|\]+$/g, "").split(/[|#]/)[0]);
+}
 
 function tagList(v: FmValue | undefined): string[] {
 	if (!v) return [];
@@ -358,6 +369,7 @@ export function parseGoalNote(path: string, note: string, content: string): Goal
 	const krs = summarizeKeyResults(list);
 	const progress = krs.total ? Math.round((krs.done / krs.total) * 100) : 0;
 	const lastReview = latestReview(body);
+	const assignee = personName(fm.assignee);
 	const horizon = asText(fm.horizon);
 	const start = asText(fm.start);
 	const end = asText(fm.end);
@@ -375,6 +387,7 @@ export function parseGoalNote(path: string, note: string, content: string): Goal
 		...(lastReview ? { lastReview } : {}),
 		area: asText(fm.area),
 		why: asText(fm.why),
+		...(assignee ? { assignee } : {}),
 		...(horizon ? { horizon } : {}),
 		...(start ? { start } : {}),
 		...(end ? { end } : {}),
@@ -394,6 +407,9 @@ export function applyGoalFrontmatter(fm: Record<string, unknown>, fields: GoalFi
 	else delete fm.focus;
 	fm.area = fields.area.trim();
 	fm.why = fields.why.trim();
+	const assignee = linkName(fields.assignee);
+	if (assignee) fm.assignee = `[[${assignee}]]`;
+	else delete fm.assignee;
 	const horizon = fields.horizon.trim();
 	if (horizon) fm.horizon = horizon;
 	else delete fm.horizon;
@@ -426,6 +442,8 @@ export function renderNewGoal(fields: GoalFields): string {
 		`why: ${yaml(fields.why.trim())}`,
 	];
 	if (fields.focus) fm.push("focus: true");
+	const assignee = linkName(fields.assignee);
+	if (assignee) fm.push(`assignee: ${yaml(`[[${assignee}]]`)}`);
 	if (fields.horizon.trim()) fm.push(`horizon: ${yaml(fields.horizon.trim())}`);
 	const start = ymd(fields.start);
 	const end = ymd(fields.end);
@@ -630,7 +648,7 @@ export function goalSignals(goal: Goal, tasks: Task[], todayS: string): GoalSign
 	return { ...(endsIn !== undefined ? { endsIn } : {}), behind, quiet: started && !moving };
 }
 
-export type GoalGroupBy = "area" | "status" | "horizon" | "none";
+export type GoalGroupBy = "area" | "status" | "horizon" | "assignee" | "none";
 export type GoalSortBy = "name" | "end" | "start" | "progress" | "manual";
 
 /** How the Goals page lays its cards out. Saved with the other settings. */
@@ -646,6 +664,8 @@ export interface GoalsLayout {
 	columns: number;
 	/** show only this area ("" shows all) */
 	area: string;
+	/** show only this member's goals: a member key, "me", "me+none", "none" or "" (everyone), as in the task views */
+	assignee: string;
 	/** list the paused goals (they are hidden otherwise) */
 	showPaused: boolean;
 	/** list the completed goals (they are hidden otherwise) */
@@ -654,12 +674,12 @@ export interface GoalsLayout {
 	showAbandoned: boolean;
 }
 
-export const DEFAULT_GOALS_LAYOUT: GoalsLayout = { mode: "cards", zoom: "month", groupBy: "none", sortBy: "name", descending: false, columns: 0, area: "", showPaused: false, showCompleted: false, showAbandoned: false };
+export const DEFAULT_GOALS_LAYOUT: GoalsLayout = { mode: "cards", zoom: "month", groupBy: "none", sortBy: "name", descending: false, columns: 0, area: "", assignee: "", showPaused: false, showCompleted: false, showAbandoned: false };
 
-/** Goals of one area, or all of them when none is picked. */
-export function filterGoals(goals: Goal[], layout: GoalsLayout): Goal[] {
+/** Goals of the area and the member the layout picks, or all of them when it picks none. `me` is the user's own member key. */
+export function filterGoals(goals: Goal[], layout: GoalsLayout, me = ""): Goal[] {
 	const key = norm(layout.area);
-	return key ? goals.filter((g) => norm(g.area) === key) : goals;
+	return goals.filter((g) => (!key || norm(g.area) === key) && matchesAssignee(g.assignee, layout.assignee, me));
 }
 
 /**
@@ -713,8 +733,29 @@ export function endFromHorizon(start: string, horizon: string): string | undefin
 	return addDays(addMonths(start, months), -1);
 }
 
+export interface HorizonDates {
+	start: string;
+	end: string;
+	/** the horizon filled this date in, so it may change it or take it back */
+	startAuto: boolean;
+	endAuto: boolean;
+}
+
+/**
+ * The dates a goal has once `horizon` is picked. It sets the end from the start (today when there is none), but only
+ * fills an empty end or one it filled itself, so a date written by hand stays. A horizon with no length, like none at
+ * all, takes back the dates an earlier one filled in.
+ */
+export function datesForHorizon(d: HorizonDates, horizon: string, todayS: string): HorizonDates {
+	const start = d.start || todayS;
+	const end = endFromHorizon(start, horizon);
+	if (!end) return { start: d.startAuto ? "" : d.start, end: d.endAuto ? "" : d.end, startAuto: false, endAuto: false };
+	if (d.end && !d.endAuto) return d;
+	return { start, end, startAuto: d.startAuto || !d.start, endAuto: true };
+}
+
 export interface GoalGroup {
-	/** the area, status or horizon the goals share; "" is none of them */
+	/** the area, status, horizon or assignee (a member key) the goals share; "" is none of them */
 	key: string;
 	goals: Goal[];
 }
@@ -722,7 +763,7 @@ export interface GoalGroup {
 /** Sections for a list of goals. Their order inside each section is kept as given. */
 export function groupGoals(goals: Goal[], by: GoalGroupBy): GoalGroup[] {
 	if (by === "none") return goals.length ? [{ key: "", goals }] : [];
-	const field = (g: Goal): string => (by === "area" ? g.area : by === "status" ? g.status : (g.horizon ?? ""));
+	const field = (g: Goal): string => (by === "area" ? g.area : by === "status" ? g.status : by === "assignee" ? (g.assignee ? memberKey(g.assignee) : "") : (g.horizon ?? ""));
 	const map = new Map<string, Goal[]>();
 	for (const g of goals) {
 		const list = map.get(field(g)) ?? [];

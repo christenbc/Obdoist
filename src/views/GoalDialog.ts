@@ -1,12 +1,14 @@
 import { FuzzySuggestModal, Menu, Modal, TFile, getIconIds, normalizePath, setIcon, type App } from "obsidian";
 import { addDays, nextWeekday, parseYmd, today } from "../dates";
-import { COVER_CENTER, FOCUS_MAX, GOAL_STATUSES, HORIZONS, endFromHorizon, formatCoverPosition, goalKey, type CoverPosition, type Goal, type GoalFields, type GoalStatus } from "../goals";
+import { COVER_CENTER, FOCUS_MAX, GOAL_STATUSES, HORIZONS, datesForHorizon, formatCoverPosition, goalKey, type CoverPosition, type Goal, type GoalFields, type GoalStatus } from "../goals";
 import { locale, t } from "../i18n";
 import type ObdoistPlugin from "../main";
 import { parseAvatar } from "../members";
 import { attachAreaSuggest } from "./AreaSuggest";
+import { avatarCircle } from "./Avatar";
 import { attachLinkSuggest } from "./LinkSuggest";
 import { closeActivePopover, openPopover, popItem } from "./Popover";
+import { openAssigneePicker } from "./TaskProps";
 import { dateClass, dateLabel } from "./TaskRow";
 import { bindTitleField, fitTextarea } from "./titlefield";
 import { IMAGE, PendingImage, uploadImage, watchImagePaste } from "./imagepick";
@@ -89,8 +91,9 @@ export class GoalDialog extends Modal {
 	private coverPos: CoverPosition;
 	/** the cover the position belongs to: another image starts centred again */
 	private coverKey: string;
-	/** `end` was filled in from the horizon, so a different horizon may fill it again */
-	private endAuto: boolean;
+	/** the horizon filled in that date, so a different horizon may change it and "no horizon" takes it back */
+	private startAuto = false;
+	private endAuto = false;
 
 	constructor(
 		private plugin: ObdoistPlugin,
@@ -99,11 +102,8 @@ export class GoalDialog extends Modal {
 	) {
 		super(plugin.app);
 		const g = existing;
-		const start = g?.start ?? (g ? "" : today());
-		const horizon = g ? (g.horizon ?? "") : "year";
 		this.coverPos = g?.coverPos ? { ...g.coverPos } : { ...COVER_CENTER };
 		this.coverKey = g?.cover ?? "";
-		this.endAuto = !g;
 		this.whyOpen = !!g?.why;
 		this.draft = {
 			name: g?.note ?? "",
@@ -111,9 +111,10 @@ export class GoalDialog extends Modal {
 			focus: !!g?.focus,
 			area: g?.area ?? "",
 			why: g?.why ?? "",
-			horizon,
-			start,
-			end: g?.end ?? (g ? "" : (endFromHorizon(start || today(), horizon) ?? "")),
+			assignee: g?.assignee ?? "",
+			horizon: g?.horizon ?? "",
+			start: g?.start ?? "",
+			end: g?.end ?? "",
 			cover: g?.cover ?? "",
 			coverPos: this.coverPos,
 		};
@@ -260,12 +261,14 @@ export class GoalDialog extends Modal {
 		const box = this.propsEl;
 		box.empty();
 		const todayS = today();
-		const chip = (opts: { icon: string; text: string; empty?: boolean; cls?: string; open: (anchor: HTMLElement) => void }) => {
+		const chip = (opts: { icon: string; lead?: (el: HTMLElement) => void; text: string; empty?: boolean; cls?: string; open: (anchor: HTMLElement) => void }) => {
 			const b = box.createEl("button", {
 				cls: `tdt-prop${opts.empty ? " is-empty" : ""}${opts.cls ? ` ${opts.cls}` : ""}`,
 				type: "button",
 			});
-			setIcon(b.createSpan({ cls: "tdt-ico" }), opts.icon);
+			const ico = b.createSpan({ cls: "tdt-ico" });
+			if (opts.lead) opts.lead(ico);
+			else setIcon(ico, opts.icon);
 			b.createSpan({ cls: "tdt-prop-text", text: opts.text });
 			b.addEventListener("click", () => opts.open(b));
 		};
@@ -277,6 +280,21 @@ export class GoalDialog extends Modal {
 			cls: "tdt-goal-prop-status",
 			open: (a) => this.openStatus(a),
 		});
+
+		const who = this.draft.assignee;
+		if (who || this.plugin.index.members.length) {
+			chip({
+				icon: "user",
+				lead: who ? (el) => void avatarCircle(el, this.plugin, who, { small: true }) : undefined,
+				text: who ? (this.plugin.index.memberByName(who)?.name ?? who) : t("layout.assignee"),
+				empty: !who,
+				open: (a) =>
+					openAssigneePicker(this.plugin, a, who, (v) => {
+						this.draft.assignee = v;
+						this.paint();
+					}),
+			});
+		}
 
 		const horizon = this.draft.horizon;
 		const knownHorizon = (HORIZONS as readonly string[]).includes(horizon);
@@ -351,7 +369,7 @@ export class GoalDialog extends Modal {
 				checked: cur === r.value,
 				run: () => {
 					this.draft.horizon = r.value;
-					this.fillEnd();
+					this.fillDates();
 				},
 			})),
 		);
@@ -383,9 +401,10 @@ export class GoalDialog extends Modal {
 			const apply = (v: string) => {
 				if (which === "start") {
 					this.draft.start = v;
+					this.startAuto = false;
 					// clearing a start stops the horizon from putting today straight back
 					if (!v) this.endAuto = false;
-					else if (this.endAuto) this.fillEnd();
+					else if (this.endAuto) this.fillDates();
 				} else {
 					this.draft.end = v;
 					this.endAuto = false;
@@ -623,18 +642,13 @@ export class GoalDialog extends Modal {
 		return nameOk && coverOk;
 	}
 
-	/**
-	 * Picking a horizon sets the end from the start: a month, a quarter or a year later. It only fills
-	 * an empty end, or one it filled itself, so a date written by hand stays. With no start it begins today.
-	 */
-	private fillEnd(): void {
-		if (this.draft.end && !this.endAuto) return;
-		const start = this.draft.start || today();
-		const end = endFromHorizon(start, this.draft.horizon);
-		if (!end) return;
-		if (!this.draft.start) this.draft.start = start;
-		this.draft.end = end;
-		this.endAuto = true;
+	/** Set the dates the picked horizon stands for, or take back the ones it filled in. */
+	private fillDates(): void {
+		const d = datesForHorizon({ start: this.draft.start, end: this.draft.end, startAuto: this.startAuto, endAuto: this.endAuto }, this.draft.horizon, today());
+		this.draft.start = d.start;
+		this.draft.end = d.end;
+		this.startAuto = d.startAuto;
+		this.endAuto = d.endAuto;
 	}
 
 	/** Drag the preview to choose which part of the image shows: the image follows the pointer. */

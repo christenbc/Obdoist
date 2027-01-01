@@ -128,7 +128,7 @@ export const en: Dict = {
 	"member.new": "New member",
 	"member.edit": "Edit member",
 	"member.delete": "Delete member",
-	"member.delete.confirm": "Delete {0}? Their note goes to the trash. {1} tasks ({2} open) and {3} comments mention them: they keep the name, without a link.",
+	"member.delete.confirm": "Delete {0}? Their note goes to the trash. {1} tasks ({2} open), {3} comments and {4} goals mention them: they keep the name, without a link.",
 	"member.asMe": "Use as “Me”",
 	"member.unsetMe": "Remove “Me”",
 	"member.openNote": "Open note",
