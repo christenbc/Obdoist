@@ -128,7 +128,7 @@ export const ptBR: Dict = {
 	"member.new": "Novo membro",
 	"member.edit": "Editar membro",
 	"member.delete": "Excluir membro",
-	"member.delete.confirm": "Excluir {0}? A nota vai para a lixeira. {1} tarefas ({2} abertas) e {3} comentários mencionam essa pessoa: o nome fica, sem o link.",
+	"member.delete.confirm": "Excluir {0}? A nota vai para a lixeira. {1} tarefas ({2} abertas), {3} comentários e {4} objetivos mencionam essa pessoa: o nome fica, sem o link.",
 	"member.asMe": "Usar como “Eu”",
 	"member.unsetMe": "Tirar “Eu”",
 	"member.openNote": "Abrir nota",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFileTasks } from "../src/codec";
-import { DEFAULT_EMAIL_PROP, colorForInput, findMember, initials, isCssColor, memberColor, memberFromFile, memberKey, memberReferences, parseAvatar, sanitizeMemberName } from "../src/members";
+import { DEFAULT_EMAIL_PROP, colorForInput, findMember, initials, isCssColor, matchesAssignee, memberColor, memberFromFile, memberKey, memberReferences, parseAvatar, sanitizeMemberName } from "../src/members";
 
 const members = [
 	memberFromFile("Obdoist/members/Ana López.md", "Ana López", { color: "#ff0000", email: "ana@x.org" }),
@@ -108,5 +108,21 @@ describe("the email property of a member note", () => {
 		expect(memberFromFile("m/Ana.md", "Ana", { email: "ana@x.org" }, "correo").email).toBeUndefined();
 		expect(memberFromFile("m/Ana.md", "Ana", { email: "ana@x.org" }, "  ").email).toBe("ana@x.org");
 		expect(DEFAULT_EMAIL_PROP).toBe("email");
+	});
+});
+
+describe("matchesAssignee", () => {
+	it("tells everyone, one member, me, me or nobody, and nobody apart", () => {
+		const names = ["Ana López", "members/Carlos Ruiz.md", undefined];
+		const pass = (wanted: string, me = "") => names.map((n) => matchesAssignee(n, wanted, me));
+		expect(pass("")).toEqual([true, true, true]);
+		expect(pass("carlos ruiz")).toEqual([false, true, false]);
+		expect(pass("me", "ana lopez")).toEqual([true, false, false]);
+		expect(pass("me+none", "ana lopez")).toEqual([true, false, true]);
+		expect(pass("none")).toEqual([false, false, true]);
+	});
+	it("matches nobody as me while no member is me", () => {
+		expect(matchesAssignee(undefined, "me")).toBe(false);
+		expect(matchesAssignee("Ana López", "me")).toBe(false);
 	});
 });

@@ -1,13 +1,17 @@
 import { getIconIds, setIcon } from "obsidian";
 import { DEFAULT_GOALS_LAYOUT, type GoalGroupBy, type GoalSortBy, type GoalsLayout } from "../goals";
 import { t } from "../i18n";
-import { openPopoverShell, popRow, popSelect } from "./LayoutMenu";
+import type { Member } from "../members";
+import { assigneeOptions, openPopoverShell, popRow, popSelect } from "./LayoutMenu";
 
 interface Opts {
 	anchor: HTMLElement;
 	layout: GoalsLayout;
 	/** the areas goals belong to, for the area filter */
 	areas: string[];
+	/** people goals can be assigned to; `hasMe` enables the "Me" options */
+	members: Member[];
+	hasMe: boolean;
 	compact: boolean;
 	onChange(next: GoalsLayout): void;
 }
@@ -49,6 +53,7 @@ export function openGoalsLayoutMenu(opts: Opts): void {
 						["area", t("goals.area")],
 						["status", t("goals.status")],
 						["horizon", t("goals.horizon")],
+						...(opts.members.length || layout.groupBy === "assignee" ? ([["assignee", t("layout.assignee")]] as [string, string][]) : []),
 						["none", t("layout.none")],
 					],
 					layout.groupBy,
@@ -103,13 +108,22 @@ export function openGoalsLayoutMenu(opts: Opts): void {
 			);
 		}
 
+		const byPerson = opts.members.length > 0 || layout.assignee !== "";
+		if (opts.areas.length || byPerson) pop.createDiv({ cls: "tdt-pop-section", text: "Filter" });
 		if (opts.areas.length) {
-			pop.createDiv({ cls: "tdt-pop-section", text: "Filter" });
 			popRow(
 				pop,
 				t("goals.area"),
 				(c) => popSelect(c, [["", t("layout.all")], ...opts.areas.map((a) => [a, a] as [string, string])], layout.area, (v) => commit({ area: v })),
 				layout.area !== DEFAULT_GOALS_LAYOUT.area,
+			);
+		}
+		if (byPerson) {
+			popRow(
+				pop,
+				t("layout.assignee"),
+				(c) => popSelect(c, assigneeOptions(opts.members, opts.hasMe), layout.assignee, (v) => commit({ assignee: v })),
+				layout.assignee !== DEFAULT_GOALS_LAYOUT.assignee,
 			);
 		}
 

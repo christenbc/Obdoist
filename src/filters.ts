@@ -3,7 +3,7 @@ import { blocksSoon } from "./dashboard";
 import { locale, t } from "./i18n";
 import { compileFilter, norm, searchWords } from "./query";
 import { goalKey, type Goal } from "./goals";
-import { memberKey, type Member } from "./members";
+import { matchesAssignee, memberKey, type Member } from "./members";
 import { compareTitles } from "./parentmatch";
 import type { CustomFilter, NavTarget, Section, Task, ViewState } from "./model";
 import type { Settings } from "./settings";
@@ -138,7 +138,7 @@ export function selectTasks(
 					case "deadline":
 						return !!taskDeadline(x);
 					case "mine":
-						return !!settings.me && assigneeKey(x) === settings.me;
+						return matchesAssignee(x.assignee, "me", settings.me);
 					case "blocked":
 						return x.isBlocked;
 					case "inprogress":
@@ -186,25 +186,8 @@ export function overdueTasks(tasks: Iterable<Task>, todayS: string): Task[] {
 	return late.sort((a, b) => taskDate(a)!.localeCompare(taskDate(b)!));
 }
 
-/** Is the task assigned to the member `key`? ("" = unassigned) */
-const assigneeKey = (x: Task): string => (x.assignee ? memberKey(x.assignee) : "");
-
 function applyViewFilters(list: Task[], view: ViewState, me = ""): Task[] {
-	if (view.assignee) {
-		list = list.filter((x) => {
-			const k = assigneeKey(x);
-			switch (view.assignee) {
-				case "me":
-					return !!me && k === me;
-				case "me+none":
-					return !k || (!!me && k === me);
-				case "none":
-					return !k;
-				default:
-					return k === view.assignee;
-			}
-		});
-	}
+	if (view.assignee) list = list.filter((x) => matchesAssignee(x.assignee, view.assignee, me));
 	if (view.priority) list = list.filter((x) => x.priority === view.priority);
 	if (view.label) list = list.filter((x) => x.labels.includes(view.label));
 	if (view.hideBlocked) list = list.filter((x) => !x.isBlocked);

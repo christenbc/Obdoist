@@ -6,12 +6,15 @@ import { filterGoals, goalTime, groupGoals, paceTone, sortGoals, visibleGoals, t
 import { GOAL_AXIS_LIMITS, goalDragPatch, goalSpan, type GoalDatesPatch, type GoalSpan } from "../goalsgantt";
 import { locale, t } from "../i18n";
 import type { GanttZoom } from "../model";
-import { groupLabel, renderClosedToggles } from "./GoalsView";
+import { groupLabel, renderClosedToggles, type GoalPeople } from "./GoalsView";
 
 const ROW_H = 36;
 const ZOOMS: GanttZoom[] = ["day", "week", "month"];
 
 export interface GoalsGanttInput {
+	people: GoalPeople;
+	/** key of the user's own member, for the "Me" filters; "" when it is not set */
+	me: string;
 	goals: Goal[];
 	layout: GoalsLayout;
 	todayS: string;
@@ -47,7 +50,7 @@ function segments(axis: Axis, splitsAt: (d: string) => boolean): { start: string
 export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): void {
 	const { layout, todayS, owner } = input;
 	const zoom: GanttZoom = ZOOMS.includes(layout.zoom) ? layout.zoom : "month";
-	const everyGoal = sortGoals(filterGoals(input.goals, layout), layout, input.order);
+	const everyGoal = sortGoals(filterGoals(input.goals, layout, input.me), layout, input.order);
 	const goals = visibleGoals(everyGoal, layout);
 
 	// ------------------------------------------------------------- rows
@@ -56,7 +59,7 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 	const dated: Goal[] = [];
 	for (const g of goals) (goalSpan(g) ? dated : undated).push(g);
 	for (const group of groupGoals(dated, layout.groupBy)) {
-		if (layout.groupBy !== "none") rows.push({ kind: "group", label: groupLabel(layout.groupBy, group.key), count: group.goals.length });
+		if (layout.groupBy !== "none") rows.push({ kind: "group", label: groupLabel(layout.groupBy, group, input.people), count: group.goals.length });
 		for (const goal of group.goals) rows.push({ kind: "goal", goal, span: goalSpan(goal) });
 	}
 	if (undated.length) {
@@ -157,6 +160,7 @@ export function renderGoalsGantt(parent: HTMLElement, input: GoalsGanttInput): v
 		const title = label.createDiv({ cls: `tdt-gantt-title${goal.status === "completed" || goal.status === "abandoned" ? " is-done" : ""}` });
 		appendHighlighted(title, goal.note, input.query ?? "");
 		owner.registerDomEvent(title, "click", () => input.open(goal));
+		if (goal.assignee) input.people.avatar(label, goal.assignee);
 		if (!span) continue;
 		renderBar(lane, goal, span, axis, input);
 	}
@@ -183,7 +187,8 @@ function renderBar(lane: HTMLElement, goal: Goal, span: GoalSpan, axis: Axis, in
 	const width = (diffDays(ed, sd) + 1) * axis.dayPx;
 	const clipL = span.start < axis.first;
 	const clipR = span.end > axis.last;
-	const overdue = goal.status === "active" && span.end < input.todayS && goal.progress < 100;
+	// a goal with only a start has a one-day bar, but no end it could be past
+	const overdue = goal.status === "active" && !!goal.end && span.end < input.todayS && goal.progress < 100;
 	const closed = goal.status === "completed" || goal.status === "abandoned";
 	const tone = paceTone(goal.progress, goalTime(goal, input.todayS));
 
